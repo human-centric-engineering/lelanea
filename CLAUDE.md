@@ -316,6 +316,10 @@ copy is the thing that goes stale.
 - `hub://process/daybreak-app` · HCE process — building on Daybreak.
 - `hub://process/release` · HCE process — releases.
 
+Only when you are asked to set up, plan or run a cloud batch, read one more: `hub://process/cloud-batch` · HCE process — running a batch through cloud sessions.
+
+Only when you are asked to go through what waits on someone, read one more: `hub://process/walkthrough` · HCE process — going through what waits on a person.
+
 Every rule is addressable by the id printed beside its heading (`fp1`,
 `flow.gates`, `read.judgement`). Cite them by id rather than re-explaining
 them.
