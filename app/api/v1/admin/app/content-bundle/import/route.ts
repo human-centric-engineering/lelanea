@@ -41,7 +41,7 @@ export const POST = withAdminAuth(async (request: NextRequest, session) => {
     sections,
     removeAbsent,
     writesNothing: plan.writesNothing,
-    afterFailures: plan.afterFailures?.length ?? 0,
+    afterFailures: plan.afterFailures.length,
   });
 
   if (!plan.writesNothing) {
@@ -66,10 +66,10 @@ export const POST = withAdminAuth(async (request: NextRequest, session) => {
             })),
             removed: entity.removals.map((item) => item.key),
             removalKind: entity.removalKind,
-            kept: entity.kept ?? [],
+            ...(entity.kept ? { kept: entity.kept } : {}),
           })),
         })),
-        afterFailures: plan.afterFailures ?? [],
+        afterFailures: plan.afterFailures,
       },
       clientIp: getClientIP(request),
     });

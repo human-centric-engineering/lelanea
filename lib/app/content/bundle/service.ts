@@ -230,7 +230,7 @@ export async function applyContentBundle(
   sections: readonly ContentBundleSection[],
   removeAbsent: boolean,
   editorId: string
-): Promise<ContentBundlePlan> {
+): Promise<ContentBundlePlan & { afterFailures: string[] }> {
   const prepared = await prepare(raw, sections);
   const results = await executeTransaction(
     async (tx) => {
