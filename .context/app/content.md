@@ -911,6 +911,12 @@ function its own export route calls, so the two cannot drift
 byte for byte). A section with nothing stored is listed under `skipped` with its
 export's reason; any other export refusal fails the bundle.
 
+The header names the format and its version, when the bundle was exported, the
+app and Daybreak versions that exported it, and whether it holds history. Not
+the Sunrise version: `tests/unit/sunrise-version-disclosure.test.ts` (Sunrise's)
+reviews every route that can reach `SUNRISE_VERSION`, and the other two already
+name the build.
+
 **Import writes through each section's own `write…Import`**, the body of its
 single-file apply, given the bundle's transaction. So the planner, the
 refusals, keep-by-default and "Also remove what the file leaves out" are the
