@@ -71,6 +71,7 @@ import {
 import {
   type ContentImportPlan,
   IMPORT_TX_TIMEOUT_MS,
+  type Tx,
   importRefused,
   parseContentFile,
   type RevisionEntry,
@@ -569,7 +570,8 @@ async function readStored(
   };
 }
 
-function parseJourneyFile(raw: unknown): JourneyStructureFile {
+/** Parse the file with the seed's schema, naming every problem. */
+export function parseJourneyFile(raw: unknown): JourneyStructureFile {
   return parseContentFile(journeyStructureFileSchema, raw, 'module structure');
 }
 
@@ -580,6 +582,73 @@ export async function previewJourneyImport(
   return planJourneyImport(parseJourneyFile(raw), await readStored(prisma), removeAbsent).plan;
 }
 
+/**
+ * Plan a module structure file against the rows as they stand in `tx` and, unless the
+ * plan carries refusals or changes nothing, write it. Returns the plan either
+ * way: the single-file apply throws on a refusal, and the content bundle
+ * (t-197) collects every section's refusals before it decides.
+ */
+export async function writeJourneyImport(
+  tx: Tx,
+  file: JourneyStructureFile,
+  removeAbsent: boolean,
+  editorId: string
+): Promise<ContentImportPlan> {
+  const stored = await readStored(tx);
+  const planned = planJourneyImport(file, stored, removeAbsent);
+  if (planned.plan.refusals.length > 0 || planned.plan.writesNothing) return planned.plan;
+
+  if (planned.journeyChanged.length > 0 && stored.journey) {
+    await tx.appJourney.update({
+      where: { id: stored.journey.id },
+      data: planned.journeyAfter,
+    });
+  }
+  const tierId = idsBySlug(stored.tiers, 'journey tier');
+  const moduleId = idsBySlug(stored.modules, 'journey module');
+  for (const change of planned.tiers.updates) {
+    await tx.appJourneyTier.update({
+      where: { id: tierId(change.key) },
+      data: { ...change.after!, revision: change.revision },
+    });
+    await tx.appJourneyTierRevision.create({
+      data: {
+        tierSlug: change.key,
+        tierId: tierId(change.key),
+        revision: change.revision,
+        ...change.after!,
+        changedFields: change.changedFields,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  for (const change of planned.modules.updates) {
+    const data = toModuleData(change.after!);
+    await tx.appJourneyModule.update({
+      where: { id: moduleId(change.key) },
+      data: { ...data, revision: change.revision },
+    });
+    await tx.appJourneyModuleRevision.create({
+      data: {
+        moduleSlug: change.key,
+        moduleId: moduleId(change.key),
+        revision: change.revision,
+        ...data,
+        changedFields: change.changedFields,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  return planned.plan;
+}
+
+/** What a committed journey import owes: the registered module definitions, when it wrote. */
+export async function afterJourneyImport(plan: ContentImportPlan): Promise<void> {
+  if (!plan.writesNothing) await refreshModuleDefinitions();
+}
+
 /** Apply a module structure file. Re-planned in the transaction; idempotent. */
 export async function applyJourneyImport(
   raw: unknown,
@@ -588,60 +657,10 @@ export async function applyJourneyImport(
 ): Promise<ContentImportPlan> {
   const file = parseJourneyFile(raw);
   const plan = await executeTransaction(
-    async (tx) => {
-      const stored = await readStored(tx);
-      const planned = planJourneyImport(file, stored, removeAbsent);
-      if (planned.plan.refusals.length > 0)
-        throw importRefused('module structure', planned.plan.refusals);
-      if (planned.plan.writesNothing) return planned.plan;
-
-      if (planned.journeyChanged.length > 0 && stored.journey) {
-        await tx.appJourney.update({
-          where: { id: stored.journey.id },
-          data: planned.journeyAfter,
-        });
-      }
-      const tierId = idsBySlug(stored.tiers, 'journey tier');
-      const moduleId = idsBySlug(stored.modules, 'journey module');
-      for (const change of planned.tiers.updates) {
-        await tx.appJourneyTier.update({
-          where: { id: tierId(change.key) },
-          data: { ...change.after!, revision: change.revision },
-        });
-        await tx.appJourneyTierRevision.create({
-          data: {
-            tierSlug: change.key,
-            tierId: tierId(change.key),
-            revision: change.revision,
-            ...change.after!,
-            changedFields: change.changedFields,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      for (const change of planned.modules.updates) {
-        const data = toModuleData(change.after!);
-        await tx.appJourneyModule.update({
-          where: { id: moduleId(change.key) },
-          data: { ...data, revision: change.revision },
-        });
-        await tx.appJourneyModuleRevision.create({
-          data: {
-            moduleSlug: change.key,
-            moduleId: moduleId(change.key),
-            revision: change.revision,
-            ...data,
-            changedFields: change.changedFields,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      return planned.plan;
-    },
+    (tx) => writeJourneyImport(tx, file, removeAbsent, editorId),
     { timeout: IMPORT_TX_TIMEOUT_MS }
   );
-  if (!plan.writesNothing) await refreshModuleDefinitions();
+  if (plan.refusals.length > 0) throw importRefused('module structure', plan.refusals);
+  await afterJourneyImport(plan);
   return plan;
 }

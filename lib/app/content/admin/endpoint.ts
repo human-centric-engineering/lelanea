@@ -83,3 +83,20 @@ export function contentRetiredEndpoint(
 ): string {
   return `${contentItemEndpoint(collection, entity, id)}/retired`;
 }
+
+const BUNDLE_API = '/api/v1/admin/app/content-bundle';
+
+/**
+ * The content bundle (t-197): every section as one file. `GET`, with
+ * `?sections=documents,journey` (all when absent) and `&history=true`.
+ */
+export function contentBundleExportEndpoint(sections: readonly string[], history: boolean): string {
+  const query = new URLSearchParams({ sections: sections.join(','), history: String(history) });
+  return `${BUNDLE_API}/export?${query.toString()}`;
+}
+
+/** What a bundle would do. `POST { bundle, sections, removeAbsent }`; writes nothing. */
+export const CONTENT_BUNDLE_IMPORT_PREVIEW_ENDPOINT = `${BUNDLE_API}/import/preview`;
+
+/** Apply a bundle. `POST { bundle, sections, removeAbsent }`. */
+export const CONTENT_BUNDLE_IMPORT_ENDPOINT = `${BUNDLE_API}/import`;

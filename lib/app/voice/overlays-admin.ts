@@ -997,7 +997,8 @@ async function readStored(client: Pick<typeof prisma, 'appVoiceOverlaySet' | 'ap
   return { set, overlays };
 }
 
-function parseOverlaysFile(raw: unknown): VoiceOverlaysFile {
+/** Parse the file with the seed's schema, naming every problem. */
+export function parseOverlaysFile(raw: unknown): VoiceOverlaysFile {
   return parseContentFile(voiceOverlaysFileSchema, raw, 'voice overlays');
 }
 
@@ -1006,6 +1007,122 @@ export async function previewOverlaysImport(
   removeAbsent: boolean
 ): Promise<ContentImportPlan> {
   return planOverlaysImport(parseOverlaysFile(raw), await readStored(prisma), removeAbsent).plan;
+}
+
+/**
+ * Plan a voice overlays file against the rows as they stand in `tx` and, unless the
+ * plan carries refusals or changes nothing, write it. Returns the plan either
+ * way: the single-file apply throws on a refusal, and the content bundle
+ * (t-197) collects every section's refusals before it decides.
+ */
+export async function writeOverlaysImport(
+  tx: Tx,
+  file: VoiceOverlaysFile,
+  removeAbsent: boolean,
+  editorId: string
+): Promise<ContentImportPlan> {
+  const stored = await readStored(tx);
+  const planned = planOverlaysImport(file, stored, removeAbsent);
+  if (planned.plan.refusals.length > 0 || planned.plan.writesNothing) return planned.plan;
+
+  if (planned.setChanged.length > 0 && planned.setAfter && stored.set) {
+    const { leanings, ...framing } = planned.setAfter;
+    // The planner refuses a file that leaves the set with no bounds.
+    if (!leanings) throw new Error('The overlay set would be left with no leaning bounds.');
+    const setAfter = { ...framing, leanings };
+    const revision = stored.set.revision + 1;
+    await tx.appVoiceOverlaySet.update({
+      where: { id: stored.set.id },
+      data: { ...setAfter, status: 'draft', signedOffAt: null, revision },
+    });
+    await tx.appVoiceOverlaySetRevision.create({
+      data: {
+        setSlug: stored.set.slug,
+        setId: stored.set.id,
+        revision,
+        ...setAfter,
+        status: 'draft',
+        changedFields:
+          stored.set.status === 'draft' ? planned.setChanged : [...planned.setChanged, 'status'],
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+
+  // Refused above when the set is missing; this narrows it for the writes.
+  const set = stored.set;
+  if (!set) throw notSeeded();
+  const statusBefore = new Map(stored.overlays.map((row) => [row.situation, row.status]));
+  const overlayId = idsBySlug(
+    stored.overlays.map((row) => ({ id: row.id, slug: row.situation })),
+    'voice overlay'
+  );
+  for (const change of planned.overlays.removals) {
+    await tx.appVoiceOverlay.delete({ where: { id: overlayId(change.key) } });
+  }
+  const moving = planned.overlays.updates.filter((change) =>
+    change.changedFields.includes('position')
+  );
+  for (const [index, change] of moving.entries()) {
+    await tx.appVoiceOverlay.update({
+      where: { id: overlayId(change.key) },
+      data: { position: parkingPosition(index) },
+    });
+  }
+  for (const change of planned.overlays.creates) {
+    const created = await tx.appVoiceOverlay.create({
+      data: {
+        situation: change.key,
+        setSlug: set.slug,
+        setId: set.id,
+        ...change.after!,
+        status: 'draft',
+        revision: 1,
+      },
+      select: { id: true },
+    });
+    await tx.appVoiceOverlayRevision.create({
+      data: {
+        situation: change.key,
+        overlayId: created.id,
+        revision: 1,
+        ...change.after!,
+        status: 'draft',
+        changedFields: change.changedFields,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  for (const change of planned.overlays.updates) {
+    // A move alone keeps the sign-off, as a move in the editor does.
+    const before = statusOf(statusBefore.get(change.key) ?? 'draft');
+    const status = wordsChanged(change.changedFields) ? 'draft' : before;
+    await tx.appVoiceOverlay.update({
+      where: { id: overlayId(change.key) },
+      data: {
+        ...change.after!,
+        status,
+        ...(status === 'draft' ? { signedOffAt: null } : {}),
+        revision: change.revision,
+      },
+    });
+    await tx.appVoiceOverlayRevision.create({
+      data: {
+        situation: change.key,
+        overlayId: overlayId(change.key),
+        revision: change.revision,
+        ...change.after!,
+        status,
+        changedFields:
+          status === before ? change.changedFields : [...change.changedFields, 'status'],
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  return planned.plan;
 }
 
 /**
@@ -1018,115 +1135,11 @@ export async function applyOverlaysImport(
   editorId: string
 ): Promise<ContentImportPlan> {
   const file = parseOverlaysFile(raw);
-  return executeTransaction(
-    async (tx) => {
-      const stored = await readStored(tx);
-      const planned = planOverlaysImport(file, stored, removeAbsent);
-      if (planned.plan.refusals.length > 0)
-        throw importRefused('voice overlays', planned.plan.refusals);
-      if (planned.plan.writesNothing) return planned.plan;
-
-      if (planned.setChanged.length > 0 && planned.setAfter && stored.set) {
-        const { leanings, ...framing } = planned.setAfter;
-        // The planner refuses a file that leaves the set with no bounds.
-        if (!leanings) throw new Error('The overlay set would be left with no leaning bounds.');
-        const setAfter = { ...framing, leanings };
-        const revision = stored.set.revision + 1;
-        await tx.appVoiceOverlaySet.update({
-          where: { id: stored.set.id },
-          data: { ...setAfter, status: 'draft', signedOffAt: null, revision },
-        });
-        await tx.appVoiceOverlaySetRevision.create({
-          data: {
-            setSlug: stored.set.slug,
-            setId: stored.set.id,
-            revision,
-            ...setAfter,
-            status: 'draft',
-            changedFields:
-              stored.set.status === 'draft'
-                ? planned.setChanged
-                : [...planned.setChanged, 'status'],
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-
-      // Refused above when the set is missing; this narrows it for the writes.
-      const set = stored.set;
-      if (!set) throw notSeeded();
-      const statusBefore = new Map(stored.overlays.map((row) => [row.situation, row.status]));
-      const overlayId = idsBySlug(
-        stored.overlays.map((row) => ({ id: row.id, slug: row.situation })),
-        'voice overlay'
-      );
-      for (const change of planned.overlays.removals) {
-        await tx.appVoiceOverlay.delete({ where: { id: overlayId(change.key) } });
-      }
-      const moving = planned.overlays.updates.filter((change) =>
-        change.changedFields.includes('position')
-      );
-      for (const [index, change] of moving.entries()) {
-        await tx.appVoiceOverlay.update({
-          where: { id: overlayId(change.key) },
-          data: { position: parkingPosition(index) },
-        });
-      }
-      for (const change of planned.overlays.creates) {
-        const created = await tx.appVoiceOverlay.create({
-          data: {
-            situation: change.key,
-            setSlug: set.slug,
-            setId: set.id,
-            ...change.after!,
-            status: 'draft',
-            revision: 1,
-          },
-          select: { id: true },
-        });
-        await tx.appVoiceOverlayRevision.create({
-          data: {
-            situation: change.key,
-            overlayId: created.id,
-            revision: 1,
-            ...change.after!,
-            status: 'draft',
-            changedFields: change.changedFields,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      for (const change of planned.overlays.updates) {
-        // A move alone keeps the sign-off, as a move in the editor does.
-        const before = statusOf(statusBefore.get(change.key) ?? 'draft');
-        const status = wordsChanged(change.changedFields) ? 'draft' : before;
-        await tx.appVoiceOverlay.update({
-          where: { id: overlayId(change.key) },
-          data: {
-            ...change.after!,
-            status,
-            ...(status === 'draft' ? { signedOffAt: null } : {}),
-            revision: change.revision,
-          },
-        });
-        await tx.appVoiceOverlayRevision.create({
-          data: {
-            situation: change.key,
-            overlayId: overlayId(change.key),
-            revision: change.revision,
-            ...change.after!,
-            status,
-            changedFields:
-              status === before ? change.changedFields : [...change.changedFields, 'status'],
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      return planned.plan;
-    },
+  const plan = await executeTransaction(
+    (tx) => writeOverlaysImport(tx, file, removeAbsent, editorId),
     { timeout: IMPORT_TX_TIMEOUT_MS }
   );
+  if (plan.refusals.length > 0) throw importRefused('voice overlays', plan.refusals);
+
+  return plan;
 }

@@ -779,7 +779,8 @@ async function readStored(
   };
 }
 
-function parseQuestionsFile(raw: unknown): DiscoveryQuestionsFile {
+/** Parse the file with the seed's schema, naming every problem. */
+export function parseQuestionsFile(raw: unknown): DiscoveryQuestionsFile {
   return parseContentFile(discoveryQuestionsFileSchema, raw, 'discovery questions');
 }
 
@@ -790,6 +791,107 @@ export async function previewQuestionsImport(
   return planQuestionsImport(parseQuestionsFile(raw), await readStored(prisma), removeAbsent).plan;
 }
 
+/**
+ * Plan a discovery questions file against the rows as they stand in `tx` and, unless the
+ * plan carries refusals or changes nothing, write it. Returns the plan either
+ * way: the single-file apply throws on a refusal, and the content bundle
+ * (t-197) collects every section's refusals before it decides.
+ */
+export async function writeQuestionsImport(
+  tx: Tx,
+  file: DiscoveryQuestionsFile,
+  removeAbsent: boolean,
+  editorId: string
+): Promise<ContentImportPlan> {
+  const stored = await readStored(tx);
+  const planned = planQuestionsImport(file, stored, removeAbsent);
+  if (planned.plan.refusals.length > 0 || planned.plan.writesNothing) return planned.plan;
+  // Not refused, so the set is stored.
+  const setRowId = stored.set!.id;
+  const storedQuestionId = idsBySlug(stored.questions, 'discovery question');
+
+  if (planned.setChanged.length > 0 && planned.setAfter && stored.set) {
+    const revision = stored.set.revision + 1;
+    let moduleRowId = stored.set.moduleId;
+    if (planned.setAfter.moduleId !== stored.set.moduleSlug) {
+      // The plan refused a module not on the journey, so this finds it.
+      const target = await tx.appJourneyModule.findFirst({
+        where: { slug: planned.setAfter.moduleId },
+        select: { id: true },
+      });
+      if (!target)
+        throw new ValidationError(
+          `There is no module "${planned.setAfter.moduleId}" on the journey.`
+        );
+      moduleRowId = target.id;
+    }
+    await tx.appQuestionSet.update({
+      where: { id: stored.set.id },
+      data: { ...toSetData(planned.setAfter, moduleRowId), revision },
+    });
+    await tx.appQuestionSetRevision.create({
+      data: {
+        setSlug: planned.setId,
+        setId: stored.set.id,
+        revision,
+        ...setSnapshotOf(planned.setAfter),
+        changedFields: planned.setChanged,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+
+  for (const change of planned.questions.removals) {
+    await tx.appDiscoveryQuestion.delete({ where: { id: storedQuestionId(change.key) } });
+  }
+  const moving = planned.questions.updates.filter((change) =>
+    change.changedFields.includes('number')
+  );
+  for (const [index, change] of moving.entries()) {
+    await tx.appDiscoveryQuestion.update({
+      where: { id: storedQuestionId(change.key) },
+      data: { number: parkingPosition(index) },
+    });
+  }
+  const created: { id: string; slug: string }[] = [];
+  for (const change of planned.questions.creates) {
+    created.push(
+      await tx.appDiscoveryQuestion.create({
+        data: {
+          slug: change.key,
+          setSlug: planned.setId,
+          setId: setRowId,
+          ...toQuestionData(change.after!),
+          revision: 1,
+        },
+        select: { id: true, slug: true },
+      })
+    );
+  }
+  for (const change of planned.questions.updates) {
+    await tx.appDiscoveryQuestion.update({
+      where: { id: storedQuestionId(change.key) },
+      data: { ...toQuestionData(change.after!), revision: change.revision },
+    });
+  }
+  const questionId = idsBySlug([...stored.questions, ...created], 'discovery question');
+  for (const change of [...planned.questions.creates, ...planned.questions.updates]) {
+    await tx.appDiscoveryQuestionRevision.create({
+      data: {
+        questionSlug: change.key,
+        questionId: questionId(change.key),
+        revision: change.revision,
+        ...toQuestionData(change.after!),
+        changedFields: change.changedFields,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  return planned.plan;
+}
+
 /** Apply a discovery questions file. Re-planned in the transaction; idempotent. */
 export async function applyQuestionsImport(
   raw: unknown,
@@ -797,98 +899,11 @@ export async function applyQuestionsImport(
   editorId: string
 ): Promise<ContentImportPlan> {
   const file = parseQuestionsFile(raw);
-  return executeTransaction(
-    async (tx) => {
-      const stored = await readStored(tx);
-      const planned = planQuestionsImport(file, stored, removeAbsent);
-      if (planned.plan.refusals.length > 0)
-        throw importRefused('discovery questions', planned.plan.refusals);
-      if (planned.plan.writesNothing) return planned.plan;
-      // Not refused, so the set is stored.
-      const setRowId = stored.set!.id;
-      const storedQuestionId = idsBySlug(stored.questions, 'discovery question');
-
-      if (planned.setChanged.length > 0 && planned.setAfter && stored.set) {
-        const revision = stored.set.revision + 1;
-        let moduleRowId = stored.set.moduleId;
-        if (planned.setAfter.moduleId !== stored.set.moduleSlug) {
-          // The plan refused a module not on the journey, so this finds it.
-          const target = await tx.appJourneyModule.findFirst({
-            where: { slug: planned.setAfter.moduleId },
-            select: { id: true },
-          });
-          if (!target)
-            throw new ValidationError(
-              `There is no module "${planned.setAfter.moduleId}" on the journey.`
-            );
-          moduleRowId = target.id;
-        }
-        await tx.appQuestionSet.update({
-          where: { id: stored.set.id },
-          data: { ...toSetData(planned.setAfter, moduleRowId), revision },
-        });
-        await tx.appQuestionSetRevision.create({
-          data: {
-            setSlug: planned.setId,
-            setId: stored.set.id,
-            revision,
-            ...setSnapshotOf(planned.setAfter),
-            changedFields: planned.setChanged,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-
-      for (const change of planned.questions.removals) {
-        await tx.appDiscoveryQuestion.delete({ where: { id: storedQuestionId(change.key) } });
-      }
-      const moving = planned.questions.updates.filter((change) =>
-        change.changedFields.includes('number')
-      );
-      for (const [index, change] of moving.entries()) {
-        await tx.appDiscoveryQuestion.update({
-          where: { id: storedQuestionId(change.key) },
-          data: { number: parkingPosition(index) },
-        });
-      }
-      const created: { id: string; slug: string }[] = [];
-      for (const change of planned.questions.creates) {
-        created.push(
-          await tx.appDiscoveryQuestion.create({
-            data: {
-              slug: change.key,
-              setSlug: planned.setId,
-              setId: setRowId,
-              ...toQuestionData(change.after!),
-              revision: 1,
-            },
-            select: { id: true, slug: true },
-          })
-        );
-      }
-      for (const change of planned.questions.updates) {
-        await tx.appDiscoveryQuestion.update({
-          where: { id: storedQuestionId(change.key) },
-          data: { ...toQuestionData(change.after!), revision: change.revision },
-        });
-      }
-      const questionId = idsBySlug([...stored.questions, ...created], 'discovery question');
-      for (const change of [...planned.questions.creates, ...planned.questions.updates]) {
-        await tx.appDiscoveryQuestionRevision.create({
-          data: {
-            questionSlug: change.key,
-            questionId: questionId(change.key),
-            revision: change.revision,
-            ...toQuestionData(change.after!),
-            changedFields: change.changedFields,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      return planned.plan;
-    },
+  const plan = await executeTransaction(
+    (tx) => writeQuestionsImport(tx, file, removeAbsent, editorId),
     { timeout: IMPORT_TX_TIMEOUT_MS }
   );
+  if (plan.refusals.length > 0) throw importRefused('discovery questions', plan.refusals);
+
+  return plan;
 }

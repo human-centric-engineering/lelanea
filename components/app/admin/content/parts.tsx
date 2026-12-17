@@ -296,7 +296,7 @@ export function HistoryButton({
 
 const UNPARSEABLE = Symbol('unparseable');
 
-function PlanView({ plan }: { plan: ContentImportPlan }) {
+export function PlanView({ plan }: { plan: ContentImportPlan }) {
   return (
     <div className="space-y-3 text-sm">
       {plan.refusals.length > 0 && (
