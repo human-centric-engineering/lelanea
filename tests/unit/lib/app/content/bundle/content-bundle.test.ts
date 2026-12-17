@@ -161,13 +161,16 @@ function roundTripped(bundle: ContentBundle): unknown {
   return JSON.parse(JSON.stringify(bundle)) as unknown;
 }
 
+/** A bundle as an editable object, every section's file open to change. */
+type EditableBundle = Omit<ContentBundle, 'sections'> & {
+  sections: Record<string, { file: unknown; history?: unknown }>;
+};
+
 /** A bundle as an editable object, for a test that changes what it says. */
-async function editableBundle(sections: ContentBundleSection[] = ALL) {
+async function editableBundle(sections: ContentBundleSection[] = ALL): Promise<EditableBundle> {
   return roundTripped(
     await exportContentBundle({ sections, includeHistory: false, now: NOW })
-  ) as ContentBundle & {
-    sections: Record<string, { file: Record<string, unknown> }>;
-  };
+  ) as EditableBundle;
 }
 
 beforeEach(async () => {
@@ -251,9 +254,10 @@ describe('export', () => {
   });
 
   it('lists a section with nothing stored as skipped, and exports the rest', async () => {
+    const client = db.current!.client as unknown as PrismaClient;
     for (const row of db.current!.rows('appSlotDefinition')) {
-      await db.current!.client.appSlotDefinition.update({
-        where: { id: row.id },
+      await client.appSlotDefinition.update({
+        where: { id: row.id as string },
         data: { isActive: false },
       });
     }
@@ -502,9 +506,9 @@ describe('routes', () => {
   });
 
   it('preview: accepts a body over the single-file 1 MB cap', async () => {
-    const bundle = (await editableBundle(['documents'])) as Record<string, unknown>;
+    const bundle = await editableBundle(['documents']);
     // Padding inside the archive, which import never reads.
-    (bundle.sections as Record<string, Record<string, unknown>>).documents.history = {
+    bundle.sections.documents.history = {
       padding: { x: [{ snapshot: { text: 'x'.repeat(1_200_000) } }] },
     };
     const body = JSON.stringify({ bundle, sections: ['documents'] });
