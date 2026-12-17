@@ -105,7 +105,9 @@ async function openImport(user: ReturnType<typeof userEvent.setup>, bundle: unkn
   await user.click(screen.getByRole('button', { name: 'Import content' }));
   await user.upload(
     screen.getByLabelText('Choose a content bundle to import'),
-    new File([JSON.stringify(bundle)], 'bundle.json', { type: 'application/json' })
+    new File([typeof bundle === 'string' ? bundle : JSON.stringify(bundle)], 'bundle.json', {
+      type: 'application/json',
+    })
   );
 }
 
@@ -288,5 +290,70 @@ describe('import', () => {
     );
     await user.click(dialog.getByRole('button', { name: 'Apply import' }));
     expect(await dialog.findByText(/the work that follows it did not finish/)).toBeVisible();
+  });
+
+  it('says when the file is not JSON, and when nothing would change', async () => {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await openImport(user, '{not json');
+    expect(await screen.findByText(/That is not valid JSON/)).toBeInTheDocument();
+
+    await user.upload(
+      screen.getByLabelText('Choose a content bundle to import'),
+      new File([JSON.stringify({ ...BUNDLE, includesHistory: true, skipped: [] })], 'b.json')
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/with version history \(kept as a record only\)/)).toBeVisible();
+
+    const same = { ...CHANGE_PLAN, notices: [], writesNothing: true };
+    fetchMock.mockResolvedValueOnce(ok({ plan: same }));
+    await user.click(dialog.getByRole('button', { name: 'Preview import' }));
+    expect(await dialog.findByText(/Applying would change nothing/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Apply import' })).toBeDisabled();
+  });
+
+  it('shows a refused preview, and says when an apply wrote nothing', async () => {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await openImport(user);
+    const dialog = within(screen.getByRole('dialog'));
+
+    fetchMock.mockResolvedValueOnce(refused(400, 'That is not a resources file'));
+    await user.click(dialog.getByRole('button', { name: 'Preview import' }));
+    expect(await dialog.findByText('That is not a resources file')).toBeVisible();
+
+    fetchMock.mockResolvedValueOnce(ok({ plan: CHANGE_PLAN }));
+    await user.click(dialog.getByRole('button', { name: 'Preview import' }));
+    await dialog.findByRole('heading', { name: 'Journey' });
+    fetchMock.mockResolvedValueOnce(ok({ plan: { ...CHANGE_PLAN, writesNothing: true } }));
+    await user.click(dialog.getByRole('button', { name: 'Apply import' }));
+    expect(await dialog.findByText(/matched what is stored/)).toBeVisible();
+  });
+
+  it('forgets the file when closed, and opens empty again', async () => {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await openImport(user);
+    expect(screen.getByRole('checkbox', { name: 'Journey' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Import content' }));
+    expect(screen.queryByRole('checkbox', { name: 'Journey' })).toBeNull();
+  });
+});
+
+describe('closing the export dialog', () => {
+  it('clears what it last said', async () => {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await user.click(screen.getByRole('button', { name: 'Export content' }));
+    fetchMock.mockResolvedValueOnce(refused(409, 'Nothing could be exported.'));
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    expect(await screen.findByText('Nothing could be exported.')).toBeVisible();
+
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Export content' }));
+    expect(screen.queryByText('Nothing could be exported.')).toBeNull();
   });
 });

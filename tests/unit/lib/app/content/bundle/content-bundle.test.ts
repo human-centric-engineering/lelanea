@@ -458,6 +458,86 @@ describe('import', () => {
   });
 });
 
+describe('what else export and import say', () => {
+  it('fails the export, naming it, when a stored row cannot be written as a file', async () => {
+    const client = db.current!.client as unknown as PrismaClient;
+    const row = db.current!.rows('appSlotDefinition')[0];
+    await client.appSlotDefinition.update({
+      where: { id: row.id as string },
+      data: { visibility: 'not-a-visibility' },
+    });
+
+    await expect(
+      exportContentBundle({ sections: ALL, includeHistory: false, now: NOW })
+    ).rejects.toMatchObject({ status: 409, details: { reason: 'unexportable' } });
+  });
+
+  it('names every section a bundle does not hold', async () => {
+    const bundle = await editableBundle(['documents']);
+
+    await expect(
+      previewContentBundle(bundle, ['journey', 'resources'], false, EDITOR)
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('Journey, Resources. Untick them'),
+    });
+  });
+
+  it('reports a section file that does not parse, from inside the transaction', async () => {
+    const bundle = await editableBundle(['resources']);
+    bundle.sections.resources.file = { not: 'resources' };
+    const before = db.current!.fingerprint();
+
+    await expect(previewContentBundle(bundle, ['resources'], false, EDITOR)).rejects.toMatchObject({
+      status: 400,
+      message: 'That is not a resources file',
+    });
+    expect(db.current!.fingerprint()).toBe(before);
+  });
+
+  it('says which signed-off words go back to draft, and carries data-slot changes', async () => {
+    const bundle = await editableBundle(['dataSlots', 'voiceOverlays', 'questions']);
+    const slots = bundle.sections.dataSlots.file as { slots: { description: string }[] };
+    slots.slots[0].description = 'Reworded in another environment.';
+    const overlays = bundle.sections.voiceOverlays.file as { overlays: { label: string }[] };
+    overlays.overlays[0].label = 'Relabelled';
+    const questions = bundle.sections.questions.file as { questions: { text: string }[] };
+    questions.questions[0].text = 'Asked another way?';
+
+    const plan = await applyContentBundle(
+      bundle,
+      ['dataSlots', 'voiceOverlays', 'questions'],
+      false,
+      EDITOR
+    );
+
+    expect(plan.notices).toEqual([
+      'Voice overlays that this import changes go back to draft until they are signed off again.',
+    ]);
+    const slotPlan = plan.sections.find((entry) => entry.section === 'dataSlots')!.plan;
+    expect(slotPlan.sections[0].updates).toEqual([
+      expect.objectContaining({ changedFields: ['description'] }),
+    ]);
+    const history = (
+      await exportContentBundle({ sections: ['questions'], includeHistory: true, now: NOW })
+    ).sections.questions?.history?.question;
+    expect(Object.values(history ?? {}).some((revisions) => revisions.length === 2)).toBe(true);
+  });
+
+  it('reports after-commit work that failed, and still runs the rest', async () => {
+    after.journey.mockRejectedValueOnce(new Error('registry unavailable'));
+    const bundle = await editableBundle(['documents', 'journey']);
+    const journey = bundle.sections.journey.file as { modules: { title: string }[] };
+    journey.modules[0].title = 'Committed regardless';
+
+    const plan = await applyContentBundle(bundle, ['documents', 'journey'], false, EDITOR);
+
+    expect(plan.afterFailures).toEqual([
+      expect.stringContaining('Journey imported, but the work that follows it did not finish'),
+    ]);
+    expect(after.documents).toHaveBeenCalledTimes(1);
+  });
+});
+
 // ─── Routes ─────────────────────────────────────────────────────────────────
 
 const BASE = 'https://lelanea.com/api/v1/admin/app/content-bundle';
@@ -537,5 +617,81 @@ describe('routes', () => {
     const { data } = (await second.json()) as { data: { plan: { writesNothing: boolean } } };
     expect(data.plan.writesNothing).toBe(true);
     expect(audit.logAdminAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('export: with no sections named, all of them; names what it skipped', async () => {
+    const client = db.current!.client as unknown as PrismaClient;
+    for (const row of db.current!.rows('appSlotDefinition')) {
+      await client.appSlotDefinition.update({
+        where: { id: row.id as string },
+        data: { isActive: false },
+      });
+    }
+
+    const response = await exportRoute(req('GET', '/export?sections='));
+
+    expect(response.status).toBe(200);
+    expect(audit.logAdminAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ skipped: ['dataSlots'], includesHistory: false }),
+      })
+    );
+  });
+
+  it('import: audits what it created and removed, and after-commit work that failed', async () => {
+    const bundle = await editableBundle(['documents']);
+    const file = bundle.sections.documents.file as {
+      documents: Record<string, unknown>[];
+      collection: { suggestedOrder: string[] };
+    };
+    const original = structuredClone(file);
+    file.documents.push({
+      id: 'loose',
+      title: 'Loose',
+      subtitle: null,
+      category: 'about',
+      surface: 's',
+      version: '1.0',
+      blocks: [{ type: 'paragraph', text: 'Nothing reads this.', section: null }],
+    });
+    file.collection.suggestedOrder.push('loose');
+    after.documents.mockRejectedValueOnce(new Error('mirror down'));
+
+    await importRoute(req('POST', '/import', JSON.stringify({ bundle, sections: ['documents'] })));
+    expect(audit.logAdminAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          sections: [
+            {
+              section: 'documents',
+              entities: [expect.objectContaining({ entity: 'document', created: ['loose'] })],
+            },
+          ],
+          afterFailures: [expect.stringContaining('Documents imported')],
+        }),
+      })
+    );
+
+    bundle.sections.documents.file = original;
+    await importRoute(
+      req(
+        'POST',
+        '/import',
+        JSON.stringify({ bundle, sections: ['documents'], removeAbsent: true })
+      )
+    );
+    expect(audit.logAdminAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          removeAbsent: true,
+          sections: [
+            {
+              section: 'documents',
+              entities: [expect.objectContaining({ removed: ['loose'], kept: [] })],
+            },
+          ],
+        }),
+      })
+    );
   });
 });
