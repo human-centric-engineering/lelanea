@@ -19,7 +19,9 @@
  *
  * Every section is planned even after one refuses, so the admin sees every
  * refusal at once. Sections after a refused one are planned against rows
- * without its writes.
+ * without its writes. A section that refuses by throwing (its file does not
+ * parse, the golden set would lose a kind, an article opens a document that is
+ * nowhere) is caught and shown as that section's refusal, like any other.
  *
  * ## History is an archive
  *
@@ -27,7 +29,9 @@
  * `format.ts`.
  */
 
-import { ValidationError } from '@/lib/api/errors';
+import { z } from 'zod';
+
+import { APIError, ValidationError } from '@/lib/api/errors';
 import { importRefused } from '@/lib/app/content/admin/shared';
 import type { Tx } from '@/lib/app/content/admin/shared';
 import {
@@ -135,10 +139,13 @@ async function prepare(raw: unknown, sections: readonly ContentBundleSection[]):
   }
   const prepared: Prepared['sections'] = [];
   for (const section of inOrder(sections)) {
-    prepared.push({
-      section,
-      prepared: await SECTION_DEFINITIONS[section].prepare(bundle.sections[section]!.file),
-    });
+    let each: PreparedSection;
+    try {
+      each = await SECTION_DEFINITIONS[section].prepare(bundle.sections[section]!.file);
+    } catch (error) {
+      each = refusedPrepared(refusedSection(section, error));
+    }
+    prepared.push({ section, prepared: each });
   }
   return {
     source: {
@@ -150,6 +157,38 @@ async function prepare(raw: unknown, sections: readonly ContentBundleSection[]):
   };
 }
 
+/** The `errors` a ValidationError from `parseContentFile` carries. */
+const issueListSchema = z.array(z.object({ path: z.string().optional(), message: z.string() }));
+
+/**
+ * A section that refused by throwing, as a plan carrying the refusal. Only the
+ * app's own errors, thrown before or between queries: a database error aborts
+ * the transaction, so it still fails the whole request.
+ */
+function refusedSection(section: ContentBundleSection, error: unknown): WrittenSection {
+  if (!(error instanceof APIError)) throw error;
+  const parsed = issueListSchema.safeParse(error.details?.errors);
+  const detail = parsed.success
+    ? parsed.data.map(({ path, message }) => (path ? `${path}: ${message}` : message))
+    : [];
+  return {
+    plan: {
+      collection: CONTENT_BUNDLE_SECTION_COPY[section].label,
+      sections: [],
+      refusals:
+        detail.length > 0 ? detail.map((line) => `${error.message}. ${line}`) : [error.message],
+      writesNothing: true,
+    },
+    notices: [],
+    after: async () => {},
+  };
+}
+
+/** A section whose file did not parse: it writes nothing, and says why. */
+function refusedPrepared(written: WrittenSection): PreparedSection {
+  return { write: () => Promise.resolve(written) };
+}
+
 async function writeAll(
   tx: Tx,
   prepared: Prepared,
@@ -158,7 +197,13 @@ async function writeAll(
 ): Promise<{ section: ContentBundleSection; written: WrittenSection }[]> {
   const results: { section: ContentBundleSection; written: WrittenSection }[] = [];
   for (const { section, prepared: each } of prepared.sections) {
-    results.push({ section, written: await each.write(tx, removeAbsent, editorId) });
+    let written: WrittenSection;
+    try {
+      written = await each.write(tx, removeAbsent, editorId);
+    } catch (error) {
+      written = refusedSection(section, error);
+    }
+    results.push({ section, written });
   }
   return results;
 }
@@ -224,13 +269,19 @@ export async function previewContentBundle(
  * (409 `import_refused`) if any section refuses. Then each section's
  * after-commit work, one at a time; a failure there is logged and reported
  * back, and does not stop the rest, because the content has committed.
+ * `audit` is what each section's own import route audits beyond the plan.
  */
 export async function applyContentBundle(
   raw: unknown,
   sections: readonly ContentBundleSection[],
   removeAbsent: boolean,
   editorId: string
-): Promise<ContentBundlePlan & { afterFailures: string[] }> {
+): Promise<
+  ContentBundlePlan & {
+    afterFailures: string[];
+    audit: Partial<Record<ContentBundleSection, Record<string, unknown>>>;
+  }
+> {
   const prepared = await prepare(raw, sections);
   const results = await executeTransaction(
     async (tx) => {
@@ -254,5 +305,9 @@ export async function applyContentBundle(
       );
     }
   }
-  return { ...toPlan(prepared.source, results), afterFailures };
+  const audit: Partial<Record<ContentBundleSection, Record<string, unknown>>> = {};
+  for (const { section, written } of results) {
+    if (written.audit) audit[section] = written.audit;
+  }
+  return { ...toPlan(prepared.source, results), afterFailures, audit };
 }

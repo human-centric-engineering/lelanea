@@ -11,7 +11,9 @@
  * module definitions, data-slot re-syncs, crisis cache); a failure there is
  * reported in `afterFailures`, since the content has already committed.
  *
- * Capped at `MAX_BUNDLE_BYTES` (10 MB) before parsing. Audited when it wrote.
+ * Capped at `MAX_BUNDLE_BYTES` (10 MB) before parsing. Audited when it wrote,
+ * with what each section's own route audits too (the removed crisis regions'
+ * words).
  * Rate limiting: the `admin` section tier from `proxy.ts`.
  *
  * @see lib/app/content/bundle/service.ts
@@ -35,7 +37,12 @@ export const POST = withAdminAuth(async (request: NextRequest, session) => {
     bundleImportRequestSchema,
     MAX_BUNDLE_BYTES
   );
-  const plan = await applyContentBundle(bundle, sections, removeAbsent, session.user.id);
+  const { audit, ...plan } = await applyContentBundle(
+    bundle,
+    sections,
+    removeAbsent,
+    session.user.id
+  );
 
   log.info('Content bundle import applied', {
     sections,
@@ -68,6 +75,7 @@ export const POST = withAdminAuth(async (request: NextRequest, session) => {
             removalKind: entity.removalKind,
             ...(entity.kept ? { kept: entity.kept } : {}),
           })),
+          ...audit[section],
         })),
         afterFailures: plan.afterFailures,
       },

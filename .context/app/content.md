@@ -948,9 +948,10 @@ after-commit work.
 - **A bundle import may be up to 10 MB** (`MAX_BUNDLE_BYTES`), refused with 413
   before it is parsed. Single-file imports stay at 1 MB.
 - **A bundle may give the Disclaimer or the Terms a new version**, which asks
-  everyone to agree again. The preview says so first, by name. Voice overlays,
-  golden set prompts and crisis resources that an import changes go back to
-  draft, and the preview says that too.
+  everyone to agree again. The preview says so first, by name. Voice overlays
+  and crisis resources that an import changes go back to draft, and so does the
+  golden set when its title, locale or provenance change (a prompt change does
+  not, as in its editor); the preview says that too.
 
 **A bundle never carries a user id.** History is built from content columns
 named in `history.ts`, never from the whole row, so `editorId`, `orgId` and the

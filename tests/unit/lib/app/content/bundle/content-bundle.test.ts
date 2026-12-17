@@ -25,7 +25,9 @@ const after = vi.hoisted(() => ({
   journey: vi.fn(async () => {}),
   crisis: vi.fn(() => {}),
   slots: vi.fn(async () => ({ status: 'not_needed' as const })),
-  discovery: vi.fn(async () => ({ status: 'synced' })),
+  discovery: vi.fn(async (): Promise<{ status: string; message?: string }> => ({
+    status: 'synced',
+  })),
 }));
 
 vi.mock('@/lib/db/client', () => ({
@@ -482,16 +484,63 @@ describe('what else export and import say', () => {
     });
   });
 
-  it('reports a section file that does not parse, from inside the transaction', async () => {
-    const bundle = await editableBundle(['resources']);
+  it('reports every section whose file does not parse at once, and applies none', async () => {
+    const bundle = await editableBundle(['journey', 'resources', 'voiceOverlays']);
+    // Overlays parse before the transaction; resources parse inside it.
     bundle.sections.resources.file = { not: 'resources' };
+    bundle.sections.voiceOverlays.file = { not: 'overlays' };
     const before = db.current!.fingerprint();
+    const sections = ['journey', 'resources', 'voiceOverlays'] as const;
 
-    await expect(previewContentBundle(bundle, ['resources'], false, EDITOR)).rejects.toMatchObject({
-      status: 400,
-      message: 'That is not a resources file',
+    const preview = await previewContentBundle(bundle, sections, false, EDITOR);
+
+    expect(preview.refusals).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^Resources: That is not a resources file\. /),
+        expect.stringMatching(/^Voice overlays: That is not a voice overlays file\. /),
+      ])
+    );
+    expect(preview.refusals.some((refusal) => refusal.startsWith('Journey:'))).toBe(false);
+    await expect(applyContentBundle(bundle, sections, false, EDITOR)).rejects.toMatchObject({
+      status: 409,
+      details: { reason: 'import_refused' },
     });
     expect(db.current!.fingerprint()).toBe(before);
+  });
+
+  it('says the golden set goes back to draft only when its title, locale or provenance change', async () => {
+    const bundle = await editableBundle(['goldenSet']);
+    const file = bundle.sections.goldenSet.file as {
+      goldenSet: { title: string };
+      prompts: { prompt: string }[];
+    };
+    file.prompts[0].prompt = 'Asked in other words.';
+
+    const promptOnly = await previewContentBundle(bundle, ['goldenSet'], false, EDITOR);
+    expect(promptOnly.refusals).toEqual([]);
+    expect(promptOnly.writesNothing).toBe(false);
+    expect(promptOnly.notices).toEqual([]);
+
+    file.goldenSet.title = 'Retitled elsewhere';
+    const retitled = await previewContentBundle(bundle, ['goldenSet'], false, EDITOR);
+    expect(retitled.notices).toEqual([expect.stringContaining('the set goes back to draft')]);
+  });
+
+  it('carries the words of the crisis regions it removed out for the audit', async () => {
+    const bundle = await editableBundle(['crisisResources']);
+    const file = bundle.sections.crisisResources.file as {
+      regions: { region: string; emergencyNumber: string }[];
+    };
+    const [gone, ...rest] = file.regions;
+    file.regions = rest;
+
+    const plan = await applyContentBundle(bundle, ['crisisResources'], true, EDITOR);
+
+    expect(plan.audit.crisisResources).toEqual({
+      removedRegions: {
+        [gone.region]: expect.objectContaining({ emergencyNumber: gone.emergencyNumber }),
+      },
+    });
   });
 
   it('says which signed-off words go back to draft, and carries data-slot changes', async () => {
@@ -535,6 +584,19 @@ describe('what else export and import say', () => {
       expect.stringContaining('Journey imported, but the work that follows it did not finish'),
     ]);
     expect(after.documents).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a data-slot re-sync that returned a failure rather than throwing', async () => {
+    after.discovery.mockResolvedValueOnce({ status: 'failed', message: 'slot sync down' });
+    const bundle = await editableBundle(['questions']);
+    const questions = bundle.sections.questions.file as { questions: { text: string }[] };
+    questions.questions[0].text = 'Asked another way?';
+
+    const plan = await applyContentBundle(bundle, ['questions'], false, EDITOR);
+
+    expect(plan.afterFailures).toEqual([
+      expect.stringContaining('Discovery questions imported, but the work that follows it'),
+    ]);
   });
 });
 

@@ -75,8 +75,13 @@ export interface WrittenSection {
   plan: ContentImportPlan;
   /** What the admin should know before applying, beyond the plan: a re-agreement, a return to draft. */
   notices: string[];
-  /** Run once the bundle's transaction has committed. Never on a preview. */
+  /** Run once the bundle's transaction has committed. Never on a preview. Throws if it did not finish. */
   after(): Promise<void>;
+  /**
+   * What the section's own import route audits beyond the plan's keys, such as
+   * the words of the crisis regions it removed, which no revision table keeps.
+   */
+  audit?: Record<string, unknown>;
 }
 
 /** A section's file, parsed, ready to write. */
@@ -95,6 +100,17 @@ function draftNotice(plan: ContentImportPlan, what: string): string[] {
   return plan.writesNothing
     ? []
     : [`${what} that this import changes go back to draft until they are signed off again.`];
+}
+
+/**
+ * A data-slot re-sync reports a failure rather than throwing, so its single-file
+ * route can show it. Here a failure throws, so the bundle reports it among its
+ * after-commit failures instead of dropping it.
+ */
+function throwIfFailed(outcome: { status: string; message?: string }, what: string): void {
+  if (outcome.status === 'failed') {
+    throw new Error(`${what} failed: ${outcome.message ?? 'no reason given'}`);
+  }
 }
 
 /** A taxonomy upload plan as the bundle's preview shows every section. */
@@ -140,7 +156,7 @@ export const SECTION_DEFINITIONS: Readonly<Record<ContentBundleSection, SectionD
             plan: taxonomyPlanSection(uploaded),
             notices: [],
             after: async () => {
-              await afterTaxonomyUpload(uploaded);
+              throwIfFailed(await afterTaxonomyUpload(uploaded), 'The global data slot re-sync');
             },
           };
         },
@@ -200,7 +216,10 @@ export const SECTION_DEFINITIONS: Readonly<Record<ContentBundleSection, SectionD
             // (`registry.ts`): a run with nothing to change writes nothing,
             // and it is how a failed earlier re-sync gets repaired.
             after: async () => {
-              await resyncDiscoverySlots({ source: 'content-bundle', questionId: null });
+              throwIfFailed(
+                await resyncDiscoverySlots({ source: 'content-bundle', questionId: null }),
+                'The discovery data slot re-sync'
+              );
             },
           };
         },
@@ -247,7 +266,21 @@ export const SECTION_DEFINITIONS: Readonly<Record<ContentBundleSection, SectionD
       return {
         write: async (tx, removeAbsent, editorId) => {
           const plan = await writeGoldenSetImport(tx, file, removeAbsent, editorId);
-          return { plan, notices: draftNotice(plan, 'Golden set prompts'), after: async () => {} };
+          // Only the set's title, locale or provenance send it back to draft:
+          // a prompt change does not, here or in the golden set's editor.
+          const setChanges = plan.sections.some(
+            (section) => section.entity === 'set' && section.updates.length > 0
+          );
+          return {
+            plan,
+            notices:
+              plan.refusals.length === 0 && setChanges
+                ? [
+                    'The golden set’s title, locale or provenance change, so the set goes back to draft until it is signed off again.',
+                  ]
+                : [],
+            after: async () => {},
+          };
         },
       };
     },
@@ -259,9 +292,11 @@ export const SECTION_DEFINITIONS: Readonly<Record<ContentBundleSection, SectionD
       const file = parseCrisisFile(raw);
       return {
         write: async (tx, removeAbsent) => {
-          const { plan } = await writeCrisisImport(tx, file, removeAbsent);
+          const { plan, removed } = await writeCrisisImport(tx, file, removeAbsent);
           return {
             plan,
+            // As the single-file route audits it: crisis regions keep no revisions.
+            audit: { removedRegions: removed },
             notices: draftNotice(plan, 'Crisis resources'),
             after: () => {
               afterCrisisImport(plan);
