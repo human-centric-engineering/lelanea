@@ -887,6 +887,86 @@ copies that are not read per request are the knowledge mirror, which every
 documents write reconciles (again, if another save lands while it runs), and
 the registered module definitions, re-registered by every journey write.
 
+## Moving content between environments: the bundle
+
+t-197. The admin can export any of the content sections as one file and import
+that file into another environment's admin: **Export content** and **Import
+content** on `/admin/app/content`. The sections are the four collections above,
+plus the voice overlays, the golden set, the crisis resources and the data-slot
+taxonomy, which each keep their own single-file export and import on their own
+pages.
+
+| Where                                           | What                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `lib/app/content/bundle/format.ts`              | the file's shape, the section keys and order, the 10 MB cap; client-safe |
+| `lib/app/content/bundle/sections.ts`            | each section's export, parse, write and after-commit work                |
+| `lib/app/content/bundle/history.ts`             | each section's revisions, as an allowlist of content columns             |
+| `lib/app/content/bundle/service.ts`             | export, preview and apply                                                |
+| `app/api/v1/admin/app/content-bundle/…`         | `GET export`, `POST import/preview`, `POST import`, all `withAdminAuth`  |
+| `components/app/admin/content/bundle-panel.tsx` | the two dialogs                                                          |
+
+**A section of the bundle is that section's own export.** Each is built by the
+function its own export route calls, so the two cannot drift
+(`tests/unit/lib/app/content/bundle/content-bundle.test.ts` pins every section
+byte for byte). A section with nothing stored is listed under `skipped` with its
+export's reason; any other export refusal fails the bundle.
+
+The header names the format and its version, when the bundle was exported, the
+app and Daybreak versions that exported it, and whether it holds history. Not
+the Sunrise version: `tests/unit/sunrise-version-disclosure.test.ts` (Sunrise's)
+reviews every route that can reach `SUNRISE_VERSION`, and the other two already
+name the build.
+
+**Import writes through each section's own `write…Import`**, the body of its
+single-file apply, given the bundle's transaction. So the planner, the
+refusals, keep-by-default and "Also remove what the file leaves out" are the
+same as a single-file import's, and imported rows are `origin: admin` revisions
+by the admin who applied them. Every chosen section is written in **one
+transaction**, in `CONTENT_BUNDLE_SECTIONS` order (data slots, documents,
+journey, questions, resources, voice overlays, golden set, crisis). If any
+section refuses, the whole bundle is refused (409 `import_refused`, each
+refusal led by its section's name) and nothing is written. Each section's
+after-commit work (knowledge mirror, module definitions, data-slot re-syncs,
+crisis cache) runs once the transaction has committed. A failure there is
+logged and returned in `afterFailures`, and does not stop the others.
+
+**Preview is the apply, rolled back.** It runs the same writes in a transaction
+and throws to discard them. Planning each section against the rows as they
+stand would get a bundle wrong: an article opening a document the same bundle
+adds would preview as refused and then apply cleanly. For the same reason the
+resources section parses its file inside the transaction (`parseResourcesFile(raw, tx)`):
+its schema checks every article against the stored documents. Preview runs no
+after-commit work.
+
+**Owner rulings, 17 Dec 2026:**
+
+- **History is an archive, never replayed.** "Include version history" adds
+  each item's revisions (revision, origin, when, which fields, the content as
+  it stood). Import ignores it and applies the current state. Revision numbers
+  belong to each database, so replaying them would interleave two histories.
+  The crisis resources have no revision rows, so they carry none.
+- **A bundle import may be up to 10 MB** (`MAX_BUNDLE_BYTES`), refused with 413
+  before it is parsed. Single-file imports stay at 1 MB.
+- **A bundle may give the Disclaimer or the Terms a new version**, which asks
+  everyone to agree again. The preview says so first, by name. Voice overlays
+  and crisis resources that an import changes go back to draft, and so does the
+  golden set when its title, locale or provenance change (a prompt change does
+  not, as in its editor); the preview says that too.
+
+**A bundle never carries a user id.** History is built from content columns
+named in `history.ts`, never from the whole row, so `editorId`, `orgId` and the
+generated ids stay behind. A column added to a revision table stays out until
+it is named there. The test scans an export with history for the editor's id.
+
+**Not in a bundle, on purpose:** the waitlist, journey records, conversations,
+safety events and anything else holding personal data. Sunrise's orchestration
+backup (`/admin/orchestration/backup`) covers agent configuration, not this
+content, and the bundle neither uses nor wraps it.
+
+**Exports and applies are both audited** (`app_content.bundle.export`,
+`app_content.bundle.import`), unlike a single-section export: a bundle is how
+content leaves one environment for another.
+
 ## Storage
 
 Her foundational documents are in the database since t-86 (above). The trigger

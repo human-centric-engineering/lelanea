@@ -71,6 +71,7 @@ import { executeTransaction } from '@/lib/db/utils';
 import { logger } from '@/lib/logging';
 import { slotTaxonomyFileSchema, type SlotTaxonomyFile } from '@/lib/app/slots/taxonomy-file';
 import { planKeyedImport, type KeyedChange } from '@/lib/app/content/admin/keyed-import';
+import type { Tx } from '@/lib/app/content/admin/shared';
 import {
   SLOT_DEFINITION_FIELDS,
   changedDefinitionFields,
@@ -570,7 +571,7 @@ export interface SlotUploadPlan {
  * open-mode capture is supposed to mint at runtime, and silently rewriting it
  * to `targeted` would accept a file that meant something else.
  */
-function parseTaxonomyUploadFile(raw: unknown): SlotTaxonomyFile {
+export function parseTaxonomyUploadFile(raw: unknown): SlotTaxonomyFile {
   const parsed = slotTaxonomyFileSchema.safeParse(raw);
   if (!parsed.success) {
     throw new ValidationError('That is not a slot taxonomy file', {
@@ -691,6 +692,84 @@ export async function previewTaxonomyUpload(
 }
 
 /**
+ * Plan a taxonomy file against the definitions as they stand in `tx`, and write
+ * it. A taxonomy plan has no refusals. Shared by the upload below and the
+ * content bundle (t-197), which runs it inside its own transaction.
+ */
+export async function writeTaxonomyUpload(
+  tx: Tx,
+  file: SlotTaxonomyFile,
+  mode: SlotUploadMode,
+  editorId: string
+): Promise<SlotUploadPlan> {
+  const stored = await tx.appSlotDefinition.findMany({
+    select: DEFINITION_SELECT,
+    orderBy: [{ group: 'asc' }, { slug: 'asc' }],
+  });
+  const planned = planTaxonomyUpload(file, mode, stored);
+
+  if (planned.creates.length > 0) {
+    await tx.appSlotDefinition.createMany({
+      data: planned.creates.map((change) => ({
+        slug: change.slug,
+        ...change.after,
+        version: 1,
+      })),
+    });
+  }
+
+  // One at a time: each carries its own version, so there is no single
+  // `updateMany` that expresses them. Unlike the form's write there is no
+  // version to check against — the admin is reconciling a file against
+  // whatever is stored now, which is what the re-plan above reads.
+  for (const change of [...planned.updates, ...planned.retirements]) {
+    await tx.appSlotDefinition.update({
+      where: { orgId_slug: { orgId: requireOrgId(), slug: change.slug } },
+      data: { ...change.after, version: change.version },
+    });
+  }
+
+  const written = [...planned.creates, ...planned.updates, ...planned.retirements];
+  if (written.length > 0) {
+    // Revisions point at their definition by id (t-112), and the creates
+    // above only just made theirs, so read every written slug's id back.
+    const ids = await tx.appSlotDefinition.findMany({
+      where: { slug: { in: written.map((change) => change.slug) } },
+      select: { id: true, slug: true },
+    });
+    const idBySlug = new Map(ids.map((row) => [row.slug, row.id]));
+    await tx.appSlotDefinitionRevision.createMany({
+      data: written.map((change) => ({
+        definitionId: definitionIdFor(idBySlug, change.slug),
+        slotSlug: change.slug,
+        version: change.version,
+        ...change.after,
+        changedFields: change.changedFields,
+        origin: 'admin' as const,
+        editorId,
+      })),
+    });
+  }
+
+  return planned;
+}
+
+/**
+ * What a committed upload owes: the global data slots re-synced, when it
+ * wrote. Reported, never thrown: the write has committed either way.
+ */
+export async function afterTaxonomyUpload(plan: SlotUploadPlan): Promise<SlotSyncOutcome> {
+  if (planWritesNothing(plan)) return { status: 'not_needed' };
+  return resyncGlobalSlots({
+    action: 'upload',
+    mode: plan.mode,
+    created: plan.creates.length,
+    updated: plan.updates.length,
+    retired: plan.retirements.length,
+  });
+}
+
+/**
  * Apply a taxonomy file.
  *
  * Idempotent, and by construction rather than by a guard: every write is driven
@@ -704,72 +783,10 @@ export async function applyTaxonomyUpload(
   editorId: string
 ): Promise<{ plan: SlotUploadPlan; sync: SlotSyncOutcome }> {
   const file = parseTaxonomyUploadFile(raw);
-
-  const plan = await executeTransaction(
-    async (tx) => {
-      const stored = await tx.appSlotDefinition.findMany({
-        select: DEFINITION_SELECT,
-        orderBy: [{ group: 'asc' }, { slug: 'asc' }],
-      });
-      const planned = planTaxonomyUpload(file, mode, stored);
-
-      if (planned.creates.length > 0) {
-        await tx.appSlotDefinition.createMany({
-          data: planned.creates.map((change) => ({
-            slug: change.slug,
-            ...change.after,
-            version: 1,
-          })),
-        });
-      }
-
-      // One at a time: each carries its own version, so there is no single
-      // `updateMany` that expresses them. Unlike the form's write there is no
-      // version to check against — the admin is reconciling a file against
-      // whatever is stored now, which is what the re-plan above reads.
-      for (const change of [...planned.updates, ...planned.retirements]) {
-        await tx.appSlotDefinition.update({
-          where: { orgId_slug: { orgId: requireOrgId(), slug: change.slug } },
-          data: { ...change.after, version: change.version },
-        });
-      }
-
-      const written = [...planned.creates, ...planned.updates, ...planned.retirements];
-      if (written.length > 0) {
-        // Revisions point at their definition by id (t-112), and the creates
-        // above only just made theirs, so read every written slug's id back.
-        const ids = await tx.appSlotDefinition.findMany({
-          where: { slug: { in: written.map((change) => change.slug) } },
-          select: { id: true, slug: true },
-        });
-        const idBySlug = new Map(ids.map((row) => [row.slug, row.id]));
-        await tx.appSlotDefinitionRevision.createMany({
-          data: written.map((change) => ({
-            definitionId: definitionIdFor(idBySlug, change.slug),
-            slotSlug: change.slug,
-            version: change.version,
-            ...change.after,
-            changedFields: change.changedFields,
-            origin: 'admin' as const,
-            editorId,
-          })),
-        });
-      }
-
-      return planned;
-    },
-    { timeout: UPLOAD_TX_TIMEOUT_MS }
-  );
-
-  if (planWritesNothing(plan)) return { plan, sync: { status: 'not_needed' } };
-  const sync = await resyncGlobalSlots({
-    action: 'upload',
-    mode,
-    created: plan.creates.length,
-    updated: plan.updates.length,
-    retired: plan.retirements.length,
+  const plan = await executeTransaction((tx) => writeTaxonomyUpload(tx, file, mode, editorId), {
+    timeout: UPLOAD_TX_TIMEOUT_MS,
   });
-  return { plan, sync };
+  return { plan, sync: await afterTaxonomyUpload(plan) };
 }
 
 // ─── Export ─────────────────────────────────────────────────────────────────

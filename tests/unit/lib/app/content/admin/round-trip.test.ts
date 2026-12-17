@@ -59,6 +59,7 @@ import {
   setResourceRetired,
 } from '@/lib/app/content/admin/resources';
 import type { ContentImportPlan } from '@/lib/app/content/admin/shared';
+import { exportContentBundle, previewContentBundle } from '@/lib/app/content/bundle/service';
 
 const EDITOR = 'editor';
 
@@ -213,6 +214,38 @@ describe('a fresh export, re-imported, plans no writes', () => {
         ['video-a', -1, true],
       ])
     );
+  });
+});
+
+describe('a fresh content bundle, re-imported, plans no writes (t-197)', () => {
+  // The four collections this file seeds. Every section, all eight, is in
+  // `tests/unit/lib/app/content/bundle/content-bundle.test.ts`.
+  const SECTIONS = ['documents', 'journey', 'questions', 'resources'] as const;
+
+  it.each([false, true])('removing what it leaves out: %s', async (removeAbsent) => {
+    const bundle = await exportContentBundle({
+      sections: SECTIONS,
+      includeHistory: true,
+      now: new Date(),
+    });
+    const before = db.current!.fingerprint();
+
+    const plan = await previewContentBundle(
+      JSON.parse(JSON.stringify(bundle)) as unknown,
+      SECTIONS,
+      removeAbsent,
+      EDITOR
+    );
+
+    expect(plan.refusals).toEqual([]);
+    expect(plan.sections.flatMap(({ plan: sectionPlan }) => writes(sectionPlan))).toEqual([]);
+    expect(plan.sections.map(({ plan: sectionPlan }) => unchangedCount(sectionPlan))).toEqual([
+      7,
+      5 + 17,
+      30,
+      2,
+    ]);
+    expect(db.current!.fingerprint()).toBe(before);
   });
 });
 

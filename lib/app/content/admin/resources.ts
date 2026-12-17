@@ -878,9 +878,17 @@ export function resourcesExportFilename(now: Date): string {
   return `lelanea-resources-${now.toISOString().slice(0, 10)}.json`;
 }
 
-/** The file schema, checked against the roster's modules and the stored documents. */
-async function resourcesFileSchema() {
-  const documents = await prisma.appFoundationalDocument.findMany({ select: { slug: true } });
+/**
+ * The file schema, checked against the roster's modules and the stored
+ * documents. `client` is the transaction when the documents a file may open are
+ * being written in the same one: the content bundle (t-197) applies its
+ * documents first and parses resources after, so an article opening a document
+ * the same bundle adds is accepted.
+ */
+async function resourcesFileSchema(
+  client: Pick<typeof prisma, 'appFoundationalDocument'> = prisma
+) {
+  const documents = await client.appFoundationalDocument.findMany({ select: { slug: true } });
   return buildResourcesFileSchema({
     moduleIds: new Set(JOURNEY_MODULES.map((entry) => entry.id)),
     documentIds: new Set(documents.map((row) => row.slug)),
@@ -1108,8 +1116,12 @@ async function readStored(
   return { collection, resources, words, documents };
 }
 
-async function parseResourcesFile(raw: unknown): Promise<ResourcesFile> {
-  return parseContentFile(await resourcesFileSchema(), raw, 'resources');
+/** Parse the file with the seed's schema, naming every problem. */
+export async function parseResourcesFile(
+  raw: unknown,
+  client: Pick<typeof prisma, 'appFoundationalDocument'> = prisma
+): Promise<ResourcesFile> {
+  return parseContentFile(await resourcesFileSchema(client), raw, 'resources');
 }
 
 export async function previewResourcesImport(
@@ -1120,6 +1132,141 @@ export async function previewResourcesImport(
     .plan;
 }
 
+/**
+ * Plan a resources file against the rows as they stand in `tx` and, unless the
+ * plan carries refusals or changes nothing, write it. Returns the plan either
+ * way: the single-file apply throws on a refusal, and the content bundle
+ * (t-197) collects every section's refusals before it decides.
+ */
+export async function writeResourcesImport(
+  tx: Tx,
+  file: ResourcesFile,
+  removeAbsent: boolean,
+  editorId: string
+): Promise<ContentImportPlan> {
+  const stored = await readStored(tx);
+  const planned = planResourcesImport(file, stored, removeAbsent);
+  if (planned.plan.refusals.length > 0 || planned.plan.writesNothing) return planned.plan;
+  const collectionSlug = stored.collection!.slug;
+  const collectionId = stored.collection!.id;
+  const documentId = idsBySlug(stored.documents, 'foundational document');
+  // The file was checked against the documents before this transaction
+  // opened; one deleted since is the file's problem, not a server fault.
+  const documentIdOf = (fields: ResourceFields) => {
+    if (fields.documentId === null) return null;
+    try {
+      return documentId(fields.documentId);
+    } catch (error) {
+      throw new ValidationError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const storedResourceId = idsBySlug(stored.resources, 'resource');
+  const storedWords = stored.words.map(({ id, key }) => ({ id, slug: key }));
+  const storedWordsId = idsBySlug(storedWords, 'resource words');
+
+  if (planned.collectionChanged.length > 0) {
+    await tx.appResourceCollection.update({
+      where: { id: collectionId },
+      data: planned.collectionAfter,
+    });
+  }
+
+  // Park everything that moves before anything lands: retirements to
+  // their place below zero, moving updates out of the way.
+  for (const change of planned.resources.removals) {
+    await tx.appResource.update({
+      where: { id: storedResourceId(change.key) },
+      data: { position: change.after!.position },
+    });
+  }
+  const moving = planned.resources.updates.filter((change) =>
+    change.changedFields.includes('position')
+  );
+  for (const [index, change] of moving.entries()) {
+    await tx.appResource.update({
+      where: { id: storedResourceId(change.key) },
+      data: { position: parkingPosition(index) },
+    });
+  }
+  const createdResources: { id: string; slug: string }[] = [];
+  for (const change of planned.resources.creates) {
+    createdResources.push(
+      await tx.appResource.create({
+        data: {
+          slug: change.key,
+          collectionSlug,
+          collectionId,
+          ...resourceColumnsOf(change.after!),
+          documentId: documentIdOf(change.after!),
+          revision: 1,
+        },
+        select: { id: true, slug: true },
+      })
+    );
+  }
+  const resourceId = idsBySlug([...stored.resources, ...createdResources], 'resource');
+  for (const change of [...planned.resources.updates, ...planned.resources.removals]) {
+    await tx.appResource.update({
+      where: { id: resourceId(change.key) },
+      data: {
+        ...resourceColumnsOf(change.after!),
+        documentId: documentIdOf(change.after!),
+        revision: change.revision,
+      },
+    });
+  }
+  for (const change of [
+    ...planned.resources.creates,
+    ...planned.resources.updates,
+    ...planned.resources.removals,
+  ]) {
+    await tx.appResourceRevision.create({
+      data: {
+        resourceSlug: change.key,
+        resourceId: resourceId(change.key),
+        revision: change.revision,
+        ...resourceColumnsOf(change.after!),
+        changedFields: change.changedFields,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+
+  for (const change of planned.words.removals) {
+    await tx.appResourceWords.delete({ where: { id: storedWordsId(change.key) } });
+  }
+  const createdWords: { id: string; slug: string }[] = [];
+  for (const change of planned.words.creates) {
+    const created = await tx.appResourceWords.create({
+      data: { key: change.key, collectionSlug, collectionId, ...change.after!, revision: 1 },
+      select: { id: true },
+    });
+    createdWords.push({ id: created.id, slug: change.key });
+  }
+  const wordsId = idsBySlug([...storedWords, ...createdWords], 'resource words');
+  for (const change of planned.words.updates) {
+    await tx.appResourceWords.update({
+      where: { id: wordsId(change.key) },
+      data: { ...change.after!, revision: change.revision },
+    });
+  }
+  for (const change of [...planned.words.creates, ...planned.words.updates]) {
+    await tx.appResourceWordsRevision.create({
+      data: {
+        wordsKey: change.key,
+        wordsId: wordsId(change.key),
+        revision: change.revision,
+        ...change.after!,
+        changedFields: change.changedFields,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  return planned.plan;
+}
+
 /** Apply a resources file. Re-planned in the transaction; idempotent. */
 export async function applyResourcesImport(
   raw: unknown,
@@ -1127,131 +1274,11 @@ export async function applyResourcesImport(
   editorId: string
 ): Promise<ContentImportPlan> {
   const file = await parseResourcesFile(raw);
-  return executeTransaction(
-    async (tx) => {
-      const stored = await readStored(tx);
-      const planned = planResourcesImport(file, stored, removeAbsent);
-      if (planned.plan.refusals.length > 0) throw importRefused('resources', planned.plan.refusals);
-      if (planned.plan.writesNothing) return planned.plan;
-      const collectionSlug = stored.collection!.slug;
-      const collectionId = stored.collection!.id;
-      const documentId = idsBySlug(stored.documents, 'foundational document');
-      // The file was checked against the documents before this transaction
-      // opened; one deleted since is the file's problem, not a server fault.
-      const documentIdOf = (fields: ResourceFields) => {
-        if (fields.documentId === null) return null;
-        try {
-          return documentId(fields.documentId);
-        } catch (error) {
-          throw new ValidationError(error instanceof Error ? error.message : String(error));
-        }
-      };
-      const storedResourceId = idsBySlug(stored.resources, 'resource');
-      const storedWords = stored.words.map(({ id, key }) => ({ id, slug: key }));
-      const storedWordsId = idsBySlug(storedWords, 'resource words');
-
-      if (planned.collectionChanged.length > 0) {
-        await tx.appResourceCollection.update({
-          where: { id: collectionId },
-          data: planned.collectionAfter,
-        });
-      }
-
-      // Park everything that moves before anything lands: retirements to
-      // their place below zero, moving updates out of the way.
-      for (const change of planned.resources.removals) {
-        await tx.appResource.update({
-          where: { id: storedResourceId(change.key) },
-          data: { position: change.after!.position },
-        });
-      }
-      const moving = planned.resources.updates.filter((change) =>
-        change.changedFields.includes('position')
-      );
-      for (const [index, change] of moving.entries()) {
-        await tx.appResource.update({
-          where: { id: storedResourceId(change.key) },
-          data: { position: parkingPosition(index) },
-        });
-      }
-      const createdResources: { id: string; slug: string }[] = [];
-      for (const change of planned.resources.creates) {
-        createdResources.push(
-          await tx.appResource.create({
-            data: {
-              slug: change.key,
-              collectionSlug,
-              collectionId,
-              ...resourceColumnsOf(change.after!),
-              documentId: documentIdOf(change.after!),
-              revision: 1,
-            },
-            select: { id: true, slug: true },
-          })
-        );
-      }
-      const resourceId = idsBySlug([...stored.resources, ...createdResources], 'resource');
-      for (const change of [...planned.resources.updates, ...planned.resources.removals]) {
-        await tx.appResource.update({
-          where: { id: resourceId(change.key) },
-          data: {
-            ...resourceColumnsOf(change.after!),
-            documentId: documentIdOf(change.after!),
-            revision: change.revision,
-          },
-        });
-      }
-      for (const change of [
-        ...planned.resources.creates,
-        ...planned.resources.updates,
-        ...planned.resources.removals,
-      ]) {
-        await tx.appResourceRevision.create({
-          data: {
-            resourceSlug: change.key,
-            resourceId: resourceId(change.key),
-            revision: change.revision,
-            ...resourceColumnsOf(change.after!),
-            changedFields: change.changedFields,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-
-      for (const change of planned.words.removals) {
-        await tx.appResourceWords.delete({ where: { id: storedWordsId(change.key) } });
-      }
-      const createdWords: { id: string; slug: string }[] = [];
-      for (const change of planned.words.creates) {
-        const created = await tx.appResourceWords.create({
-          data: { key: change.key, collectionSlug, collectionId, ...change.after!, revision: 1 },
-          select: { id: true },
-        });
-        createdWords.push({ id: created.id, slug: change.key });
-      }
-      const wordsId = idsBySlug([...storedWords, ...createdWords], 'resource words');
-      for (const change of planned.words.updates) {
-        await tx.appResourceWords.update({
-          where: { id: wordsId(change.key) },
-          data: { ...change.after!, revision: change.revision },
-        });
-      }
-      for (const change of [...planned.words.creates, ...planned.words.updates]) {
-        await tx.appResourceWordsRevision.create({
-          data: {
-            wordsKey: change.key,
-            wordsId: wordsId(change.key),
-            revision: change.revision,
-            ...change.after!,
-            changedFields: change.changedFields,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      return planned.plan;
-    },
+  const plan = await executeTransaction(
+    (tx) => writeResourcesImport(tx, file, removeAbsent, editorId),
     { timeout: IMPORT_TX_TIMEOUT_MS }
   );
+  if (plan.refusals.length > 0) throw importRefused('resources', plan.refusals);
+
+  return plan;
 }

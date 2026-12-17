@@ -311,20 +311,33 @@ export async function readImportRequest(
   return readCappedJson(request, importRequestSchema);
 }
 
-async function readCappedJson<T>(request: NextRequest, schema: z.ZodType<T>): Promise<T> {
+/**
+ * Read a JSON body against a schema, refusing one over `maxBytes` before it is
+ * parsed. What {@link readImportRequest} does at 1 MB, for a route with a cap
+ * of its own: the content bundle's is 10 MB (t-197, owner ruling 17 Dec 2026).
+ *
+ * @throws APIError 413 `FILE_TOO_LARGE`, or ValidationError on bad JSON or shape.
+ */
+export async function readCappedJson<T>(
+  request: NextRequest,
+  schema: z.ZodType<T>,
+  maxBytes: number = MAX_IMPORT_BYTES
+): Promise<T> {
   const tooLarge = () =>
     new APIError(
-      `That file is larger than ${MAX_IMPORT_BYTES / 1_000_000} MB. A content file is tens of kilobytes; check it is the right file.`,
+      maxBytes === MAX_IMPORT_BYTES
+        ? `That file is larger than ${maxBytes / 1_000_000} MB. A content file is tens of kilobytes; check it is the right file.`
+        : `That file is larger than ${maxBytes / 1_000_000} MB. Check it is the right file, or export it again without version history.`,
       ErrorCodes.FILE_TOO_LARGE,
       413,
-      { maxBytes: MAX_IMPORT_BYTES }
+      { maxBytes }
     );
 
   const declared = Number(request.headers.get('content-length') ?? '0');
-  if (Number.isFinite(declared) && declared > MAX_IMPORT_BYTES) throw tooLarge();
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
 
   const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_IMPORT_BYTES) throw tooLarge();
+  if (new TextEncoder().encode(text).byteLength > maxBytes) throw tooLarge();
 
   let body: unknown;
   try {

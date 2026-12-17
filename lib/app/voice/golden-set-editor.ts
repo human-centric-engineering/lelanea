@@ -715,7 +715,8 @@ async function readStored(client: Client): Promise<StoredGoldenSet> {
   return { current, control };
 }
 
-function parseGoldenSetFile(raw: unknown): VoiceGoldenSetFile {
+/** Parse the file with the seed's schema, naming every problem. */
+export function parseGoldenSetFile(raw: unknown): VoiceGoldenSetFile {
   return parseContentFile(voiceGoldenSetFileSchema, raw, 'golden set');
 }
 
@@ -726,6 +727,63 @@ export async function previewGoldenSetImport(
   return planGoldenSetImport(parseGoldenSetFile(raw), await readStored(prisma), removeAbsent).plan;
 }
 
+/**
+ * Plan a golden set file against the rows as they stand in `tx` and, unless the
+ * plan carries refusals or changes nothing, write it. Returns the plan either
+ * way: the single-file apply throws on a refusal, and the content bundle
+ * (t-197) collects every section's refusals before it decides.
+ */
+export async function writeGoldenSetImport(
+  tx: Tx,
+  file: VoiceGoldenSetFile,
+  removeAbsent: boolean,
+  editorId: string
+): Promise<ContentImportPlan> {
+  const stored = await readStored(tx);
+  const planned = planGoldenSetImport(file, stored, removeAbsent);
+  if (planned.plan.refusals.length > 0 || planned.plan.writesNothing) return planned.plan;
+  const current = stored.current!;
+
+  const promptSection = planned.plan.sections.find((section) => section.entity === 'prompt');
+  if (
+    promptSection &&
+    promptSection.creates.length + promptSection.updates.length + promptSection.removals.length > 0
+  ) {
+    assertCoverage(planned.after);
+    await writePrompts(tx, current.datasetId, planned.after);
+  }
+
+  if (planned.pointerChanged.length > 0) {
+    const revision = current.pointer.revision + 1;
+    const words = {
+      title: file.goldenSet.title,
+      version: current.pointer.version,
+      locale: file.goldenSet.locale,
+      provenance: file.goldenSet.provenance,
+    };
+    await tx.appVoiceGoldenSet.update({
+      where: { id: current.pointer.id },
+      data: { ...words, status: 'draft', signedOffAt: null, revision },
+    });
+    await tx.appVoiceGoldenSetRevision.create({
+      data: {
+        setSlug: current.pointer.slug,
+        setId: current.pointer.id,
+        revision,
+        ...words,
+        status: 'draft',
+        changedFields:
+          current.pointer.status === 'draft'
+            ? planned.pointerChanged
+            : [...planned.pointerChanged, 'status'],
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  return planned.plan;
+}
+
 /** Apply a golden set file to the current version. Re-planned in the transaction; idempotent. */
 export async function applyGoldenSetImport(
   raw: unknown,
@@ -733,57 +791,11 @@ export async function applyGoldenSetImport(
   editorId: string
 ): Promise<ContentImportPlan> {
   const file = parseGoldenSetFile(raw);
-  return executeTransaction(
-    async (tx) => {
-      const stored = await readStored(tx);
-      const planned = planGoldenSetImport(file, stored, removeAbsent);
-      if (planned.plan.refusals.length > 0)
-        throw importRefused('golden set', planned.plan.refusals);
-      if (planned.plan.writesNothing) return planned.plan;
-      const current = stored.current!;
-
-      const promptSection = planned.plan.sections.find((section) => section.entity === 'prompt');
-      if (
-        promptSection &&
-        promptSection.creates.length +
-          promptSection.updates.length +
-          promptSection.removals.length >
-          0
-      ) {
-        assertCoverage(planned.after);
-        await writePrompts(tx, current.datasetId, planned.after);
-      }
-
-      if (planned.pointerChanged.length > 0) {
-        const revision = current.pointer.revision + 1;
-        const words = {
-          title: file.goldenSet.title,
-          version: current.pointer.version,
-          locale: file.goldenSet.locale,
-          provenance: file.goldenSet.provenance,
-        };
-        await tx.appVoiceGoldenSet.update({
-          where: { id: current.pointer.id },
-          data: { ...words, status: 'draft', signedOffAt: null, revision },
-        });
-        await tx.appVoiceGoldenSetRevision.create({
-          data: {
-            setSlug: current.pointer.slug,
-            setId: current.pointer.id,
-            revision,
-            ...words,
-            status: 'draft',
-            changedFields:
-              current.pointer.status === 'draft'
-                ? planned.pointerChanged
-                : [...planned.pointerChanged, 'status'],
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      return planned.plan;
-    },
+  const plan = await executeTransaction(
+    (tx) => writeGoldenSetImport(tx, file, removeAbsent, editorId),
     { timeout: 30_000 }
   );
+  if (plan.refusals.length > 0) throw importRefused('golden set', plan.refusals);
+
+  return plan;
 }

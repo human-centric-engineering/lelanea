@@ -58,6 +58,7 @@ import {
   toPlanSection,
   type ContentImportPlan,
   type ImportPlanSection,
+  type Tx,
 } from '@/lib/app/content/admin/shared';
 import { requireOrgId } from '@/lib/tenancy/context';
 import { idsBySlug } from '@/lib/app/content/row-ids';
@@ -254,7 +255,8 @@ async function readStored(
   return { copy, regions };
 }
 
-function parseCrisisFile(raw: unknown): CrisisResourcesFile {
+/** Parse the file with the seed's schema, naming every problem. */
+export function parseCrisisFile(raw: unknown): CrisisResourcesFile {
   return parseContentFile(crisisResourcesFileSchema, raw, 'crisis resources');
 }
 
@@ -265,6 +267,83 @@ export async function previewCrisisImport(
   return planCrisisImport(parseCrisisFile(raw), await readStored(prisma), removeAbsent).plan;
 }
 
+/** What a crisis import did: the plan, and the words of every region it removed. */
+export interface CrisisImportOutcome {
+  plan: ContentImportPlan;
+  removed: Record<string, RegionFields>;
+}
+
+/**
+ * Plan a crisis resources file against the rows as they stand in `tx` and,
+ * unless the plan carries refusals or changes nothing, write it, all as
+ * drafts. Returns the outcome either way: the single-file apply throws on a
+ * refusal, and the content bundle (t-197) collects every section's first.
+ */
+export async function writeCrisisImport(
+  tx: Tx,
+  file: CrisisResourcesFile,
+  removeAbsent: boolean
+): Promise<CrisisImportOutcome> {
+  const stored = await readStored(tx);
+  const planned = planCrisisImport(file, stored, removeAbsent);
+  const removed: Record<string, RegionFields> = {};
+  if (planned.plan.refusals.length > 0 || planned.plan.writesNothing) {
+    return { plan: planned.plan, removed };
+  }
+  // By the stored row's id, as the crisis admin writes (t-114): the plan was
+  // made from exactly these rows.
+  const regionId = idsBySlug(
+    stored.regions.map((row) => ({ id: row.id, slug: row.region })),
+    'crisis region'
+  );
+
+  if (planned.copyChanged.length > 0) {
+    await tx.appCrisisCopy.update({
+      where: { orgId_slug: { orgId: requireOrgId(), slug: CRISIS_COPY_SLUG } },
+      data: {
+        ...planned.copyAfter,
+        status: 'draft',
+        signedOffAt: null,
+        version: { increment: 1 },
+      },
+    });
+  }
+  for (const change of planned.regions.removals) {
+    removed[change.key] = change.before!;
+    await tx.appCrisisRegion.delete({
+      where: { id: regionId(change.key) },
+    });
+  }
+  for (const change of planned.regions.creates) {
+    await tx.appCrisisRegion.create({
+      data: {
+        region: change.key,
+        emergencyNumber: change.after!.emergencyNumber,
+        services: change.after!.services as CrisisService[],
+        status: 'draft',
+      },
+    });
+  }
+  for (const change of planned.regions.updates) {
+    await tx.appCrisisRegion.update({
+      where: { id: regionId(change.key) },
+      data: {
+        emergencyNumber: change.after!.emergencyNumber,
+        services: change.after!.services as CrisisService[],
+        status: 'draft',
+        signedOffAt: null,
+        version: { increment: 1 },
+      },
+    });
+  }
+  return { plan: planned.plan, removed };
+}
+
+/** What a committed crisis import owes: the cached copy dropped, when it wrote. */
+export function afterCrisisImport(plan: ContentImportPlan): void {
+  if (!plan.writesNothing) invalidateCrisisContentCache();
+}
+
 /**
  * Apply a crisis resources file. Re-planned in the transaction; idempotent.
  * Everything it writes is a draft. Returns the plan that ran and, for the
@@ -273,66 +352,14 @@ export async function previewCrisisImport(
 export async function applyCrisisImport(
   raw: unknown,
   removeAbsent: boolean
-): Promise<{ plan: ContentImportPlan; removed: Record<string, RegionFields> }> {
+): Promise<CrisisImportOutcome> {
   const file = parseCrisisFile(raw);
-  const outcome = await executeTransaction(
-    async (tx) => {
-      const stored = await readStored(tx);
-      const planned = planCrisisImport(file, stored, removeAbsent);
-      if (planned.plan.refusals.length > 0)
-        throw importRefused('crisis resources', planned.plan.refusals);
-      const removed: Record<string, RegionFields> = {};
-      if (planned.plan.writesNothing) return { plan: planned.plan, removed };
-      // By the stored row's id, as the crisis admin writes (t-114): the plan was
-      // made from exactly these rows.
-      const regionId = idsBySlug(
-        stored.regions.map((row) => ({ id: row.id, slug: row.region })),
-        'crisis region'
-      );
-
-      if (planned.copyChanged.length > 0) {
-        await tx.appCrisisCopy.update({
-          where: { orgId_slug: { orgId: requireOrgId(), slug: CRISIS_COPY_SLUG } },
-          data: {
-            ...planned.copyAfter,
-            status: 'draft',
-            signedOffAt: null,
-            version: { increment: 1 },
-          },
-        });
-      }
-      for (const change of planned.regions.removals) {
-        removed[change.key] = change.before!;
-        await tx.appCrisisRegion.delete({
-          where: { id: regionId(change.key) },
-        });
-      }
-      for (const change of planned.regions.creates) {
-        await tx.appCrisisRegion.create({
-          data: {
-            region: change.key,
-            emergencyNumber: change.after!.emergencyNumber,
-            services: change.after!.services as CrisisService[],
-            status: 'draft',
-          },
-        });
-      }
-      for (const change of planned.regions.updates) {
-        await tx.appCrisisRegion.update({
-          where: { id: regionId(change.key) },
-          data: {
-            emergencyNumber: change.after!.emergencyNumber,
-            services: change.after!.services as CrisisService[],
-            status: 'draft',
-            signedOffAt: null,
-            version: { increment: 1 },
-          },
-        });
-      }
-      return { plan: planned.plan, removed };
-    },
-    { timeout: 30_000 }
-  );
-  if (!outcome.plan.writesNothing) invalidateCrisisContentCache();
+  const outcome = await executeTransaction((tx) => writeCrisisImport(tx, file, removeAbsent), {
+    timeout: 30_000,
+  });
+  if (outcome.plan.refusals.length > 0) {
+    throw importRefused('crisis resources', outcome.plan.refusals);
+  }
+  afterCrisisImport(outcome.plan);
   return outcome;
 }

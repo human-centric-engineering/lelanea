@@ -208,6 +208,20 @@ const MODELS: Record<string, ModelSpec> = {
       signedOffAt: null,
     }),
   },
+  // t-197: the data-slot taxonomy, so the content bundle can carry it with the
+  // rest. A generated id, the slug unique per org, revisions by version.
+  appSlotDefinition: {
+    key: 'id',
+    unique: [['orgId', 'slug']],
+    compound: { orgId_slug: ['orgId', 'slug'] },
+    defaults: () => ({ ...stamped(), orgId: 'install' }),
+    cascade: [['appSlotDefinitionRevision', 'definitionId']],
+  },
+  appSlotDefinitionRevision: {
+    key: 'id',
+    unique: [['definitionId', 'version']],
+    defaults: () => ({ changedAt: new Date() }),
+  },
   appCrisisRegion: {
     key: 'id',
     unique: [['orgId', 'region']],

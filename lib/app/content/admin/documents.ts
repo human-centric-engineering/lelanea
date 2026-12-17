@@ -841,7 +841,8 @@ async function readStored(
   };
 }
 
-function parseDocumentsFile(raw: unknown): FoundationalDocumentsFile {
+/** Parse a documents file with the seed's schema, naming every problem. */
+export function parseDocumentsFile(raw: unknown): FoundationalDocumentsFile {
   return parseContentFile(foundationalDocumentsFileSchema, raw, 'foundational documents');
 }
 
@@ -851,6 +852,89 @@ export async function previewDocumentsImport(
   removeAbsent: boolean
 ): Promise<ContentImportPlan> {
   return planDocumentsImport(parseDocumentsFile(raw), await readStored(prisma), removeAbsent).plan;
+}
+
+/**
+ * Plan a documents file against the rows as they stand in `tx` and, unless the
+ * plan carries refusals or changes nothing, write it. Returns the plan either
+ * way: the caller decides what a refusal does. The single-file apply throws;
+ * the content bundle (t-197) collects every section's refusals first.
+ */
+export async function writeDocumentsImport(
+  tx: Tx,
+  file: FoundationalDocumentsFile,
+  removeAbsent: boolean,
+  editorId: string
+): Promise<ContentImportPlan> {
+  const stored = await readStored(tx);
+  const planned = planDocumentsImport(file, stored, removeAbsent);
+  if (planned.plan.refusals.length > 0 || planned.plan.writesNothing) return planned.plan;
+
+  if (planned.collectionChanged.length > 0 && planned.collection) {
+    // The plan refuses a file for another collection, so this is the stored one.
+    const { id: _slug, ...fields } = planned.collection;
+    await tx.appDocumentCollection.update({
+      where: { id: stored.collection!.rowId },
+      data: fields,
+    });
+  }
+
+  const storedId = idsBySlug(stored.rows, 'document');
+  for (const change of planned.documents.removals) {
+    await tx.appFoundationalDocument.delete({ where: { id: storedId(change.key) } });
+  }
+
+  // Park every document whose position changes before any lands, so a
+  // create or a move never meets a place still held.
+  const moving = planned.documents.updates.filter((change) =>
+    change.changedFields.includes('position')
+  );
+  for (const [index, change] of moving.entries()) {
+    await tx.appFoundationalDocument.update({
+      where: { id: storedId(change.key) },
+      data: { position: parkingPosition(index) },
+    });
+  }
+
+  const collectionSlug = stored.collection!.id;
+  const collectionId = stored.collection!.rowId;
+  const created: { id: string; slug: string }[] = [];
+  for (const change of planned.documents.creates) {
+    created.push(
+      await tx.appFoundationalDocument.create({
+        data: { slug: change.key, collectionSlug, collectionId, ...change.after!, revision: 1 },
+        select: { id: true, slug: true },
+      })
+    );
+  }
+  for (const change of planned.documents.updates) {
+    await tx.appFoundationalDocument.update({
+      where: { id: storedId(change.key) },
+      data: { ...change.after!, revision: change.revision },
+    });
+  }
+
+  const written = [...planned.documents.creates, ...planned.documents.updates];
+  const writtenId = idsBySlug([...stored.rows, ...created], 'document');
+  for (const change of written) {
+    await tx.appFoundationalDocumentRevision.create({
+      data: {
+        documentSlug: change.key,
+        documentId: writtenId(change.key),
+        revision: change.revision,
+        ...change.after!,
+        changedFields: change.changedFields,
+        origin: 'admin',
+        editorId,
+      },
+    });
+  }
+  return planned.plan;
+}
+
+/** What a committed documents import owes: the knowledge mirror, when it wrote. */
+export async function afterDocumentsImport(plan: ContentImportPlan): Promise<void> {
+  if (!plan.writesNothing) await syncKnowledgeMirror();
 }
 
 /**
@@ -864,78 +948,11 @@ export async function applyDocumentsImport(
   editorId: string
 ): Promise<ContentImportPlan> {
   const file = parseDocumentsFile(raw);
-
   const plan = await executeTransaction(
-    async (tx) => {
-      const stored = await readStored(tx);
-      const planned = planDocumentsImport(file, stored, removeAbsent);
-      if (planned.plan.refusals.length > 0) throw importRefused('documents', planned.plan.refusals);
-      if (planned.plan.writesNothing) return planned.plan;
-
-      if (planned.collectionChanged.length > 0 && planned.collection) {
-        // The plan refuses a file for another collection, so this is the stored one.
-        const { id: _slug, ...fields } = planned.collection;
-        await tx.appDocumentCollection.update({
-          where: { id: stored.collection!.rowId },
-          data: fields,
-        });
-      }
-
-      const storedId = idsBySlug(stored.rows, 'document');
-      for (const change of planned.documents.removals) {
-        await tx.appFoundationalDocument.delete({ where: { id: storedId(change.key) } });
-      }
-
-      // Park every document whose position changes before any lands, so a
-      // create or a move never meets a place still held.
-      const moving = planned.documents.updates.filter((change) =>
-        change.changedFields.includes('position')
-      );
-      for (const [index, change] of moving.entries()) {
-        await tx.appFoundationalDocument.update({
-          where: { id: storedId(change.key) },
-          data: { position: parkingPosition(index) },
-        });
-      }
-
-      const collectionSlug = stored.collection!.id;
-      const collectionId = stored.collection!.rowId;
-      const created: { id: string; slug: string }[] = [];
-      for (const change of planned.documents.creates) {
-        created.push(
-          await tx.appFoundationalDocument.create({
-            data: { slug: change.key, collectionSlug, collectionId, ...change.after!, revision: 1 },
-            select: { id: true, slug: true },
-          })
-        );
-      }
-      for (const change of planned.documents.updates) {
-        await tx.appFoundationalDocument.update({
-          where: { id: storedId(change.key) },
-          data: { ...change.after!, revision: change.revision },
-        });
-      }
-
-      const written = [...planned.documents.creates, ...planned.documents.updates];
-      const writtenId = idsBySlug([...stored.rows, ...created], 'document');
-      for (const change of written) {
-        await tx.appFoundationalDocumentRevision.create({
-          data: {
-            documentSlug: change.key,
-            documentId: writtenId(change.key),
-            revision: change.revision,
-            ...change.after!,
-            changedFields: change.changedFields,
-            origin: 'admin',
-            editorId,
-          },
-        });
-      }
-      return planned.plan;
-    },
+    (tx) => writeDocumentsImport(tx, file, removeAbsent, editorId),
     { timeout: IMPORT_TX_TIMEOUT_MS }
   );
-
-  if (!plan.writesNothing) await syncKnowledgeMirror();
+  if (plan.refusals.length > 0) throw importRefused('documents', plan.refusals);
+  await afterDocumentsImport(plan);
   return plan;
 }

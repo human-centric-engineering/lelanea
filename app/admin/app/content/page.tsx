@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/table';
 import { CONTENT_COLLECTIONS, contentAdminPage } from '@/lib/app/content/admin/endpoint';
 import { COLLECTION_COPY } from '@/components/app/admin/content/copy';
+import { ContentBundlePanel } from '@/components/app/admin/content/bundle-panel';
 
 export const metadata: Metadata = {
   title: 'Content',
@@ -31,9 +32,11 @@ export default function ContentAdminPage() {
         <p className="text-muted-foreground max-w-3xl text-sm">
           The words every page, email and client reads. An edit here is live on the next request.
           Each collection can be exported in the shape its seed file has, and a file brought back
-          with a preview first.
+          with a preview first. To carry content to another environment in one step, export it all
+          as one file and import that there.
         </p>
       </div>
+      <ContentBundlePanel />
       <div className="rounded-md border">
         <Table>
           <TableHeader>
