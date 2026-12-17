@@ -677,7 +677,11 @@ describe('routes', () => {
       })
     );
 
-    bundle.sections.documents.file = { ...original, collection: file.collection };
+    // As it was, keeping the new title, so this import's only change is the removal.
+    bundle.sections.documents.file = {
+      ...original,
+      collection: { ...original.collection, title: file.collection.title },
+    };
     await importRoute(
       req(
         'POST',
