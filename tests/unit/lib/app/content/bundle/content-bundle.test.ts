@@ -642,9 +642,11 @@ describe('routes', () => {
     const bundle = await editableBundle(['documents']);
     const file = bundle.sections.documents.file as {
       documents: Record<string, unknown>[];
-      collection: { suggestedOrder: string[] };
+      collection: { suggestedOrder: string[]; title: string };
     };
     const original = structuredClone(file);
+    // The collection's own framing is a section with no "kept" list.
+    file.collection.title = 'Retitled collection';
     file.documents.push({
       id: 'loose',
       title: 'Loose',
@@ -664,7 +666,10 @@ describe('routes', () => {
           sections: [
             {
               section: 'documents',
-              entities: [expect.objectContaining({ entity: 'document', created: ['loose'] })],
+              entities: [
+                expect.not.objectContaining({ kept: expect.anything() }),
+                expect.objectContaining({ entity: 'document', created: ['loose'] }),
+              ],
             },
           ],
           afterFailures: [expect.stringContaining('Documents imported')],
@@ -672,7 +677,7 @@ describe('routes', () => {
       })
     );
 
-    bundle.sections.documents.file = original;
+    bundle.sections.documents.file = { ...original, collection: file.collection };
     await importRoute(
       req(
         'POST',
