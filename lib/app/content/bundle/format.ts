@@ -123,8 +123,13 @@ export interface ContentBundle {
   format: typeof CONTENT_BUNDLE_FORMAT;
   formatVersion: typeof CONTENT_BUNDLE_FORMAT_VERSION;
   exportedAt: string;
-  /** What exported it. Shown on import; the sections' own schemas decide what parses. */
-  versions: { app: string; daybreak: string; sunrise: string };
+  /**
+   * What exported it. Shown on import; the sections' own schemas decide what
+   * parses. Not the platform version: Sunrise guards which routes may reach
+   * `SUNRISE_VERSION` (`tests/unit/sunrise-version-disclosure.test.ts`), and
+   * the app and Daybreak versions already name the build.
+   */
+  versions: { app: string; daybreak: string };
   includesHistory: boolean;
   sections: Partial<Record<ContentBundleSection, BundleSectionEntry>>;
   /** Sections asked for and left out, with why: nothing stored to export. */
@@ -142,7 +147,7 @@ export const contentBundleSchema = z.strictObject({
   format: z.literal(CONTENT_BUNDLE_FORMAT),
   formatVersion: z.literal(CONTENT_BUNDLE_FORMAT_VERSION),
   exportedAt: z.string(),
-  versions: z.strictObject({ app: z.string(), daybreak: z.string(), sunrise: z.string() }),
+  versions: z.strictObject({ app: z.string(), daybreak: z.string() }),
   includesHistory: z.boolean(),
   sections: z.strictObject({
     dataSlots: sectionEntrySchema.optional(),

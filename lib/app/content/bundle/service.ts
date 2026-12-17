@@ -49,7 +49,6 @@ import {
 } from '@/lib/app/content/bundle/sections';
 import { APP_VERSION } from '@/lib/app-version';
 import { DAYBREAK_VERSION } from '@/lib/daybreak-version';
-import { SUNRISE_VERSION } from '@/lib/sunrise-version';
 import { executeTransaction } from '@/lib/db/utils';
 import { logger } from '@/lib/logging';
 
@@ -88,7 +87,7 @@ export async function exportContentBundle(options: {
     format: CONTENT_BUNDLE_FORMAT,
     formatVersion: CONTENT_BUNDLE_FORMAT_VERSION,
     exportedAt: options.now.toISOString(),
-    versions: { app: APP_VERSION, daybreak: DAYBREAK_VERSION, sunrise: SUNRISE_VERSION },
+    versions: { app: APP_VERSION, daybreak: DAYBREAK_VERSION },
     includesHistory: options.includeHistory,
     sections: {},
     skipped: [],

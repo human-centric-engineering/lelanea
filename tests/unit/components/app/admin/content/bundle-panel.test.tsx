@@ -62,7 +62,7 @@ const BUNDLE: ContentBundle = {
   format: 'lelanea-content-bundle',
   formatVersion: 1,
   exportedAt: '2026-12-17T12:00:00.000Z',
-  versions: { app: '0.4.0', daybreak: '0.11.0', sunrise: '0.18.0' },
+  versions: { app: '0.4.0', daybreak: '0.11.0' },
   includesHistory: false,
   sections: { documents: { file: { d: 1 } }, journey: { file: { j: 1 } } },
   skipped: [{ section: 'dataSlots', reason: 'nothing' }],
