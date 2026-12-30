@@ -69,7 +69,7 @@ beforeEach(() => {
 describe('each source reads its own table', () => {
   it('queries exactly the delegate its model names, once', async () => {
     const sources = LEAF_ORG_SOURCES;
-    expect(sources).toHaveLength(39);
+    expect(sources).toHaveLength(41);
     for (const source of sources) {
       calls.clear();
       await source.fetch({ orgId: 'install' });
