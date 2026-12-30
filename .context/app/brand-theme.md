@@ -283,7 +283,7 @@ measured).
 A temporary picker (t-180) let Lelañea try the light in other tints. The owner
 had it removed on 30 December 2026, before a choice was recorded, so the palette
 in `app/brand-theme.css` stands. The tints it offered, each measured over this
-model, are in git history: `components/app/ui/tints.css` at `6ea87bb90`.
+model, are in git history, in the picker's stylesheet at commit `6ea87bb90`.
 
 ## The three contrast rulings (t-18)
 
