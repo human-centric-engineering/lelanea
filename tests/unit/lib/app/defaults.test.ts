@@ -561,6 +561,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         '/admin/app/safety',
         // f-slots t-71 — the taxonomy, and every past version of each slot.
         '/admin/app/slots',
+        // f-page-editor t-200 — each page and email, its words typed in place.
+        '/admin/app/pages',
         // f-content-seeds t-91 — her documents, the journey text, the discovery
         // questions and the resources, edited, exported and imported.
         '/admin/app/content',
@@ -680,6 +682,7 @@ const SEAM_DEFAULTS: SeamDefault[] = [
       expect(appModels).toEqual([
         'AppAcknowledgement',
         'AppAgentSettings',
+        'AppContentDraft',
         'AppCrisisCopy',
         'AppCrisisRegion',
         'AppDiscoveryQuestion',
@@ -798,6 +801,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         // f-page-editor t-199 — the words each page and email owns.
         'AppPage',
         'AppPageRevision',
+        // f-page-editor t-200 — words not yet published.
+        'AppContentDraft',
         // f-content-seeds t-87 — the journey's text, the discovery questions and
         // the resource library, and their history. Words, not people. The six
         // revisions keep an editing admin's id, and their reasons say so.
@@ -1019,7 +1024,7 @@ const SEAM_DEFAULTS: SeamDefault[] = [
     seam: 'lib/app/leaf-owner-classification.ts',
     risk: 'a stray classification would switch the data layer’s owner check on for a leaf model nobody decided was private, or pre-classify one nobody looked at, silencing the coverage guard for it',
     // PINNED, not deleted (`HB2`). The Daybreak 0.9.0 sync (t-174) classified
-    // every Lelanea model that links to a person: eight personal, thirteen
+    // every Lelanea model that links to a person: eight personal, fourteen
     // authored content whose user column is the admin. None enforced — turning
     // the data layer's owner check on for one of ours is its own reviewed change.
     assert: () => {
@@ -1040,7 +1045,7 @@ const SEAM_DEFAULTS: SeamDefault[] = [
       ]);
       expect(
         Object.values(LEAF_OWNER_CLASSIFICATION).filter((c) => c.kind === 'not-personal')
-      ).toHaveLength(13);
+      ).toHaveLength(14);
       expect(
         Object.values(LEAF_OWNER_CLASSIFICATION).filter(
           (c) => c.kind === 'personal' && c.enforced === true

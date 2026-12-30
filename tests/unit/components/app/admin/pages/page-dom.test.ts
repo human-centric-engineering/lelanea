@@ -1,0 +1,134 @@
+// @vitest-environment happy-dom
+
+/** Reading and writing words in a previewed page (f-page-editor t-200). */
+
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  borrowedFrom,
+  fieldElementOf,
+  fieldElements,
+  insertPlainText,
+  joinToPrevious,
+  prepareHtml,
+  readField,
+  splitParagraph,
+  writeField,
+} from '@/components/app/admin/pages/page-dom';
+import { diffWords } from '@/components/app/admin/pages/word-diff';
+
+const INTRO = { key: 'intro', shape: 'text' } as const;
+
+beforeEach(() => {
+  document.body.innerHTML = `
+    <h1 data-page-field="headline">One <strong>bold</strong> line</h1>
+    <p class="lede" data-page-field="intro">First<br>and second line</p>
+    <p class="lede" data-page-field="intro">Next paragraph</p>
+    <section data-page-borrowed="journey"><i id="in">x</i></section>`;
+});
+
+function caret(node: Node, offset: number, end = offset) {
+  const range = document.createRange();
+  range.setStart(node, offset);
+  range.setEnd(node, end);
+  const selection = document.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+describe('prepareHtml', () => {
+  it('takes the scripts out and leaves the page', () => {
+    const html = prepareHtml(
+      '<html><head><meta http-equiv="refresh" content="0"><link rel="preload" as="script" href="/a.js"></head><body><p>Kept</p><script>run()</script></body></html>'
+    );
+    expect(html).toContain('<p>Kept</p>');
+    expect(html).toContain('data-page-field');
+    expect(html).not.toMatch(/<script|run\(\)|refresh|a\.js/);
+  });
+});
+
+describe('reading and writing', () => {
+  it('reads bold, line breaks and paragraphs as they are stored', () => {
+    expect(readField(document, 'headline')).toBe('One **bold** line');
+    expect(readField(document, 'intro')).toBe('First\nand second line\n\nNext paragraph');
+  });
+
+  it.each(['One', 'One\n\nTwo\n\nThree **bold** words', 'A line\nbroken', ''])(
+    'writes %j so that it reads back the same',
+    (words) => {
+      expect(writeField(document, INTRO, words)).toBe(true);
+      expect(readField(document, 'intro')).toBe(words);
+      expect(fieldElements(document, 'intro').every((p) => p.className === 'lede')).toBe(true);
+    }
+  );
+
+  it('writes words as text, never as markup', () => {
+    writeField(document, INTRO, '<img src=x> & **<b>x</b>**');
+    expect(document.querySelector('img')).toBeNull();
+    expect(readField(document, 'intro')).toBe('<img src=x> & **<b>x</b>**');
+  });
+
+  it('says when the page has nowhere for them', () => {
+    expect(writeField(document, { key: 'search_title', shape: 'line' }, 'x')).toBe(false);
+  });
+
+  it('finds the field, or the borrowed part, an event happened in', () => {
+    const [headline] = fieldElements(document, 'headline');
+    expect(fieldElementOf(headline.querySelector('strong'))).toBe(headline);
+    expect(fieldElementOf(document.body)).toBeNull();
+    expect(fieldElementOf(null)).toBeNull();
+    expect(borrowedFrom(document.querySelector('#in'))).toBe('journey');
+    expect(borrowedFrom(headline)).toBeNull();
+  });
+});
+
+describe('typing', () => {
+  it('Enter splits a paragraph at the caret', () => {
+    const [, second] = fieldElements(document, 'intro');
+    caret(second.firstChild!, 4);
+    splitParagraph(second);
+    expect(readField(document, 'intro')).toBe('First\nand second line\n\nNext\n\n paragraph');
+  });
+
+  it('Backspace at the start joins a paragraph to the one before, and nowhere else', () => {
+    const [first, second] = fieldElements(document, 'intro');
+    caret(second.firstChild!, 3);
+    expect(joinToPrevious(second)).toBe(false);
+    caret(first.firstChild!, 0);
+    expect(joinToPrevious(first)).toBe(false);
+    caret(second.firstChild!, 0);
+    expect(joinToPrevious(second)).toBe(true);
+    expect(readField(document, 'intro')).toBe('First\nand second lineNext paragraph');
+  });
+
+  it('pastes the words, on one line where the field is one line', () => {
+    const [headline] = fieldElements(document, 'headline');
+    caret(headline.firstChild!, 0, 3);
+    insertPlainText(document, { shape: 'line' }, 'Two\r\nlines');
+    expect(readField(document, 'headline')).toBe('Two lines **bold** line');
+
+    const [, second] = fieldElements(document, 'intro');
+    caret(second.firstChild!, 0, 4);
+    insertPlainText(document, INTRO, 'A\n\nB');
+    expect(readField(document, 'intro')).toBe('First\nand second line\n\nA\n\nB paragraph');
+  });
+});
+
+describe('diffWords', () => {
+  it('keeps what is shared and marks the rest', () => {
+    expect(diffWords('a warm welcome', 'a very warm hello')).toEqual([
+      { kind: 'same', text: 'a ' },
+      { kind: 'added', text: 'very ' },
+      { kind: 'same', text: 'warm ' },
+      { kind: 'removed', text: 'welcome' },
+      { kind: 'added', text: 'hello' },
+    ]);
+    // Rewritten outright: one phrase for another, not word by word.
+    expect(diffWords('All of this', 'Something quite new')).toEqual([
+      { kind: 'removed', text: 'All of this' },
+      { kind: 'added', text: 'Something quite new' },
+    ]);
+    expect(diffWords('', 'new')).toEqual([{ kind: 'added', text: 'new' }]);
+    expect(diffWords('same', 'same')).toEqual([{ kind: 'same', text: 'same' }]);
+  });
+});

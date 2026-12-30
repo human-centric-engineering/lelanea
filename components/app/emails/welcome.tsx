@@ -5,6 +5,7 @@ import { applyFirstName } from '@/components/app/content/authored-document';
 import { CardLink, LelaneaEmail, styles } from '@/components/app/emails/lelanea-email';
 import { PageText } from '@/components/app/content/page-text';
 import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { NO_MARKS, type ShownWords } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import { AUTH_LANDING_ROUTE } from '@/lib/auth-landing/route';
 import { firstNameFrom } from '@/lib/app/onboarding/first-name';
@@ -52,22 +53,31 @@ export interface WelcomeEmailProps {
   userEmail: string;
   /** The app's origin, e.g. `https://lelanea.com`. */
   baseUrl: string;
+  /** An admin's draft, marked for the page editor (t-200). Never set when sending. */
+  draft?: ShownWords<'welcome_email'>;
 }
 
 /** Everything the email says in its own words, read at render time (see the docblock). */
 async function WelcomeWords({
   firstName,
   beginUrl,
+  draft,
 }: {
   firstName: string | null;
   beginUrl: string;
+  draft?: WelcomeEmailProps['draft'];
 }): Promise<React.ReactElement> {
-  const words = await getPageWords('welcome_email');
+  const { words, marks } = draft ?? {
+    words: await getPageWords('welcome_email'),
+    marks: NO_MARKS,
+  };
+  // The editor shows the merge field itself: it is what is being edited.
+  const greeting = draft ? words.greeting : applyFirstName(words.greeting, firstName);
 
   return (
     <>
-      {paragraphsOf(applyFirstName(words.greeting, firstName)).map((beat, i) => (
-        <Text key={i} style={styles.beat} className="lelanea-heading">
+      {paragraphsOf(greeting).map((beat, i) => (
+        <Text key={i} style={styles.beat} className="lelanea-heading" {...marks.field('greeting')}>
           <PageText text={beat} />
         </Text>
       ))}
@@ -77,6 +87,7 @@ async function WelcomeWords({
           key={i}
           style={i === 0 ? { ...styles.text, marginTop: '24px' } : styles.text}
           className="lelanea-text"
+          {...marks.field('next_steps')}
         >
           <PageText text={paragraph} />
         </Text>
@@ -84,7 +95,7 @@ async function WelcomeWords({
 
       <Section style={styles.buttonRow}>
         <Button href={beginUrl} style={styles.button}>
-          {words.button}
+          <span {...marks.field('button')}>{words.button}</span>
         </Button>
       </Section>
     </>
@@ -95,6 +106,7 @@ export default function WelcomeEmail({
   userName,
   userEmail,
   baseUrl,
+  draft,
 }: WelcomeEmailProps): React.ReactElement {
   const firstName = firstNameFrom(userName);
   const beginUrl = `${baseUrl}${AUTH_LANDING_ROUTE}`;
@@ -105,7 +117,7 @@ export default function WelcomeEmail({
       baseUrl={baseUrl}
       reason={`You are receiving this because an account was created at ${BRAND.name} for ${userEmail}.`}
     >
-      <WelcomeWords firstName={firstName} beginUrl={beginUrl} />
+      <WelcomeWords firstName={firstName} beginUrl={beginUrl} draft={draft} />
 
       <Text style={styles.small} className="lelanea-muted">
         If the button does not work, open this link: <CardLink href={beginUrl}>{beginUrl}</CardLink>

@@ -697,6 +697,40 @@ sized for three lines, and into the waitlist email.
   its first words in the seed file, and a migration that adds it to stored rows.
   A row missing a field fails to read rather than rendering a hole.
 
+### Editing a page's words
+
+t-200. `/admin/app/pages` lists the pages by surface; opening one shows the real
+page, whose own words are typed where they stand. A list beside it holds every
+field by name, for the words that are not on the page and for a keyboard.
+
+| Where                                          | What                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| `app_content_draft`                            | one draft per page, shared by every admin; deleted on publish or discard |
+| `lib/app/content/admin/page-editor.ts`         | draft, publish, discard, history, restore, and the two locks             |
+| `app/api/v1/admin/app/pages/**`                | the routes, all `withAdminAuth`                                          |
+| `lib/app/content/page-preview.ts`              | whose words a page shows, and the marks the editor finds them by         |
+| `components/app/admin/pages/page-dom.ts`       | reading and writing words in the previewed page                          |
+| `components/app/admin/pages/use-page-draft.ts` | keeping the draft while someone types                                    |
+
+- **Nothing goes live until Publish.** Typing and restoring write the draft. A
+  draft that says what is published is deleted, so a draft always has changes.
+- **`?words=draft` shows an admin the draft on the real page.** The session is
+  checked on the server before the draft is read. For anyone else the flag does
+  nothing: published words, no marks.
+- **The page is fetched into the frame, not framed.** The site sends
+  `frame-ancestors 'none'`, so the editor fetches the HTML, removes its scripts
+  and sets it as `srcdoc`. Not a `sandbox`: Safari does not deliver a parent's
+  listeners into a sandboxed frame.
+- **A save names the draft version it read; a publish also names the published
+  revision it was reviewed against.** Either having moved is a 409 that says what
+  to do. A refused save keeps what was typed on screen.
+- **A draft may overflow its place; publishing it is refused**, naming the field.
+- **To make a page editable**, spread `marks.field('<key>')` on each element that
+  holds a paragraph of the field, and `marks.borrowed('<collection>')` on a part
+  whose words are edited elsewhere. The element must hold that paragraph and
+  nothing else.
+- Publish, restore and discard are in the audit log. A draft save is not.
+
 ## No authored sentence is typed into the public site
 
 The owner's t-6 ruling: **the authored documents win outright.** The prototype

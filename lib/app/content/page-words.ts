@@ -46,6 +46,16 @@ export function withMergeFields(text: string): string {
   return text.replace(/\[\s*first[\s_]+name\s*\]/gi, '{{first_name}}');
 }
 
+/** The merge field as an admin reads and types it. `tidyWords` turns it back. */
+export function typedWords(words: StoredWords): StoredWords {
+  return Object.fromEntries(
+    Object.entries(words).map(([key, value]) => [
+      key,
+      value.replaceAll('{{first_name}}', '[First Name]'),
+    ])
+  );
+}
+
 /** Exactly this page's fields, each a string. A stored row must hold all of them. */
 export function pageWordsSchema(page: PageDefinition): z.ZodType<StoredWords> {
   return z.strictObject(

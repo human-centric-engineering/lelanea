@@ -1,6 +1,7 @@
 import { InlineText } from '@/components/app/content/authored-document';
 import { PageText } from '@/components/app/content/page-text';
 import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import type { PageMarks } from '@/lib/app/content/page-preview';
 import styles from '@/components/app/site/data-promises.module.css';
 
 export type PromiseGlyph = 'see' | 'delete' | 'export';
@@ -19,8 +20,17 @@ export type PromiseGlyph = 'see' | 'delete' | 'export';
  */
 export function DataPromises({
   items,
+  marks,
 }: {
-  items: ReadonlyArray<{ title: string; body: string; glyph: PromiseGlyph }>;
+  items: ReadonlyArray<{
+    title: string;
+    body: string;
+    glyph: PromiseGlyph;
+    /** The page's fields behind the title and the text. */
+    fields: { title: string; body: string };
+  }>;
+  /** Where the editor finds the words, in an admin's preview (t-200). */
+  marks: PageMarks;
 }) {
   return (
     <ol className={styles.promises}>
@@ -30,11 +40,14 @@ export function DataPromises({
             {String(index + 1).padStart(2, '0')}
           </span>
           <div className={styles.text}>
-            <h2 className="brand-display text-[clamp(30px,3.4vw,46px)] text-[var(--color-heading)]">
+            <h2
+              className="brand-display text-[clamp(30px,3.4vw,46px)] text-[var(--color-heading)]"
+              {...marks.field(item.fields.title)}
+            >
               <InlineText text={item.title} />
             </h2>
             {paragraphsOf(item.body).map((paragraph, at) => (
-              <p key={at}>
+              <p key={at} {...marks.field(item.fields.body)}>
                 <PageText text={paragraph} />
               </p>
             ))}

@@ -242,6 +242,12 @@ export function initLeafSubjectSources(): void {
           'Every past version of those words, as they stood on a given date. It says nothing about you; if you are an administrator here, it retains the account id of whoever made each edit and any note they wrote about it, and nothing else.',
       },
       {
+        // f-page-editor t-200.
+        model: 'AppContentDraft',
+        reason:
+          'Words for those pages that are still being written and have not been published. It says nothing about you; if you are an administrator here, it retains the account id of whoever last saved each draft, and nothing else.',
+      },
+      {
         // f-content-seeds t-87. The journey's text, the discovery questions and
         // the resource library, and their history. Words, not people: a
         // nothing here records who read or answered what. The six revision tables keep an editing admin's id, and say so.

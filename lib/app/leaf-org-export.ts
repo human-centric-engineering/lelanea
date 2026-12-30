@@ -254,6 +254,17 @@ export const LEAF_ORG_SOURCES: readonly AppOrgDataSource[] = [
       }),
   },
   {
+    model: 'AppContentDraft',
+    section: 'appContentDrafts',
+    disposition: 'export',
+    description: 'Words being worked on in the editor and not yet published.',
+    fetch: ({ orgId }) =>
+      prisma.appContentDraft.findMany({
+        where: ownedBy(orgId),
+        orderBy: { createdAt: 'asc' },
+      }),
+  },
+  {
     model: 'AppJourney',
     section: 'appJourneys',
     disposition: 'export',
