@@ -83,7 +83,7 @@ creation; inside the `WelcomeWords` child it lands in `render()`, inside
 `sendEmail`'s own `try`, and is logged as a failed welcome. `welcome.test.tsx` asserts
 the store is not touched by the function call, only by the render.
 
-**The action is `/app`**, via `appAuthLandingRoute` — not the platform's
+**The action is `/app`**, via `AUTH_LANDING_ROUTE` — not the platform's
 `/dashboard`. A new account lands on the gate (`/app/begin`) from there.
 
 ## The invitation borrows nothing

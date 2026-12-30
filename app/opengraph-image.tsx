@@ -69,9 +69,7 @@ async function strapline(): Promise<string> {
     return (await getPageWords('home')).strapline;
   } catch (error) {
     // A shared link must still unfurl. The home page itself fails loudly.
-    logger.warn('Social card could not read the strapline', {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.error('Social card could not read the strapline', error);
     return STRAPLINE;
   }
 }

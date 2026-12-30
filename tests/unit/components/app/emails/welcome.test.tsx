@@ -46,6 +46,15 @@ describe('WelcomeEmail — the greeting', () => {
     expect(html).toMatch(/<p[^>]*>Second beat,<br\/?>over two lines\.<\/p>/);
   });
 
+  it('sets each paragraph of what happens next on its own', async () => {
+    store.edit('welcome_email', { next_steps: 'First step.\n\nSecond step.' });
+
+    const html = await render(<WelcomeEmail {...PROPS} />);
+
+    expect(html).toMatch(/<p[^>]*margin-top:24px[^>]*>First step\.<\/p>/);
+    expect(html).toMatch(/<p[^>]*>Second step\.<\/p>/);
+  });
+
   it('addresses the reader by first name only', async () => {
     const html = await render(<WelcomeEmail {...PROPS} />);
     expect(html).toContain('Welcome, Maya.');

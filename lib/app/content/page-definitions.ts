@@ -64,12 +64,11 @@ const line = (key: string, label: string, room: number, offPage?: string): PageF
   room,
   ...(offPage ? { offPage } : {}),
 });
-const text = (key: string, label: string, room: number, offPage?: string): PageField => ({
+const text = (key: string, label: string, room: number): PageField => ({
   key,
   label,
   shape: 'text',
   room,
-  ...(offPage ? { offPage } : {}),
 });
 
 const SEARCH = 'Shown by search engines and when the page is shared, not on the page.';

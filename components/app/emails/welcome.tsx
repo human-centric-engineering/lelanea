@@ -6,7 +6,7 @@ import { CardLink, LelaneaEmail, styles } from '@/components/app/emails/lelanea-
 import { PageText } from '@/components/app/content/page-text';
 import { paragraphsOf } from '@/lib/app/content/page-definitions';
 import { getPageWords } from '@/lib/app/content/page-store';
-import { appAuthLandingRoute } from '@/lib/app/auth-landing';
+import { AUTH_LANDING_ROUTE } from '@/lib/auth-landing/route';
 import { firstNameFrom } from '@/lib/app/onboarding/first-name';
 import { BRAND } from '@/lib/brand';
 
@@ -97,7 +97,7 @@ export default function WelcomeEmail({
   baseUrl,
 }: WelcomeEmailProps): React.ReactElement {
   const firstName = firstNameFrom(userName);
-  const beginUrl = `${baseUrl}${appAuthLandingRoute ?? '/'}`;
+  const beginUrl = `${baseUrl}${AUTH_LANDING_ROUTE}`;
 
   return (
     <LelaneaEmail
