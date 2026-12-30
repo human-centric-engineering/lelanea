@@ -2,7 +2,9 @@ import * as React from 'react';
 import { Text } from '@react-email/components';
 
 import { LelaneaEmail, styles } from '@/components/app/emails/lelanea-email';
-import { requireDocument, selectSectionText } from '@/lib/app/content/sections';
+import { PageText } from '@/components/app/content/page-text';
+import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { getPageWords } from '@/lib/app/content/page-store';
 import { BRAND } from '@/lib/brand';
 
 /**
@@ -14,20 +16,19 @@ import { BRAND } from '@/lib/brand';
  * sent") — owner ruling, t-37, 16 September 2026: a silent signup was the wrong
  * first contact for a list whose whole point is reaching these people.
  *
- * ## What they have joined, in her words
+ * ## The words are this email's own (t-199)
  *
- * The three beats the landing page's "An invitation" card already shows —
- * `the_initiation`'s `invitation` section: "This is not simply an app." / "It
- * is an invitation." / "An invitation to explore…" — read from the database by
- * key, one per line per the document's cadence note. Chosen because they say what this is without greeting
- * someone who has not arrived: the Initiation's opening line is for the person
- * who has, and that is the welcome email's.
+ * They are the `waitlist_email` page in `app_page`: the message, and what
+ * happens next. The message began as the welcome statement's invitation, chosen
+ * because it says what this is without greeting someone who has not arrived,
+ * and until t-199 a rewrite of that statement rewrote this email. The first
+ * line stays in code, because it carries the name (below).
  *
  * ## What happens next, honestly
  *
- * The build's register: we will write when we open, we do not have a date, and
- * this is the only email until then. No date is invented — the test pins the
- * absence of a digit. **No unsubscribe, no preferences, no footer link** — owner
+ * As first written: we will write when we open, we do not have a date, and this
+ * is the only email until then. No date was invented; the test pins the absence
+ * of a digit in the seeded words. **No unsubscribe, no preferences, no footer link** — owner
  * ruling: one transactional acknowledgement of something the person just asked
  * for is not a list they need a way off. The trigger to revisit is the first
  * *unsolicited* send — an "we are opening" note, a progress update — which is
@@ -49,9 +50,6 @@ import { BRAND } from '@/lib/brand';
  * `welcome.tsx` gives: a content failure lands inside `render()`, inside
  * `sendEmail`'s own `try`, and is logged — never thrown at the caller.
  */
-
-/** The section of `the_initiation` this email quotes: "This is not simply an app." through the invitation. */
-export const CONFIRMATION_SECTION = 'invitation';
 
 export interface WaitlistConfirmationEmailProps {
   /** The name they gave, or nothing. First name only is used. */
@@ -83,13 +81,27 @@ export function firstNameOf(name: string | null | undefined): string | null {
   return first && FIRST_NAME.test(first) ? first : null;
 }
 
-async function InvitationBeats(): Promise<React.ReactElement> {
-  const beats = selectSectionText(await requireDocument('the_initiation'), CONFIRMATION_SECTION);
+async function WaitlistWords(): Promise<React.ReactElement> {
+  const words = await getPageWords('waitlist_email');
+  const next = paragraphsOf(words.what_next);
   return (
     <>
-      {beats.map((beat, i) => (
+      {paragraphsOf(words.message).map((beat, i) => (
         <Text key={i} style={styles.beat} className="lelanea-heading">
-          {beat}
+          <PageText text={beat} />
+        </Text>
+      ))}
+      {next.map((paragraph, i) => (
+        <Text
+          key={i}
+          style={{
+            ...styles.text,
+            ...(i === 0 ? { marginTop: '24px' } : {}),
+            ...(i === next.length - 1 ? { marginBottom: 0 } : {}),
+          }}
+          className="lelanea-text"
+        >
+          <PageText text={paragraph} />
         </Text>
       ))}
     </>
@@ -113,16 +125,7 @@ export default function WaitlistConfirmationEmail({
         {firstName ? `${firstName}, you are on the list.` : 'You are on the list.'}
       </Text>
 
-      <InvitationBeats />
-
-      <Text style={{ ...styles.text, marginTop: '24px' }} className="lelanea-text">
-        That is what you have asked to be part of. We will write to this address when {BRAND.name}{' '}
-        opens. We do not have a date yet, and we would rather say so than invent one.
-      </Text>
-
-      <Text style={{ ...styles.text, marginBottom: 0 }} className="lelanea-text">
-        Until then, this is the only email you will get from us.
-      </Text>
+      <WaitlistWords />
     </LelaneaEmail>
   );
 }

@@ -583,7 +583,8 @@ they are shown settled. Below 760px wide the letters are smaller, so the ends of
 arc stay on a phone's screen. Reduced motion and no script show
 them settled. The arc is `aria-hidden`; the hero's caption stays in its place
 above the heading, visually hidden, so the words are read once. Both read
-`STRAPLINE` (`lib/site/config.ts`), and the social card does too.
+the home page's own `strapline` ([`content.md`](./content.md#words-a-page-owns)),
+and the social card does too.
 
 **`--dot-*` move with the theme; `--color-lotus-*` do not.** The dots are
 painted live and never baked, and light reads as light only on dark. So the

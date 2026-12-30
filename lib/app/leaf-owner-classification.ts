@@ -84,6 +84,10 @@ export const LEAF_OWNER_CLASSIFICATION: Readonly<Record<string, OwnerClassificat
     kind: 'not-personal',
     because: EDITOR,
   },
+  AppPageRevision: {
+    kind: 'not-personal',
+    because: EDITOR,
+  },
   AppJourneyTierRevision: {
     kind: 'not-personal',
     because: EDITOR,

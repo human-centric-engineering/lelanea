@@ -25,6 +25,10 @@
  */
 
 import { vi } from 'vitest';
+
+const { parsePageWords } = await vi.importActual<typeof import('@/lib/app/content/page-store')>(
+  '@/lib/app/content/page-store'
+);
 import { ContentNotSeededError } from '@/lib/app/content/document-view';
 import { buildJourneySeed } from '@/lib/app/content/seed-input/journey-seed';
 import {
@@ -49,6 +53,9 @@ import {
   type ResourceWordsRow,
 } from '@/lib/app/content/resource-view';
 import { selectResources } from '@/lib/app/content/resources';
+import type { PageId } from '@/lib/app/content/page-definitions';
+import type { StoredWords } from '@/lib/app/content/page-words';
+import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
 import { buildVoiceOverlaySeed } from '@/lib/app/content/seed-input/voice-overlay-seed';
 import {
   toVoiceOverlays,
@@ -439,4 +446,51 @@ let voiceOverlayInstance: FakeVoiceOverlayStore | null = null;
 export function fakeVoiceOverlayStore(): FakeVoiceOverlayStore {
   voiceOverlayInstance ??= createFakeVoiceOverlayStore();
   return voiceOverlayInstance;
+}
+
+// ============================================================================
+// The words each page and email owns (f-page-editor t-199)
+// ============================================================================
+
+export function createFakePageStore() {
+  let rows = new Map<string, StoredWords>();
+
+  const store = {
+    parsePageWords,
+    getPageWords: vi.fn(async (id: string) => {
+      const words = rows.get(id);
+      if (!words) throw new ContentNotSeededError(`Page "${id}" has no words`, '027-page-words.ts');
+      return parsePageWords(id, words);
+    }),
+    seedPageWords: vi.fn(),
+
+    // ---- Test controls. Not part of the real module. ----
+
+    reset(): void {
+      rows = new Map(buildPagesSeed().map((page) => [page.id, { ...page.words }]));
+    },
+    empty(): void {
+      rows = new Map();
+    },
+    /** Change some of one page's words, as an admin edit would. */
+    edit(id: PageId, words: StoredWords): void {
+      rows.set(id, { ...rows.get(id), ...words });
+    },
+    /** Leave a field out of the stored row, which no edit can do. */
+    drop(id: PageId, key: string): void {
+      const { [key]: _dropped, ...rest } = rows.get(id) ?? {};
+      rows.set(id, rest);
+    },
+  };
+  store.reset();
+  return store;
+}
+
+export type FakePageStore = ReturnType<typeof createFakePageStore>;
+
+let pageStore: FakePageStore | null = null;
+
+export function fakePageStore(): FakePageStore {
+  pageStore ??= createFakePageStore();
+  return pageStore;
 }

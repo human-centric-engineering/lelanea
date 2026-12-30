@@ -614,29 +614,28 @@ mounts this, and so does setting the surface.
 `lib/app/content/sections.ts`. A **designed surface** shows one part of a
 document inside the site's own chrome. `/data` lifts the disclaimer's "what it
 is", "what it is not", crisis guidance and coaching-versus-therapy sections into
-columns, cards and a red box. The home page's hero, quote band and cards, and
-both emails, quote passages too.
+columns, cards and a red box. A disclosure is the right thing to select this
+way, because it must track its source. A page's own copy is not: see
+[Words a page owns](#words-a-page-owns).
 
 **Passages are named by section key (t-86).** Every stored block carries a
 `section` key or `null`. The owner named the keys (journal: "Section keys for her
 documents (t-86)"), and the seed puts them on the blocks from the map in
 `foundational-seed.ts`, pinning each range by its first and last words:
 
-| Document                   | Key              | Shown on                             |
-| -------------------------- | ---------------- | ------------------------------------ |
-| `the_initiation`           | `welcome`        | the welcome email                    |
-|                            | `invitation`     | home card 1, the waitlist email      |
-|                            | `guide`          | home card 2                          |
-| `the_heart_behind_lelanea` | `invitation`     | home `h1`                            |
-|                            | `purpose`        | home lede, home meta description     |
-|                            | `remembrance`    | home quote band                      |
-| `disclaimer`               | `purpose`        | `/data`, "it is designed to support" |
-|                            | `purpose_limits` | `/data`, beneath both columns        |
-|                            | `is_not`         | `/data`, "it is not"                 |
-|                            | `is_not_context` | `/data`, the note under that column  |
-|                            | `coaching`       | `/data`, coaching and therapy        |
-|                            | `crisis`         | `/data`, the crisis box              |
-|                            | `commitment`     | home card 3                          |
+| Document     | Key              | Shown on                             |
+| ------------ | ---------------- | ------------------------------------ |
+| `disclaimer` | `purpose`        | `/data`, "it is designed to support" |
+|              | `purpose_limits` | `/data`, beneath both columns        |
+|              | `is_not`         | `/data`, "it is not"                 |
+|              | `is_not_context` | `/data`, the note under that column  |
+|              | `coaching`       | `/data`, coaching and therapy        |
+|              | `crisis`         | `/data`, the crisis box              |
+
+The seed still writes seven more keys, on `the_initiation`,
+`the_heart_behind_lelanea` and the Disclaimer. The home page and the emails
+selected by them until t-199. Nothing reads them now, so an admin may drop them;
+`readers.test.ts` names them.
 
 A key's blocks must be contiguous; `storedDocumentBlocksSchema` rejects a key
 that resumes after another block. Keys are in the API response (`sections` on
@@ -664,6 +663,40 @@ fails the seed rather than keying the wrong passage.
 `includeHeading` or call `selectSectionHeading` and let the words come from the
 row.
 
+## Words a page owns
+
+t-199, owner ruling 30 December 2026: **each page and email owns its own
+words.** Editing one changes one place. The home page and both emails used to be
+cut from her documents by section key, and it went wrong the first time she
+rewrote one: a new welcome statement put five paragraphs in a home page card
+sized for three lines, and into the waitlist email.
+
+| Where                                       | What                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `app_page`, `app_page_revision`             | one row per page, its words as JSON by field key; one snapshot per published version  |
+| `lib/app/content/page-definitions.ts`       | which pages and fields exist, how much each place holds, what a page shows but shares |
+| `lib/app/content/page-words.ts`             | the schema, the tidy applied to typed words, and why a set of words cannot be shown   |
+| `lib/app/content/page-store.ts`             | `getPageWords(id)`, and the write-once seed                                           |
+| `lib/app/content/admin/pages.ts`            | export and import, as the bundle's `pages` section                                    |
+| `components/app/content/page-text.tsx`      | one paragraph rendered: `**bold**`, and a single line break kept                      |
+| `seed-data/drafted/lelanea_page_words.json` | the first words, through seed 027 or `20261230120100_app_page_words_data`             |
+
+- **The list is code; the words are rows.** A field is a place in a layout. Its
+  `room` is how many characters the place holds, and more is refused.
+- **`surface` is `desktop`, `app` or `email`.** "App" always means iPhone and
+  Android together; the website is "Desktop (web)" in the admin.
+- **A blank line starts a paragraph; a single line break is kept.**
+- **`{{first_name}}` is filled in only where a field says so** (`firstName`), and
+  refused elsewhere. `[First Name]` is turned into it, and any other `{{…}}` is
+  refused.
+- **Bold markers are dropped from a `plain` field**, such as a search description
+  or a button, where they would show as asterisks.
+- **Still shared, on purpose:** long pieces shown whole, the Disclaimer passages
+  on `/data`, and the journey's names on the home page (`borrows`).
+- **Adding a field** takes four things: the definition, the page that reads it,
+  its first words in the seed file, and a migration that adds it to stored rows.
+  A row missing a field fails to read rather than rendering a hole.
+
 ## No authored sentence is typed into the public site
 
 The owner's t-6 ruling: **the authored documents win outright.** The prototype
@@ -679,6 +712,9 @@ words in every authored paragraph is a sentinel, and none may appear in source
 with comments stripped and punctuation normalised. Six words catches a **re-cut**
 — a sentence with a clause trimmed off the front, which is the failure that
 actually happens and which comparing whole strings would miss.
+
+Since t-199 the home page's words are its own rows rather than her documents',
+and the rule is the same: they are in the database, not in the source.
 
 It is not theoretical. Adding it surfaced four separate violations that had
 shipped in t-5 and that nothing else in the tree could have seen:
@@ -892,7 +928,7 @@ the registered module definitions, re-registered by every journey write.
 t-197. The admin can export any of the content sections as one file and import
 that file into another environment's admin: **Export content** and **Import
 content** on `/admin/app/content`. The sections are the four collections above,
-plus the voice overlays, the golden set, the crisis resources and the data-slot
+plus the [words pages and emails own](#words-a-page-owns), the voice overlays, the golden set, the crisis resources and the data-slot
 taxonomy, which each keep their own single-file export and import on their own
 pages.
 
@@ -923,7 +959,7 @@ refusals, keep-by-default and "Also remove what the file leaves out" are the
 same as a single-file import's, and imported rows are `origin: admin` revisions
 by the admin who applied them. Every chosen section is written in **one
 transaction**, in `CONTENT_BUNDLE_SECTIONS` order (data slots, documents,
-journey, questions, resources, voice overlays, golden set, crisis). If any
+pages, journey, questions, resources, voice overlays, golden set, crisis). If any
 section refuses, the whole bundle is refused (409 `import_refused`, each
 refusal led by its section's name) and nothing is written. Each section's
 after-commit work (knowledge mirror, module definitions, data-slot re-syncs,

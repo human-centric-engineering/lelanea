@@ -13,6 +13,9 @@
  * still resolves the chip of a suggestion made before it was retired.
  */
 
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { render } from '@react-email/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import type { NextRequest } from 'next/server';
@@ -52,6 +55,12 @@ import { GET as getDocumentRoute } from '@/app/api/v1/app/content/documents/[id]
 import { GET as getJourneyRoute } from '@/app/api/v1/app/content/journey-structure/route';
 import { GET as getQuestionsRoute } from '@/app/api/v1/app/content/discovery-questions/route';
 import { GET as getResourcesRoute } from '@/app/api/v1/app/content/resources/route';
+import HomePage from '@/app/(public)/page';
+import DataPage from '@/app/(public)/data/page';
+import WaitlistConfirmationEmail from '@/components/app/emails/waitlist-confirmation';
+import WelcomeEmail from '@/components/app/emails/welcome';
+import { seedPageWords } from '@/lib/app/content/page-store';
+import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
 import { seedFoundationalDocuments } from '@/lib/app/content/document-store';
 import { seedJourneyStructure } from '@/lib/app/content/journey-store';
 import { seedDiscoveryQuestions } from '@/lib/app/content/question-store';
@@ -84,10 +93,18 @@ import type { DocumentEdit } from '@/lib/app/content/admin/validation';
 
 const EDITOR = 'admin-editor-id';
 const MEMBER = 'member-id';
+const EMAIL_PROPS = {
+  name: 'Ada',
+  email: 'ada@example.com',
+  userName: 'Ada',
+  userEmail: 'ada@example.com',
+  baseUrl: 'https://example.com',
+};
 
 async function seedAll(fake: ContentDbFake) {
   const client = fake.client as unknown as PrismaClient;
   await seedFoundationalDocuments(buildFoundationalSeed(), client);
+  await seedPageWords(buildPagesSeed(), client);
   await seedJourneyStructure(buildJourneySeed(), client);
   await seedDiscoveryQuestions(buildQuestionSeed(), client);
   await seedResources(buildResourcesSeed(), client);
@@ -233,17 +250,47 @@ describe('documents', () => {
   });
 
   it('refuses to drop a section key a surface selects by, and names the reader', async () => {
-    const { edit, revision } = await editOf('the_initiation');
+    const { edit, revision } = await editOf('disclaimer');
     const unkeyed = edit.blocks.map((block) =>
-      block.section === 'welcome' ? { ...block, section: null } : block
+      block.section === 'crisis' ? { ...block, section: null } : block
     );
 
     await expect(
-      updateDocument('the_initiation', { ...edit, blocks: unkeyed }, revision, EDITOR)
+      updateDocument('disclaimer', { ...edit, blocks: unkeyed }, revision, EDITOR)
     ).rejects.toMatchObject({
       status: 409,
-      message: expect.stringContaining('the welcome email'),
+      message: expect.stringContaining('the data page'),
     });
+  });
+
+  it('a rewritten welcome statement changes no page or email (t-199)', async () => {
+    const surfaces = async () => {
+      const parts = [
+        renderToStaticMarkup(await HomePage()),
+        renderToStaticMarkup(await DataPage()),
+        await render(createElement(WelcomeEmail, EMAIL_PROPS)),
+        await render(createElement(WaitlistConfirmationEmail, EMAIL_PROPS)),
+      ];
+      // React numbers its generated ids per render; they are not words.
+      return parts.map((html) => html.replace(/_R_\w*_/g, ''));
+    };
+    const before = await surfaces();
+    // The four really rendered: each shows a line of its own.
+    expect(before.map((html) => html.length > 1_000)).toEqual([true, true, true, true]);
+
+    // What happened in December 2026: the passage three of them were cut from
+    // was rewritten as five paragraphs.
+    const { edit, revision } = await editOf('the_initiation');
+    edit.blocks = [
+      { type: 'heading', level: 2, text: 'A new opening', section: 'invitation' },
+      { type: 'paragraph', text: 'Rewritten in the admin.', section: 'welcome' },
+    ];
+    await updateDocument('the_initiation', edit, revision, EDITOR);
+
+    expect(JSON.stringify((await documentFromApi('the_initiation')).data)).toContain(
+      'Rewritten in the admin.'
+    );
+    expect(await surfaces()).toEqual(before);
   });
 
   it('keeps the single-line cadence: each paragraph stays its own block', async () => {

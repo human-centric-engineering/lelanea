@@ -5,7 +5,7 @@
  * next in ours, no date, no way off, and a footer that tells a stranger why.
  *
  * `BRAND` is pinned to "unconfigured" for the suite (#661); the product's name
- * is asserted through `BRAND.name`. The authored beats are in the JSON and are
+ * is asserted through `BRAND.name`. The email's words are in its row and are
  * asserted literally.
  *
  * @see components/app/emails/waitlist-confirmation.tsx
@@ -14,39 +14,27 @@
 import { render } from '@react-email/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Her documents are read from the database since t-86. This serves exactly the
-// rows the seed writes, through the real projection.
-vi.mock('@/lib/app/content/document-store', async () =>
-  (await import('@/tests/helpers/app/foundational-documents')).fakeDocumentStore()
+// The email's own words, as the seed writes them (t-199).
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
 );
 
 import WaitlistConfirmationEmail, {
-  CONFIRMATION_SECTION,
   firstNameOf,
 } from '@/components/app/emails/waitlist-confirmation';
-import * as sections from '@/lib/app/content/sections';
-import { requireDocument, selectSectionText } from '@/lib/app/content/sections';
-import { fakeDocumentStore, rewriteSection } from '@/tests/helpers/app/foundational-documents';
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
 import { BRAND } from '@/lib/brand';
 
-vi.mock('@/lib/app/content/sections', { spy: true });
+const store = fakePageStore();
 
 beforeEach(() => {
-  vi.mocked(sections.requireDocument).mockClear();
-  fakeDocumentStore().reset();
+  store.getPageWords.mockClear();
+  store.reset();
 });
 
 const PROPS = { name: 'Ada Lovelace', email: 'ada@example.com', baseUrl: 'https://example.com' };
 
 describe('WaitlistConfirmationEmail — what they have joined, in her words', () => {
-  it('quotes the section whose first and last beat are the invitation', async () => {
-    const beats = selectSectionText(await requireDocument('the_initiation'), CONFIRMATION_SECTION);
-    expect(beats[0]).toBe('This is not simply an app.');
-    expect(beats[1]).toBe('It is an invitation.');
-    expect(beats[beats.length - 1]).toMatch(/^An invitation to explore/);
-    expect(beats).toHaveLength(3);
-  });
-
   it('renders the three beats, and not the greeting that precedes them', async () => {
     const html = await render(<WaitlistConfirmationEmail {...PROPS} />);
     expect(html).toContain('This is not simply an app.');
@@ -57,24 +45,25 @@ describe('WaitlistConfirmationEmail — what they have joined, in her words', ()
     expect(html).not.toContain('{{first_name}}');
   });
 
-  it('quotes the DATABASE row, not the file', async () => {
-    // t-86: a stored row that differs from the file is what the email sends.
-    fakeDocumentStore().editBlocks('the_initiation', (blocks) =>
-      rewriteSection(blocks, CONFIRMATION_SECTION, (index) => `Edited beat ${index}.`)
-    );
+  it('says what the stored row says', async () => {
+    store.edit('waitlist_email', {
+      message: 'Edited beat one.\n\nEdited beat two.',
+      what_next: 'Edited closing.',
+    });
 
     const html = await render(<WaitlistConfirmationEmail {...PROPS} />);
 
-    expect(html).toContain('Edited beat 0.');
-    expect(html).toContain('Edited beat 2.');
+    expect(html).toMatch(/<p[^>]*>Edited beat one\.<\/p>/);
+    expect(html).toContain('Edited beat two.');
+    expect(html).toContain('Edited closing.');
     expect(html).not.toContain('This is not simply an app.');
   });
 
-  it('reads the document during render, not when called as a function', async () => {
+  it('reads its words during render, not when called as a function', async () => {
     const element = WaitlistConfirmationEmail(PROPS);
-    expect(sections.requireDocument).not.toHaveBeenCalled();
+    expect(store.getPageWords).not.toHaveBeenCalled();
     await render(element);
-    expect(sections.requireDocument).toHaveBeenCalledWith('the_initiation');
+    expect(store.getPageWords).toHaveBeenCalledWith('waitlist_email');
   });
 });
 

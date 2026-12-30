@@ -6,8 +6,12 @@
  * `/data` is a designed page, not a rendering of a whole document. It shows the
  * disclaimer's "what it is / what it is not" columns, its crisis guidance and
  * its coaching-versus-therapy explanation as separate pieces of the page, with
- * the site's own chrome around each. The home page and both emails likewise show
- * passages rather than whole documents. The full documents are at their own URLs.
+ * the site's own chrome around each. The full document is at its own URL.
+ *
+ * The home page and both emails were cut from documents this way too, until
+ * t-199 gave each its own words (`page-definitions.ts`): a passage chosen by key
+ * tracks its source, which is right for a disclosure and wrong for a page whose
+ * layout holds so much text and no more.
  *
  * The obvious way to build those surfaces is to retype her lines into a `const`
  * beside the layout. That is precisely the drift `.context/app/content.md` exists

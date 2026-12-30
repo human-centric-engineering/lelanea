@@ -1,6 +1,6 @@
 /**
  * The content bundle's shape (f-content-seeds t-197): one file carrying any of
- * the admin's eight content sections, so content edited in one environment can
+ * the admin's content sections, so content edited in one environment can
  * be carried to another in one export and one import.
  *
  * Client-safe on purpose: the admin dialog imports the section keys, their
@@ -43,6 +43,7 @@ export const CONTENT_BUNDLE_FORMAT_VERSION = 1;
 export const CONTENT_BUNDLE_SECTIONS = [
   'dataSlots',
   'documents',
+  'pages',
   'journey',
   'questions',
   'resources',
@@ -64,6 +65,10 @@ export const CONTENT_BUNDLE_SECTION_COPY: Readonly<
   documents: {
     label: 'Documents',
     help: 'Her foundational documents, including the Disclaimer and the Terms, with their section keys and versions.',
+  },
+  pages: {
+    label: 'Pages and emails',
+    help: 'The words the home page, the data page and the emails own. Which pages there are is fixed in code, so an import changes words only.',
   },
   journey: {
     label: 'Journey',
@@ -152,6 +157,7 @@ export const contentBundleSchema = z.strictObject({
   sections: z.strictObject({
     dataSlots: sectionEntrySchema.optional(),
     documents: sectionEntrySchema.optional(),
+    pages: sectionEntrySchema.optional(),
     journey: sectionEntrySchema.optional(),
     questions: sectionEntrySchema.optional(),
     resources: sectionEntrySchema.optional(),

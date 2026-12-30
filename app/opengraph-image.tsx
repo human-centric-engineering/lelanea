@@ -4,11 +4,15 @@ import { join } from 'node:path';
 
 import { ogLotusSize } from '@/components/app/ui/lotus-sizes';
 import { BRAND } from '@/lib/brand';
+import { getPageWords } from '@/lib/app/content/page-store';
+import { logger } from '@/lib/logging';
 import { STRAPLINE } from '@/lib/site/config';
 
 export const alt = 'Lelanea — an invitation into conscious living';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
+/** Per request, like the home page: the strapline is the page's own words (t-199). */
+export const dynamic = 'force-dynamic';
 
 /**
  * The social preview card, for every route that does not set its own.
@@ -58,6 +62,18 @@ export const OG_COLORS = {
   heading: '#1f1a1c',
   mutedForeground: '#5c5357',
 } as const;
+
+/** The home page's strapline, or the one it was first given if it cannot be read. */
+async function strapline(): Promise<string> {
+  try {
+    return (await getPageWords('home')).strapline;
+  } catch (error) {
+    // A shared link must still unfurl. The home page itself fails loudly.
+    logger.error('Social card could not read the strapline', error);
+    return STRAPLINE;
+  }
+}
+
 export default async function OpengraphImage() {
   const lotus = await readFile(join(process.cwd(), 'public', 'lotus-mark.svg'));
   const lotusSrc = `data:image/svg+xml;base64,${lotus.toString('base64')}`;
@@ -83,9 +99,10 @@ export default async function OpengraphImage() {
       <img src={lotusSrc} alt="" width={lotusSize.width} height={lotusSize.height} />
       <div style={{ fontSize: 76, letterSpacing: -1 }}>{BRAND.name}</div>
       <div style={{ fontSize: 30, color: OG_COLORS.mutedForeground, letterSpacing: 4 }}>
-        {STRAPLINE}
+        {await strapline()}
       </div>
     </div>,
-    size
+    // Not the renderer's year-long immutable default: an edit has to get out.
+    { ...size, headers: { 'Cache-Control': 'public, max-age=3600' } }
   );
 }

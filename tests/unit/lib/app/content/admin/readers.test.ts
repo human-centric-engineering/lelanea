@@ -53,20 +53,36 @@ describe('DOCUMENT_READERS', () => {
 });
 
 describe('SECTION_READERS', () => {
-  it('names exactly the section keys the seed writes', () => {
+  it('guards only keys the seed writes, and leaves free only the ones nothing reads', () => {
     const seeded = Object.entries(SECTION_KEYS).flatMap(([document, ranges]) =>
       ranges.map((range) => `${document}:${range.key}`)
     );
-    const guarded = SECTION_READERS.map((entry) => `${entry.document}:${entry.section}`);
-    expect(new Set(guarded)).toEqual(new Set(seeded));
+    const guarded = new Set(SECTION_READERS.map((entry) => `${entry.document}:${entry.section}`));
+    for (const key of guarded) expect(seeded).toContain(key);
+    // The passages the home page and the emails were cut from until t-199. They
+    // own their words now. A key the seed gains that no surface reads belongs
+    // here, by name; one a surface does read belongs in SECTION_READERS.
+    expect(seeded.filter((key) => !guarded.has(key)).sort()).toEqual([
+      'disclaimer:commitment',
+      'the_heart_behind_lelanea:invitation',
+      'the_heart_behind_lelanea:purpose',
+      'the_heart_behind_lelanea:remembrance',
+      'the_initiation:guide',
+      'the_initiation:invitation',
+      'the_initiation:welcome',
+    ]);
   });
 
   it('every key a surface passes to a section selector is guarded', () => {
-    const literal = CODE.flatMap((text) =>
-      [...text.matchAll(/selectSection(?:Text|Heading)?\([^,]+,\s*'([a-z_]+)'/g)].map(
+    // A literal in the call, or an entry of the page's own `SECTION` table.
+    const literal = CODE.flatMap((text) => [
+      ...[...text.matchAll(/selectSection(?:Text|Heading)?\([^,]+,\s*'([a-z_]+)'/g)].map(
         (match) => match[1]
-      )
-    );
+      ),
+      ...[...text.matchAll(/const SECTION = \{([^}]*)\}/g)].flatMap((table) =>
+        [...table[1].matchAll(/'([a-z_]+)'/g)].map((match) => match[1])
+      ),
+    ]);
     expect(literal.length).toBeGreaterThan(0);
     const guarded = new Set(SECTION_READERS.map((entry) => entry.section));
     for (const key of literal) expect(guarded.has(key), key).toBe(true);

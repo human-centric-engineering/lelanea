@@ -29,6 +29,7 @@ import {
   parseJourneyFile,
   writeJourneyImport,
 } from '@/lib/app/content/admin/journey';
+import { exportPagesFile, parsePagesFile, writePagesImport } from '@/lib/app/content/admin/pages';
 import {
   exportQuestionsFile,
   parseQuestionsFile,
@@ -185,6 +186,20 @@ export const SECTION_DEFINITIONS: Readonly<Record<ContentBundleSection, SectionD
           });
           return { plan, notices, after: () => afterDocumentsImport(plan) };
         },
+      };
+    },
+  },
+
+  pages: {
+    exportFile: () => exportPagesFile(),
+    prepare: (raw) => {
+      const file = parsePagesFile(raw);
+      return {
+        write: async (tx, removeAbsent, editorId) => ({
+          plan: await writePagesImport(tx, file, removeAbsent, editorId),
+          notices: [],
+          after: async () => {},
+        }),
       };
     },
   },

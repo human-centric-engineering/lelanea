@@ -42,6 +42,8 @@ export const APP_ORG_OWNED_TABLES = [
   'app_journey_tier_revision',
   'app_knowledge_designation',
   'app_memory_embedding',
+  'app_page',
+  'app_page_revision',
   'app_question_set',
   'app_question_set_revision',
   'app_resource',
@@ -244,6 +246,8 @@ export function registerLeafDriftProbes(): void {
     'app_discovery_question_revision',
     'app_resource_revision',
     'app_resource_words_revision',
+    // f-page-editor t-199. The words each page and email owns.
+    'app_page_revision',
     // f-content-seeds t-88. The two revision tables of the voice overlays, for
     // exactly the same reason.
     'app_voice_overlay_set_revision',

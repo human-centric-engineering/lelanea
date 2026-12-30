@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 
 /**
- * The welcome email — her words, verbatim, then the build's two lines and one
- * action.
+ * The welcome email: its own words, from its own row, and one action.
  *
  * `BRAND` is pinned to "unconfigured" for every test file (`tests/setup.ts`,
  * #661), so `BRAND.name` reads "Sunrise" here and the product's name is
- * asserted through `BRAND.name` rather than as a literal. The authored beats
- * are different: "Welcome to Lelanea." is in the JSON, not the seam, and is
- * asserted literally — that is the point of the test.
+ * asserted through `BRAND.name` rather than as a literal. The email's words
+ * are different: they are in its row, not the seam, and are asserted literally.
  *
  * @see components/app/emails/welcome.tsx
  */
@@ -16,26 +14,20 @@
 import { render } from '@react-email/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Her documents are read from the database since t-86. This serves exactly the
-// rows the seed writes, through the real projection.
-vi.mock('@/lib/app/content/document-store', async () =>
-  (await import('@/tests/helpers/app/foundational-documents')).fakeDocumentStore()
+// The email's own words, as the seed writes them (t-199).
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
 );
 
-import { applyFirstName } from '@/components/app/content/authored-document';
-import WelcomeEmail, { WELCOME_SECTION } from '@/components/app/emails/welcome';
-import * as sections from '@/lib/app/content/sections';
-import { requireDocument, selectSectionText } from '@/lib/app/content/sections';
-import { fakeDocumentStore, rewriteSection } from '@/tests/helpers/app/foundational-documents';
+import WelcomeEmail from '@/components/app/emails/welcome';
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
 import { BRAND } from '@/lib/brand';
 
-// Real module, spied: the failure-domain case below needs to know WHEN the
-// loader is read, not to change what it returns.
-vi.mock('@/lib/app/content/sections', { spy: true });
+const store = fakePageStore();
 
 beforeEach(() => {
-  vi.mocked(sections.requireDocument).mockClear();
-  fakeDocumentStore().reset();
+  store.getPageWords.mockClear();
+  store.reset();
 });
 
 const PROPS = {
@@ -44,32 +36,23 @@ const PROPS = {
   baseUrl: 'https://example.com',
 };
 
-describe('WelcomeEmail — the greeting is the Initiation, by position', () => {
-  it('quotes the section from the greeting to the product name', async () => {
-    // Since t-86 the greeting is a section key stored on the blocks, so a beat
-    // inserted above it cannot shift it. What is pinned is that the key still
-    // marks the passage the email was written around.
-    const beats = selectSectionText(await requireDocument('the_initiation'), WELCOME_SECTION);
-    expect(beats[0]).toBe('Welcome, {{first_name}}.');
-    expect(beats[beats.length - 1]).toBe('Welcome to Lelanea.');
-    expect(beats).toHaveLength(7);
+describe('WelcomeEmail — the greeting', () => {
+  it('renders each beat as its own paragraph', async () => {
+    store.edit('welcome_email', { greeting: 'First beat.\n\nSecond beat,\nover two lines.' });
+
+    const html = await render(<WelcomeEmail {...PROPS} />);
+
+    expect(html).toMatch(/<p[^>]*>First beat\.<\/p>/);
+    expect(html).toMatch(/<p[^>]*>Second beat,<br\/?>over two lines\.<\/p>/);
   });
 
-  it('renders every beat of the range, each as its own paragraph, and nothing past it', async () => {
-    const html = await render(<WelcomeEmail {...PROPS} />);
-    const beats = selectSectionText(await requireDocument('the_initiation'), WELCOME_SECTION);
+  it('sets each paragraph of what happens next on its own', async () => {
+    store.edit('welcome_email', { next_steps: 'First step.\n\nSecond step.' });
 
-    for (const beat of beats) {
-      expect(html).toContain(escapeForHtml(applyFirstName(beat, 'Maya')));
-    }
-    // One beat per <p>: the document's `renderStyle: 'cadence'`. Two beats in one
-    // paragraph is the merge the render note forbids.
-    const paragraphs = html.match(/<p[^>]*>/g) ?? [];
-    expect(paragraphs.length).toBeGreaterThanOrEqual(beats.length);
-    // The eighth beat is where the run stops.
-    // The first beat of the next section.
-    const [eighth] = selectSectionText(await requireDocument('the_initiation'), 'invitation');
-    expect(html).not.toContain(escapeForHtml(eighth));
+    const html = await render(<WelcomeEmail {...PROPS} />);
+
+    expect(html).toMatch(/<p[^>]*margin-top:24px[^>]*>First step\.<\/p>/);
+    expect(html).toMatch(/<p[^>]*>Second step\.<\/p>/);
   });
 
   it('addresses the reader by first name only', async () => {
@@ -90,19 +73,22 @@ describe('WelcomeEmail — the greeting is the Initiation, by position', () => {
 });
 
 describe('WelcomeEmail — where a loader failure would land', () => {
-  it('greets from the DATABASE row, not the file', async () => {
-    // t-86: a stored row that differs from the file is what the email sends.
-    fakeDocumentStore().editBlocks('the_initiation', (blocks) =>
-      rewriteSection(blocks, WELCOME_SECTION, (index) => `Edited greeting ${index}.`)
-    );
+  it('says what the stored row says, button included', async () => {
+    store.edit('welcome_email', {
+      greeting: 'Edited greeting.',
+      next_steps: 'Edited next steps.',
+      button: 'Edited button',
+    });
 
     const html = await render(<WelcomeEmail {...PROPS} />);
 
-    expect(html).toContain('Edited greeting 0.');
+    for (const text of ['Edited greeting.', 'Edited next steps.', 'Edited button']) {
+      expect(html).toContain(text);
+    }
     expect(html).not.toContain('I am so incredibly grateful');
   });
 
-  it('reads the document during render, not when the template is called as a function', async () => {
+  it('reads its words during render, not when the template is called as a function', async () => {
     // `resolveEmailTemplate` invokes the template as a plain function while the
     // argument to `sendEmail()` is still being built — before the `.catch()`
     // the signup after-hook relies on. A loader throw there would abort account
@@ -110,10 +96,10 @@ describe('WelcomeEmail — where a loader failure would land', () => {
     // which runs inside `sendEmail`'s own try: a failed welcome, not a failed
     // signup.
     const element = WelcomeEmail(PROPS);
-    expect(sections.requireDocument).not.toHaveBeenCalled();
+    expect(store.getPageWords).not.toHaveBeenCalled();
 
     await render(element);
-    expect(sections.requireDocument).toHaveBeenCalledWith('the_initiation');
+    expect(store.getPageWords).toHaveBeenCalledWith('welcome_email');
   });
 });
 
@@ -148,13 +134,3 @@ describe('WelcomeEmail — the build’s part', () => {
     expect(html).toContain('lang="en"');
   });
 });
-
-/** React Email escapes text the way React does; match what the wire carries. */
-function escapeForHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;');
-}

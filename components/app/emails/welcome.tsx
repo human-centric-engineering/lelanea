@@ -3,8 +3,10 @@ import { Button, Section, Text } from '@react-email/components';
 
 import { applyFirstName } from '@/components/app/content/authored-document';
 import { CardLink, LelaneaEmail, styles } from '@/components/app/emails/lelanea-email';
-import { requireDocument, selectSectionText } from '@/lib/app/content/sections';
-import { appAuthLandingRoute } from '@/lib/app/auth-landing';
+import { PageText } from '@/components/app/content/page-text';
+import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { getPageWords } from '@/lib/app/content/page-store';
+import { AUTH_LANDING_ROUTE } from '@/lib/auth-landing/route';
 import { firstNameFrom } from '@/lib/app/onboarding/first-name';
 import { BRAND } from '@/lib/brand';
 
@@ -15,35 +17,22 @@ import { BRAND } from '@/lib/brand';
  * is not edited. Takes the platform's `welcome` props unchanged
  * (`EmailPropsMap['welcome']` in `lib/email/registry.ts`).
  *
- * ## The copy is the Initiation, verbatim, not a paraphrase of it
+ * ## The words are this email's own (t-199)
  *
- * `the_initiation` is the authored welcome statement (`surface:
- * first_run_welcome`), and the product's rule is that her words are never
- * reworded in the build. So the greeting here is its opening run — the beats
- * from "Welcome, {{first_name}}." to "Welcome to Lelanea." — the document's
- * `welcome` section, read from the database by key exactly as the landing page
- * reads its own excerpts, and rendered one beat per line because the document's
- * `renderStyle: 'cadence'` says so. Seventy beats would make an email nobody
- * finishes; seven is the authored unit that ends on the product's name.
+ * They are the `welcome_email` page in `app_page`: the greeting, what happens
+ * next, and the button. The greeting began as the opening beats of the welcome
+ * statement, and until t-199 it was cut from that document as it stood, so a
+ * rewrite of the statement rewrote this email. A blank line starts a new beat,
+ * each set on its own line.
  *
- * The key is stored on the blocks (t-86), so an edit that inserts a beat above
- * the greeting cannot shift the email to end mid-thought.
- *
- * ## What follows the greeting is the product's register, and is labelled so
- *
- * "What happens next" is not in any authored document, so the two lines under
- * her words are the build's — plain, in the same register as the shell's own
- * copy, and about the mechanics only: the gate, then the conversation. Nothing
- * there is presented as hers.
- *
- * ## The beats are read inside a child component, not in the template body
+ * ## The words are read inside a child component, not in the template body
  *
  * `resolveEmailTemplate` calls the template as a plain function while the
  * argument to `sendEmail()` is still being built — BEFORE the `.catch()` the
  * signup after-hook relies on for "a failed welcome never fails signup". A
- * loader throw in the template body (a document shorter than the range, or
- * gone) would therefore abort account creation rather than log a failed
- * email. `WelcomeBeats` moves the reads into `render()`, which runs inside
+ * throw in the template body (an unseeded database, a row that fails
+ * validation) would therefore abort account creation rather than log a failed
+ * email. `WelcomeWords` moves the read into `render()`, which runs inside
  * `sendEmail`'s own `try`, so the failure domain is the one the platform
  * designed for. It is an async component: `@react-email/render` waits for
  * every suspended component before it serialises (`stream.allReady`), so the
@@ -58,9 +47,6 @@ import { BRAND } from '@/lib/brand';
  * so the two greetings cannot disagree.
  */
 
-/** The section of `the_initiation` the greeting is: "Welcome, …" through "Welcome to Lelanea." */
-export const WELCOME_SECTION = 'welcome';
-
 export interface WelcomeEmailProps {
   userName: string;
   userEmail: string;
@@ -68,23 +54,39 @@ export interface WelcomeEmailProps {
   baseUrl: string;
 }
 
-/** Her opening beats, one per line, read at render time (see the docblock). */
-async function WelcomeBeats({
+/** Everything the email says in its own words, read at render time (see the docblock). */
+async function WelcomeWords({
   firstName,
+  beginUrl,
 }: {
   firstName: string | null;
+  beginUrl: string;
 }): Promise<React.ReactElement> {
-  const beats = selectSectionText(await requireDocument('the_initiation'), WELCOME_SECTION).map(
-    (beat) => applyFirstName(beat, firstName)
-  );
+  const words = await getPageWords('welcome_email');
 
   return (
     <>
-      {beats.map((beat, i) => (
+      {paragraphsOf(applyFirstName(words.greeting, firstName)).map((beat, i) => (
         <Text key={i} style={styles.beat} className="lelanea-heading">
-          {beat}
+          <PageText text={beat} />
         </Text>
       ))}
+
+      {paragraphsOf(words.next_steps).map((paragraph, i) => (
+        <Text
+          key={i}
+          style={i === 0 ? { ...styles.text, marginTop: '24px' } : styles.text}
+          className="lelanea-text"
+        >
+          <PageText text={paragraph} />
+        </Text>
+      ))}
+
+      <Section style={styles.buttonRow}>
+        <Button href={beginUrl} style={styles.button}>
+          {words.button}
+        </Button>
+      </Section>
     </>
   );
 }
@@ -95,7 +97,7 @@ export default function WelcomeEmail({
   baseUrl,
 }: WelcomeEmailProps): React.ReactElement {
   const firstName = firstNameFrom(userName);
-  const beginUrl = `${baseUrl}${appAuthLandingRoute ?? '/'}`;
+  const beginUrl = `${baseUrl}${AUTH_LANDING_ROUTE}`;
 
   return (
     <LelaneaEmail
@@ -103,18 +105,7 @@ export default function WelcomeEmail({
       baseUrl={baseUrl}
       reason={`You are receiving this because an account was created at ${BRAND.name} for ${userEmail}.`}
     >
-      <WelcomeBeats firstName={firstName} />
-
-      <Text style={{ ...styles.text, marginTop: '24px' }} className="lelanea-text">
-        Your account is ready. The first time you open {BRAND.name} you will be asked to read what
-        it is and what it is not, and to agree to the terms — and then the conversation begins.
-      </Text>
-
-      <Section style={styles.buttonRow}>
-        <Button href={beginUrl} style={styles.button}>
-          Begin
-        </Button>
-      </Section>
+      <WelcomeWords firstName={firstName} beginUrl={beginUrl} />
 
       <Text style={styles.small} className="lelanea-muted">
         If the button does not work, open this link: <CardLink href={beginUrl}>{beginUrl}</CardLink>
