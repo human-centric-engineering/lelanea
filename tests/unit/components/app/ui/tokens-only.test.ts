@@ -81,13 +81,7 @@ function sourceFiles(dir: string = APP_DIR, prefix = ''): string[] {
  * The templates themselves are not exempt: they take colour from the chrome's
  * exported `styles`, and this guard still runs over them.
  */
-const LITERALS_PINNED_ELSEWHERE = new Set([
-  'emails/lelanea-email.tsx',
-  // TEMPORARY (f-prism t-180): the tint picker's candidate token values, each
-  // measured over the light by `tests/unit/components/app/ui/tints.test.ts`.
-  // t-181 deletes the file and this entry.
-  'ui/tints.css',
-]);
+const LITERALS_PINNED_ELSEWHERE = new Set(['emails/lelanea-email.tsx']);
 
 describe('components/app — colour comes from tokens, never from a literal', () => {
   it('still needs the exemption it carries', () => {

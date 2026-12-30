@@ -6,10 +6,8 @@
  * are glass, and the colour behind a word depends on where on the screen it
  * sits. So every ratio is a WORST CASE over the lit ground the stylesheet
  * describes. The method is `.context/app/brand-theme.md` § "Contrast over the
- * light"; this module is that method in code, shared by the palette's own test
- * (`tests/unit/app/brand-theme.test.ts`) and the tint picker's
- * (`tests/unit/components/app/ui/tints.test.ts`), so the two cannot measure
- * differently.
+ * light"; this module is that method in code, for the palette's own test
+ * (`tests/unit/app/brand-theme.test.ts`).
  *
  * Stylesheets are parsed rather than imported: Vitest does not run PostCSS over
  * them, and what we want to assert is the authored source anyway.
