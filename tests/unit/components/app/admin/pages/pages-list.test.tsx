@@ -9,7 +9,7 @@ import { PageFrame, previewUrl } from '@/components/app/admin/pages/page-frame';
 import { PagesList } from '@/components/app/admin/pages/pages-list';
 import { PAGE_DEFINITIONS } from '@/lib/app/content/page-definitions';
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof vi.fn<(url: string) => Promise<Response>>>;
 
 beforeEach(() => {
   fetchMock = vi.fn(async () => new Response('<p>The page</p><script>x()</script>'));
@@ -51,6 +51,22 @@ describe('PagesList', () => {
     expect(
       within(screen.getByRole('region', { name: 'Emails' })).getAllByRole('link')
     ).toHaveLength(2);
+  });
+});
+
+describe('PagesList, come back to', () => {
+  it('says which pages have a draft now, not when the browser kept the list', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/v1/admin/app/pages'
+        ? new Response(
+            JSON.stringify({ success: true, data: { pages: [summary('home', true)] } }),
+            { headers: { 'content-type': 'application/json' } }
+          )
+        : new Response('<p>The page</p>')
+    );
+    render(<PagesList pages={[summary('home')]} />);
+    expect(screen.queryByText('Draft')).toBeNull();
+    expect(await screen.findByText('Draft')).toBeInTheDocument();
   });
 });
 

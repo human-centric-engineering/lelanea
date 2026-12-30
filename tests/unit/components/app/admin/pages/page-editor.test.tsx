@@ -33,8 +33,9 @@ const view = (draft: Record<string, string> | null = null, version = 1): PageEdi
   revision: 3,
   published: HOME,
   draft: draft && {
-    words: { ...HOME, ...draft },
+    id: 'draft-1',
     version,
+    words: { ...HOME, ...draft },
     updatedAt: new Date('2026-12-30T10:00:00Z'),
     editorEmail: 'admin@example.com',
     behind: false,
@@ -51,6 +52,8 @@ const refused = (message: string, details?: unknown) =>
   json(409, { success: false, error: { code: 'CONFLICT', message, details } });
 
 let fetchMock: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>>;
+/** What the read made when the editor opens is answered. Each test's own requests are not it. */
+let onOpen: () => Promise<Response>;
 const calls = () =>
   fetchMock.mock.calls.map(([url, init]) => ({
     method: init.method,
@@ -66,9 +69,27 @@ function open(initial = view(), id = 'home') {
 const headline = () => screen.getByRole('textbox', { name: 'Headline' });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
+/** An answer that comes when the test says. */
+function later() {
+  let answer!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => (answer = resolve));
+  return { response, answer: (value: Response) => act(async () => answer(value)) };
+}
+
+const DRAFT = '/api/v1/admin/app/pages/home/draft';
+const ref = (version: number, id = 'draft-1') => ({ id, version });
+const longerThanAPause = () => act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+
 beforeEach(() => {
   fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
+  // Failing by default, which must change nothing.
+  onOpen = () => Promise.resolve(json(500, {}));
+  let opened = false;
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    if (opened || init.method !== 'GET') return fetchMock(url, init);
+    opened = true;
+    return onOpen();
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -92,7 +113,7 @@ describe('PageEditor', () => {
       {
         method: 'PUT',
         url: '/api/v1/admin/app/pages/home/draft',
-        body: { words: { ...HOME, headline: 'New' }, draftVersion: null },
+        body: { words: { ...HOME, headline: 'New' }, draft: null, revisionRead: 3 },
       },
     ]);
   });
@@ -108,19 +129,24 @@ describe('PageEditor', () => {
     act(() => canvas.props!.onType('headline', 'On the page'));
     expect(headline()).toHaveValue('On the page');
     await waitFor(() => expect(calls()).toHaveLength(1), { timeout: 3000 });
-    expect(calls()[0].body).toMatchObject({ draftVersion: 4 });
+    expect(calls()[0].body).toMatchObject({ draft: ref(4), revisionRead: 3 });
   });
 
-  it('keeps what was typed when a save is refused, stops saving, and offers the latest', async () => {
-    fetchMock.mockResolvedValueOnce(refused('The draft has changed.', { reason: 'draft_moved' }));
+  it.each([
+    'draft_moved',
+    // Someone published while this was open: the same to an admin.
+    'revision_moved',
+  ])('keeps what was typed when a save is refused (%s), and offers the latest', async (reason) => {
+    fetchMock.mockResolvedValueOnce(refused('The draft has changed.', { reason }));
     const user = open();
     act(() => canvas.props!.onType('headline', 'Mine'));
 
     await screen.findByText('The draft has changed.', undefined, { timeout: 3000 });
     expect(headline()).toHaveValue('Mine');
     act(() => canvas.props!.onType('headline', 'Mine again'));
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await longerThanAPause();
     expect(calls()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Save again' })).toBeNull();
 
     fetchMock.mockResolvedValueOnce(ok({ page: view({ headline: 'Theirs' }, 2) }));
     await user.click(button('Show the latest words'));
@@ -152,7 +178,7 @@ describe('PageEditor', () => {
     expect(calls().at(-1)).toEqual({
       method: 'POST',
       url: '/api/v1/admin/app/pages/home/publish',
-      body: { draftVersion: 2, revisionRead: 3, note: 'Shorter' },
+      body: { draft: ref(2), revisionRead: 3, note: 'Shorter' },
     });
     expect(button('Review and publish')).toBeDisabled();
   });
@@ -252,7 +278,7 @@ describe('PageEditor', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard draft' })
     );
     await screen.findByText('Draft discarded. This is what is published.');
-    expect(calls()[0].url).toBe('/api/v1/admin/app/pages/home/draft?draftVersion=6');
+    expect(calls()[0].url).toBe(`${DRAFT}?draftId=draft-1&draftVersion=6`);
     // The button that opened it has gone with the draft.
     await waitFor(() => expect(button('Versions')).toHaveFocus());
     expect(headline()).toHaveValue(HOME.headline);
@@ -278,5 +304,127 @@ describe('PageEditor', () => {
     const greeting = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Greeting' });
     expect(greeting.value).toContain('[First Name]');
     expect(greeting.value).not.toContain('{{');
+  });
+
+  it('says a save failed without taking the keyboard, and stops saying it once one works', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    const user = open();
+    await user.type(headline(), '!');
+    const alert = await screen.findByRole('alert', undefined, { timeout: 3000 });
+    expect(alert.textContent).toMatch(/did not reach the server/);
+    expect(headline()).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Show the latest words' })).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(ok({ page: view({ headline: `${HOME.headline}!` }) }));
+    await user.click(button('Save again'));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByRole('status').textContent).toMatch(/Draft saved/);
+  });
+
+  it('opens nothing when the words were typed back to what is published, now or later', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ page: view() }));
+    const user = open(view({ headline: 'Draft' }));
+    act(() => canvas.props!.onType('headline', HOME.headline));
+    await user.click(button('Discard draft'));
+    await waitFor(() => expect(button('Review and publish')).toBeDisabled());
+
+    fetchMock.mockResolvedValueOnce(ok({ page: view({ headline: 'Again' }) }));
+    act(() => canvas.props!.onType('headline', 'Again'));
+    await screen.findByText('Draft saved. Not published yet.', undefined, { timeout: 3000 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('a request that is running', () => {
+    const words = view({ headline: 'A new headline', quote: 'Q' }, 2);
+    const version = {
+      revision: 1,
+      snapshot: { ...HOME, quote: 'Old' },
+      changedFields: [],
+      note: null,
+      origin: 'seed',
+      editorId: null,
+      editorEmail: null,
+      changedAt: '2026-12-29T10:00:00Z',
+    };
+
+    it.each([
+      ['Review and publish', 'Publish', 'Keep editing'],
+      ['Discard draft', 'Discard draft', 'Keep the draft'],
+      ['Versions', 'Restore to draft', null],
+    ])('keeps the %s dialog open until it is answered', async (opener, action, leave) => {
+      const user = open(words);
+      if (opener === 'Versions') fetchMock.mockResolvedValueOnce(ok({ versions: [version] }));
+      await user.click(button(opener));
+      const dialog = await screen.findByRole('dialog');
+      const running = later();
+      fetchMock.mockReturnValueOnce(running.response);
+      await user.click(await within(dialog).findByRole('button', { name: action }));
+
+      await user.keyboard('{Escape}');
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+      if (leave) expect(within(dialog).getByRole('button', { name: leave })).toBeDisabled();
+      expect(screen.getByRole('dialog')).toBe(dialog);
+
+      await running.answer(ok({ page: view() }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+  });
+
+  describe('coming back to it', () => {
+    it('takes the page as it is now, not as the browser kept it', async () => {
+      onOpen = () => Promise.resolve(ok({ page: view({ headline: 'Saved since' }, 4) }));
+      open();
+      await waitFor(() => expect(headline()).toHaveValue('Saved since'));
+
+      fetchMock.mockResolvedValueOnce(ok({ page: view({ headline: 'And more' }, 5) }));
+      act(() => canvas.props!.onType('headline', 'And more'));
+      await waitFor(() => expect(calls()).toHaveLength(1), { timeout: 3000 });
+      expect(calls()[0].body).toMatchObject({ draft: ref(4) });
+    });
+
+    it('leaves what has been typed before the answer came', async () => {
+      const read = later();
+      onOpen = () => read.response;
+      open();
+      act(() => canvas.props!.onType('headline', 'Already typing'));
+      await read.answer(ok({ page: view({ headline: 'Saved since' }, 4) }));
+      expect(headline()).toHaveValue('Already typing');
+    });
+  });
+
+  it('saves nothing while the latest words are being read', async () => {
+    // A refused discard offers them while saving still works.
+    const user = open(view({ headline: 'Mine' }));
+    await user.click(button('Discard draft'));
+    fetchMock.mockResolvedValueOnce(refused('The draft has changed.', { reason: 'draft_moved' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard draft' })
+    );
+    fetchMock.mockClear();
+    const read = later();
+    fetchMock.mockReturnValueOnce(read.response);
+    await user.click(await screen.findByRole('button', { name: 'Show the latest words' }));
+    act(() => canvas.props!.onType('headline', 'Typed too late'));
+    await longerThanAPause();
+
+    await read.answer(ok({ page: view({ headline: 'Theirs' }, 9) }));
+    await waitFor(() => expect(headline()).toHaveValue('Theirs'));
+    expect(calls().map((call) => call.method)).toEqual(['GET']);
+  });
+
+  it('brings a field into view by moving the list, never the screen', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    open();
+    const area = screen.getByRole('region', { name: 'All the words' });
+    const field = screen.getByRole('textbox', { name: 'Quote' }).closest<HTMLElement>('.p-2')!;
+    area.getBoundingClientRect = () => ({ top: 100, bottom: 500 }) as DOMRect;
+    field.getBoundingClientRect = () => ({ top: 700, bottom: 800 }) as DOMRect;
+    act(() => canvas.props!.onActive('quote'));
+    expect(area.scrollTop).toBe(300);
+    field.getBoundingClientRect = () => ({ top: 40, bottom: 140 }) as DOMRect;
+    act(() => canvas.props!.onActive('quote'));
+    expect(area.scrollTop).toBe(240);
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

@@ -19,7 +19,7 @@ import type { Screen } from '@/components/app/admin/pages/page-frame';
 import { ReviewDialog } from '@/components/app/admin/pages/review-dialog';
 import { usePageDraft, type DraftStatus } from '@/components/app/admin/pages/use-page-draft';
 import { VersionsDialog } from '@/components/app/admin/pages/versions-dialog';
-import { SaveError } from '@/components/forms/form-error';
+import { FormError, SaveError } from '@/components/forms/form-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,7 +37,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { contentAdminPage } from '@/lib/app/content/admin/endpoint';
 import type { PageEditorView } from '@/lib/app/content/admin/page-editor';
 import {
-  pageDraftEndpoint,
+  pageDiscardEndpoint,
   pageEndpoint,
   PAGES_ADMIN_PAGE,
 } from '@/lib/app/content/admin/pages-endpoint';
@@ -60,15 +60,17 @@ export function PageEditor({
   page: PageDefinition;
   initialView: PageEditorView;
 }) {
-  const save = useSaveFailure({ fallback: 'Your draft was not saved. Try again.' });
-  const draft = usePageDraft(page, initialView, save.show);
+  const save = useSaveFailure({ fallback: 'That did not work. Try again.' });
+  const draft = usePageDraft(page, initialView);
   const { view, words, status, type: keepTyped } = draft;
+  const { clear: clearFailure } = save;
   const [screen, setScreen] = useState<Screen>('computer');
   const [active, setActive] = useState<string | null>(null);
   const [borrowed, setBorrowed] = useState(false);
   const [dialog, setDialog] = useState<'review' | 'versions' | 'discard' | null>(null);
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
+  const list = useRef<HTMLElement>(null);
   const inputs = useRef(new Map<string, HTMLElement>());
   const opener = useRef<HTMLButtonElement | null>(null);
   const versionsButton = useRef<HTMLButtonElement>(null);
@@ -86,13 +88,15 @@ export function PageEditor({
   const type = useCallback(
     (key: string, value: string) => {
       setSaid('');
+      clearFailure();
       keepTyped(key, value);
     },
-    [keepTyped]
+    [clearFailure, keepTyped]
   );
   const activateFromPage = useCallback((key: string) => {
     setActive(key);
-    inputs.current.get(key)?.scrollIntoView?.({ block: 'nearest' });
+    const input = inputs.current.get(key);
+    if (list.current && input) scrollWithin(list.current, input);
   }, []);
   const showBorrowed = useCallback(() => setBorrowed(true), []);
 
@@ -102,7 +106,10 @@ export function PageEditor({
   ) {
     opener.current = button;
     save.clear();
-    if (await draft.flush()) setDialog(next);
+    const kept = await draft.flush();
+    // Typed back to what is published, there is no draft left to review or
+    // discard. Asking for the dialog anyway would open it at the next save.
+    if (kept && (next === 'versions' || kept.draft)) setDialog(next);
   }
 
   /**
@@ -120,7 +127,7 @@ export function PageEditor({
     setBusy(true);
     const result = await send<{ page: PageEditorView }>(
       'DELETE',
-      `${pageDraftEndpoint(page.id)}?draftVersion=${view.draft.version}`
+      pageDiscardEndpoint(page.id, view.draft)
     );
     setBusy(false);
     setDialog(null);
@@ -129,9 +136,15 @@ export function PageEditor({
   }
 
   async function reload() {
+    save.clear();
+    // A save answered after this read would put the old words back.
+    await draft.stop();
     const result = await send<{ page: PageEditorView }>('GET', pageEndpoint(page.id));
     if (result.ok) take(result.data.page, 'These are the latest words.');
-    else save.show(result.message);
+    else {
+      save.show(result.message);
+      void draft.flush();
+    }
   }
 
   function take(next: PageEditorView, message: string) {
@@ -198,8 +211,19 @@ export function PageEditor({
             {said || (hasDraft ? STATUS[status] : 'What you see is what everyone sees.')}
           </span>
         </div>
+        {/* A save nobody pressed a button for: said, without taking the keyboard. */}
+        {draft.problem !== null && (
+          <div role="alert">
+            <FormError message={draft.problem} />
+          </div>
+        )}
         <SaveError failure={save.failure} />
-        {save.failure && (
+        {draft.problem !== null && !draft.refused && (
+          <Button type="button" variant="outline" size="sm" onClick={() => void draft.flush()}>
+            Save again
+          </Button>
+        )}
+        {(draft.refused || (save.failure && draft.problem === null)) && (
           <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
             Show the latest words
           </Button>
@@ -256,6 +280,7 @@ export function PageEditor({
         </section>
 
         <section
+          ref={list}
           aria-label="All the words"
           className="space-y-4 lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:p-1"
         >
@@ -304,7 +329,10 @@ export function PageEditor({
           onCloseAutoFocus={returnFocus}
         />
       )}
-      <Dialog open={dialog === 'discard'} onOpenChange={(open) => !open && setDialog(null)}>
+      <Dialog
+        open={dialog === 'discard'}
+        onOpenChange={(open) => !open && !busy && setDialog(null)}
+      >
         <DialogContent onCloseAutoFocus={returnFocus}>
           <DialogHeader>
             <DialogTitle>Discard the draft of {page.name}?</DialogTitle>
@@ -314,7 +342,7 @@ export function PageEditor({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog(null)}>
               Keep the draft
             </Button>
             <Button
@@ -330,6 +358,18 @@ export function PageEditor({
       </Dialog>
     </div>
   );
+}
+
+/**
+ * Bring an input into view by moving the list, never the screen: on a narrow
+ * one the list is not a scroll area, this does nothing, and the words being
+ * typed on the page stay in view.
+ */
+function scrollWithin(area: HTMLElement, element: HTMLElement) {
+  const room = area.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  if (box.top < room.top) area.scrollTop += box.top - room.top;
+  else if (box.bottom > room.bottom) area.scrollTop += box.bottom - room.bottom;
 }
 
 function BorrowedLinks({ page }: { page: PageDefinition }) {

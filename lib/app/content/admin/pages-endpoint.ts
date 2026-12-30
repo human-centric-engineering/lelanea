@@ -19,12 +19,18 @@ export function pageEndpoint(id: string): string {
   return `${PAGES_ENDPOINT}/${encodeURIComponent(id)}`;
 }
 
-/** `PUT { words, draftVersion }` saves the draft, `DELETE ?draftVersion=N` discards it. */
+/** `PUT { words, draft, revisionRead }` saves the draft; `DELETE` discards it (`pageDiscardEndpoint`). */
 export function pageDraftEndpoint(id: string): string {
   return `${pageEndpoint(id)}/draft`;
 }
 
-/** `POST { draftVersion, revisionRead, note? }` makes the draft what everyone sees. */
+/** `DELETE` throws away the one draft that was read. */
+export function pageDiscardEndpoint(id: string, draft: { id: string; version: number }): string {
+  const read = new URLSearchParams({ draftId: draft.id, draftVersion: String(draft.version) });
+  return `${pageDraftEndpoint(id)}?${read.toString()}`;
+}
+
+/** `POST { draft, revisionRead, note? }` makes the draft what everyone sees. */
 export function pagePublishEndpoint(id: string): string {
   return `${pageEndpoint(id)}/publish`;
 }
@@ -34,7 +40,7 @@ export function pageHistoryEndpoint(id: string): string {
   return `${pageEndpoint(id)}/history`;
 }
 
-/** `POST { revision, draftVersion }` puts an old version's words into the draft. */
+/** `POST { revision, draft }` puts an old version's words into the draft. */
 export function pageRestoreEndpoint(id: string): string {
   return `${pageEndpoint(id)}/restore`;
 }

@@ -1,7 +1,7 @@
 /**
  * Put an old version's words into a page's draft (f-page-editor t-200).
  *
- * `POST { revision, draftVersion }`. Nothing goes live: the draft is reviewed
+ * `POST { revision, draft }`, `draft` being the `{ id, version }` read, or null. Nothing goes live: the draft is reviewed
  * and published like any other, so the history only ever grows. It replaces the
  * draft that was read, and is refused if that draft has moved.
  *
@@ -20,8 +20,8 @@ import { getClientIP } from '@/lib/security/ip';
 export const POST = withAdminAuth<{ id: string }>(async (request, session, { params }) => {
   const log = await getRouteLogger(request);
   const { id } = await params;
-  const { revision, draftVersion } = await validateRequestBody(request, pageRestoreSchema);
-  const { view, changed } = await restorePageVersion(id, revision, draftVersion, session.user.id);
+  const { revision, draft } = await validateRequestBody(request, pageRestoreSchema);
+  const { view, changed } = await restorePageVersion(id, revision, draft, session.user.id);
   log.info('Page version restored to the draft', { id, revision, changed });
   logAdminAction({
     userId: session.user.id,

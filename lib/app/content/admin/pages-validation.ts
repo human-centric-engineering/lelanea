@@ -8,21 +8,25 @@ export const MAX_NOTE_LENGTH = 300;
 
 const version = z.number().int().positive();
 
+/** The draft a request read. Its version alone would match a later draft's. */
+export const pageDraftRefSchema = z.strictObject({ id: z.string().min(1).max(64), version });
+
 /** Every field, whole. Which keys a page has is checked by the page, not here. */
 export const pageDraftSaveSchema = z.strictObject({
   words: z
     .record(z.string().max(80), z.string().max(MAX_FIELD_LENGTH))
     .refine((words) => Object.keys(words).length <= 100, 'Too many fields.'),
-  draftVersion: version.nullable(),
+  draft: pageDraftRefSchema.nullable(),
+  revisionRead: version,
 });
 
 export const pagePublishSchema = z.strictObject({
-  draftVersion: version,
+  draft: pageDraftRefSchema,
   revisionRead: version,
   note: z.string().trim().max(MAX_NOTE_LENGTH).optional().default(''),
 });
 
 export const pageRestoreSchema = z.strictObject({
   revision: version,
-  draftVersion: version.nullable(),
+  draft: pageDraftRefSchema.nullable(),
 });

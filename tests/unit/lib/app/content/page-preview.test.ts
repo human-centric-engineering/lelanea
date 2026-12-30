@@ -33,7 +33,12 @@ beforeEach(async () => {
   vi.clearAllMocks();
   db.current = createContentDbFake();
   await seedPageWords(buildPagesSeed(), db.current.client as unknown as PrismaClient);
-  await savePageDraft('home', { ...(await getPageWords('home')), headline: DRAFT }, null, 'a1');
+  await savePageDraft(
+    'home',
+    { ...(await getPageWords('home')), headline: DRAFT },
+    { draft: null, revisionRead: 1 },
+    'a1'
+  );
 });
 
 describe('getShownWords', () => {
@@ -47,6 +52,9 @@ describe('getShownWords', () => {
     expect(words).toEqual(await getPageWords('home'));
     expect(JSON.stringify(words)).not.toContain(DRAFT);
     expect({ ...marks.field('headline'), ...marks.borrowed('journey') }).toEqual({});
+    // An empty field draws nothing for them.
+    expect(marks.paragraphs('')).toEqual([]);
+    expect(marks.paragraphs('One\n\nTwo')).toEqual(['One', 'Two']);
   });
 
   it('gives an admin who asked the draft, marked', async () => {
@@ -56,6 +64,9 @@ describe('getShownWords', () => {
     expect(words.headline).toBe(DRAFT);
     expect(marks.field('headline')).toEqual({ 'data-page-field': 'headline' });
     expect(marks.borrowed('journey')).toEqual({ 'data-page-borrowed': 'journey' });
+    // Somewhere to type in a field that is empty.
+    expect(marks.paragraphs(' ')).toEqual(['']);
+    expect(marks.paragraphs('One\n\nTwo')).toEqual(['One', 'Two']);
   });
 
   it.each([undefined, Promise.resolve({}), Promise.resolve({ words: ['draft', 'x'] })])(

@@ -2,13 +2,16 @@
 
 /** Every page that owns words, by where people meet it (f-page-editor t-200). */
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
+import { send } from '@/components/app/admin/content/client';
 import { PageFrame } from '@/components/app/admin/pages/page-frame';
+import { draftsKept } from '@/components/app/admin/pages/use-page-draft';
 import { Badge } from '@/components/ui/badge';
 import { ClientDate } from '@/components/ui/client-date';
 import type { PageSummary } from '@/lib/app/content/admin/page-editor';
-import { pageEditorPage } from '@/lib/app/content/admin/pages-endpoint';
+import { pageEditorPage, PAGES_ENDPOINT } from '@/lib/app/content/admin/pages-endpoint';
 import {
   PAGE_DEFINITIONS,
   PAGE_SURFACES,
@@ -30,7 +33,23 @@ const SURFACES: Record<PageSurface, { title: string; what: string; none: string 
   email: { title: 'Emails', what: 'Messages sent to people.', none: 'No emails yet.' },
 };
 
-export function PagesList({ pages }: { pages: readonly PageSummary[] }) {
+export function PagesList({ pages: initial }: { pages: readonly PageSummary[] }) {
+  const [pages, setPages] = useState(initial);
+
+  // Coming here from an editor, by a link or by Back, shows the list from
+  // before the last words were kept. Read it once more. A failed read leaves it.
+  useEffect(() => {
+    let gone = false;
+    void draftsKept()
+      .then(() => send<{ pages: PageSummary[] }>('GET', PAGES_ENDPOINT))
+      .then((result) => {
+        if (!gone && result.ok) setPages(result.data.pages);
+      });
+    return () => {
+      gone = true;
+    };
+  }, []);
+
   const definitions: readonly PageDefinition[] = PAGE_DEFINITIONS;
   return (
     <div className="space-y-8">

@@ -691,6 +691,9 @@ sized for three lines, and into the waitlist email.
   refused.
 - **Bold markers are dropped from a `plain` field**, such as a search description
   or a button, where they would show as asterisks.
+- **The welcome email's greeting is Lelañea's rewritten welcome statement** of 9
+  December 2026 (`20261230140000_app_welcome_email_greeting`), copied once. The
+  home cards and the waitlist email keep their original short text.
 - **Still shared, on purpose:** long pieces shown whole, the Disclaimer passages
   on `/data`, and the journey's names on the home page (`borrows`).
 - **Adding a field** takes four things: the definition, the page that reads it,
@@ -721,14 +724,27 @@ field by name, for the words that are not on the page and for a keyboard.
   `frame-ancestors 'none'`, so the editor fetches the HTML, removes its scripts
   and sets it as `srcdoc`. Not a `sandbox`: Safari does not deliver a parent's
   listeners into a sandboxed frame.
-- **A save names the draft version it read; a publish also names the published
-  revision it was reviewed against.** Either having moved is a 409 that says what
-  to do. A refused save keeps what was typed on screen.
+- **A save, publish, restore or discard names the draft it read, by `id` and
+  `version`.** Both, because a page's next draft starts at version 1 again. A
+  save and a publish also name the published `revisionRead`: a save that would
+  start a draft from older words is refused, since every field is saved whole
+  and it would undo what was published since. Any of these having moved is a 409
+  (`draft_moved` or `revision_moved`), which the editor treats alike: it stops
+  saving, keeps what was typed on screen, and offers the latest words.
+- **A save that fails by itself never takes the keyboard.** It is the hook's
+  `problem`, shown until a save works. `<SaveError>` is for a button that was
+  pressed.
+- **Leaving keeps the words.** They are saved on the way out, and the admin is
+  asked first only when the last save failed or was refused. The list and the
+  editor each read once more when they open, after any such save
+  (`draftsKept`), because Back shows a page as the browser first had it.
 - **A draft may overflow its place; publishing it is refused**, naming the field.
 - **To make a page editable**, spread `marks.field('<key>')` on each element that
   holds a paragraph of the field, and `marks.borrowed('<collection>')` on a part
   whose words are edited elsewhere. The element must hold that paragraph and
-  nothing else.
+  nothing else. Map a `text` field with `marks.paragraphs(words)`, not
+  `paragraphsOf`: while a field is empty it gives the editor one empty paragraph
+  to type in, and a visitor none.
 - **The preview runs no script, so it says so.** Its controls are out of the tab
   order, and `data-lit="false"` on the dotted lotus shows the flat flower.
 - Publish, restore and discard are in the audit log. A draft save is not.

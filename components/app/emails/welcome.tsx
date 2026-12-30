@@ -4,7 +4,6 @@ import { Button, Section, Text } from '@react-email/components';
 import { applyFirstName } from '@/components/app/content/authored-document';
 import { CardLink, LelaneaEmail, styles } from '@/components/app/emails/lelanea-email';
 import { PageText } from '@/components/app/content/page-text';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
 import { NO_MARKS, type ShownWords } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import { AUTH_LANDING_ROUTE } from '@/lib/auth-landing/route';
@@ -76,13 +75,13 @@ async function WelcomeWords({
 
   return (
     <>
-      {paragraphsOf(greeting).map((beat, i) => (
+      {marks.paragraphs(greeting).map((beat, i) => (
         <Text key={i} style={styles.beat} className="lelanea-heading" {...marks.field('greeting')}>
           <PageText text={beat} />
         </Text>
       ))}
 
-      {paragraphsOf(words.next_steps).map((paragraph, i) => (
+      {marks.paragraphs(words.next_steps).map((paragraph, i) => (
         <Text
           key={i}
           style={i === 0 ? { ...styles.text, marginTop: '24px' } : styles.text}

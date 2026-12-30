@@ -47,6 +47,20 @@ describe('prepareHtml', () => {
   });
 });
 
+describe('prepareHtml, on colour', () => {
+  it('outlines the words in the admin’s own colours, which a page or an email may not have', () => {
+    const root = document.documentElement.style;
+    root.setProperty('--color-primary', 'rebeccapurple');
+    root.setProperty('--color-destructive', 'crimson');
+    const html = prepareHtml('<p>Email</p>');
+    root.removeProperty('--color-primary');
+    root.removeProperty('--color-destructive');
+    expect(html).toContain('solid color-mix(in srgb, rebeccapurple 100%, transparent)');
+    expect(html).toMatch(/\[data-over\] \{ outline-color: color-mix\(in srgb, crimson/);
+    expect(html).not.toContain('var(');
+  });
+});
+
 describe('prepareHtml, by keyboard', () => {
   it('leaves no stop at a control that does nothing in the preview', () => {
     const html = prepareHtml('<a href="/x">Link</a><button>Go</button><input>');
@@ -75,6 +89,16 @@ describe('reading and writing', () => {
       expect(fieldElements(document, 'intro').every((p) => p.className === 'lede')).toBe(true);
     }
   );
+
+  it('keeps bold across a line break as bold on each line, which reads back the same', () => {
+    const [headline] = fieldElements(document, 'headline');
+    headline.innerHTML = 'Now <strong>one<br>two</strong> end';
+    const read = readField(document, 'headline');
+    expect(read).toBe('Now **one**\n**two** end');
+    writeField(document, { key: 'headline', shape: 'text' }, read);
+    expect(headline.querySelectorAll('strong')).toHaveLength(2);
+    expect(headline.textContent).not.toContain('*');
+  });
 
   it('writes words as text, never as markup', () => {
     writeField(document, INTRO, '<img src=x> & **<b>x</b>**');

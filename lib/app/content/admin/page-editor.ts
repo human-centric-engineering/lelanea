@@ -12,10 +12,13 @@
  *
  * ## Two locks
  *
- * A save, discard, restore or publish names the draft `version` it read (null
- * for "there was none"), so two admins cannot overwrite each other. A publish
- * also names the published `revisionRead` its review was compared with, because
- * an import can change the published words while a draft is open.
+ * A save, discard, restore or publish names the draft it read by `id` and
+ * `version` (null for "there was none"), so two admins cannot overwrite each
+ * other. Both, because a page's next draft starts at version 1 again.
+ *
+ * A save and a publish also name the published `revisionRead`. A publish was
+ * reviewed against it. A save that starts a draft holds every field as it was
+ * then, so starting one from older words would undo what was published since.
  *
  * Drafts may overflow their place or hold an unfilled value: refusing a save
  * would lose words. Publishing refuses them (`wordProblems`).
@@ -56,9 +59,14 @@ export interface PageSummary {
   draft: { updatedAt: Date; editorEmail: string | null } | null;
 }
 
-export interface PageDraft {
-  words: StoredWords;
+/** The one draft a request read: a page's next draft has another id. */
+export interface PageDraftRef {
+  id: string;
   version: number;
+}
+
+export interface PageDraft extends PageDraftRef {
+  words: StoredWords;
   updatedAt: Date;
   editorEmail: string | null;
   /** The published words have changed since this draft was started. */
@@ -152,8 +160,9 @@ async function toView(page: PageDefinition): Promise<PageEditorView> {
     revision: stored.revision,
     published: stored.words,
     draft: draft && {
-      words: onCurrentFields(page, draft.body, stored.words),
+      id: draft.id,
       version: draft.version,
+      words: onCurrentFields(page, draft.body, stored.words),
       updatedAt: draft.updatedAt,
       editorEmail: draft.editorId === null ? null : (emails.get(draft.editorId) ?? null),
       behind: draft.baseRevision !== stored.revision,
@@ -198,9 +207,9 @@ export async function getDraftWords(id: string): Promise<StoredWords> {
 }
 
 /** Delete the draft that was read, or refuse because it has moved. */
-async function deleteDraft(tx: Tx, page: PageDefinition, version: number): Promise<void> {
+async function deleteDraft(tx: Tx, page: PageDefinition, read: PageDraftRef): Promise<void> {
   const { count } = await tx.appContentDraft.deleteMany({
-    where: { kind: KIND, itemSlug: page.id, version },
+    where: { kind: KIND, itemSlug: page.id, id: read.id, version: read.version },
   });
   if (count !== 1) throw draftMoved(page);
 }
@@ -210,15 +219,15 @@ async function writeDraft(
   page: PageDefinition,
   stored: { revision: number; words: StoredWords },
   words: StoredWords,
-  draftVersion: number | null,
+  read: PageDraftRef | null,
   editorId: string
 ): Promise<void> {
   if (changedKeys(page, stored.words, words).length === 0) {
-    if (draftVersion !== null) await deleteDraft(tx, page, draftVersion);
+    if (read !== null) await deleteDraft(tx, page, read);
     else if (await storedDraft(tx, page.id)) throw draftMoved(page);
     return;
   }
-  if (draftVersion === null) {
+  if (read === null) {
     // `skipDuplicates`, so losing a race to create is a refusal and not a 500.
     const { count } = await tx.appContentDraft.createMany({
       data: [
@@ -230,8 +239,8 @@ async function writeDraft(
     return;
   }
   const { count } = await tx.appContentDraft.updateMany({
-    where: { kind: KIND, itemSlug: page.id, version: draftVersion },
-    data: { body: words, version: draftVersion + 1, editorId },
+    where: { kind: KIND, itemSlug: page.id, id: read.id, version: read.version },
+    data: { body: words, version: read.version + 1, editorId },
   });
   if (count !== 1) throw draftMoved(page);
 }
@@ -240,7 +249,7 @@ async function writeDraft(
 export async function savePageDraft(
   id: string,
   words: StoredWords,
-  draftVersion: number | null,
+  read: { draft: PageDraftRef | null; revisionRead: number },
   editorId: string
 ): Promise<PageEditorView> {
   const page = requirePage(id);
@@ -252,7 +261,10 @@ export async function savePageDraft(
   }
   await executeTransaction(async (tx) => {
     const stored = await storedPage(tx, page);
-    await writeDraft(tx, page, stored, tidyPageWords(page, words), draftVersion, editorId);
+    if (read.draft === null && stored.revision !== read.revisionRead) {
+      throw revisionMoved(page.name, stored.revision, read.revisionRead);
+    }
+    await writeDraft(tx, page, stored, tidyPageWords(page, words), read.draft, editorId);
   });
   return toView(page);
 }
@@ -260,12 +272,12 @@ export async function savePageDraft(
 /** Throw the draft away. Returns the fields whose changes went, for the audit log. */
 export async function discardPageDraft(
   id: string,
-  draftVersion: number
+  read: PageDraftRef
 ): Promise<{ view: PageEditorView; changed: string[] }> {
   const page = requirePage(id);
   const { draft, published } = await toView(page);
   if (!draft) throw draftMoved(page);
-  await executeTransaction((tx) => deleteDraft(tx, page, draftVersion));
+  await executeTransaction((tx) => deleteDraft(tx, page, read));
   return { view: await toView(page), changed: changedKeys(page, published, draft.words) };
 }
 
@@ -278,7 +290,7 @@ export async function discardPageDraft(
  */
 export async function publishPageDraft(
   id: string,
-  read: { draftVersion: number; revisionRead: number; note: string | null },
+  read: { draft: PageDraftRef; revisionRead: number; note: string | null },
   editorId: string
 ): Promise<{
   view: PageEditorView;
@@ -292,7 +304,9 @@ export async function publishPageDraft(
       throw revisionMoved(page.name, stored.revision, read.revisionRead);
     }
     const draft = await storedDraft(tx, page.id);
-    if (!draft || draft.version !== read.draftVersion) throw draftMoved(page);
+    if (!draft || draft.id !== read.draft.id || draft.version !== read.draft.version) {
+      throw draftMoved(page);
+    }
 
     const words = tidyPageWords(page, onCurrentFields(page, draft.body, stored.words));
     const problems = wordProblems(page, words);
@@ -333,7 +347,7 @@ export async function publishPageDraft(
         editorId,
       },
     });
-    await deleteDraft(tx, page, read.draftVersion);
+    await deleteDraft(tx, page, read.draft);
     return { changed, changes: toChanges(stored.words, words, changed) };
   });
   return { view: await toView(page), ...outcome };
@@ -355,7 +369,7 @@ export async function listPageHistory(id: string): Promise<PageRevisionEntry[]> 
 export async function restorePageVersion(
   id: string,
   revision: number,
-  draftVersion: number | null,
+  read: PageDraftRef | null,
   editorId: string
 ): Promise<{ view: PageEditorView; changed: string[] }> {
   const page = requirePage(id);
@@ -364,7 +378,7 @@ export async function restorePageVersion(
     const old = await tx.appPageRevision.findFirst({ where: { pageId: stored.id, revision } });
     if (!old) throw new NotFoundError(`${page.name} has no version ${revision}.`);
     const words = onCurrentFields(page, old.words, stored.words);
-    await writeDraft(tx, page, stored, words, draftVersion, editorId);
+    await writeDraft(tx, page, stored, words, read, editorId);
     return changedKeys(page, stored.words, words);
   });
   return { view: await toView(page), changed };

@@ -18,12 +18,13 @@ import {
   insertPlainText,
   joinToPrevious,
   readField,
+  scrollFrameTo,
   splitParagraph,
   writeField,
 } from '@/components/app/admin/pages/page-dom';
 import { PageFrame, type Screen } from '@/components/app/admin/pages/page-frame';
-import type { PageDefinition } from '@/lib/app/content/page-definitions';
-import { tidyWords, type StoredWords } from '@/lib/app/content/page-words';
+import type { PageDefinition, PageField } from '@/lib/app/content/page-definitions';
+import { tidyWords, typedText, type StoredWords } from '@/lib/app/content/page-words';
 
 export interface PageCanvasProps {
   page: PageDefinition;
@@ -38,6 +39,11 @@ export interface PageCanvasProps {
   /** Someone clicked words this page shows and does not own. */
   onBorrowed: (collection: string) => void;
   className?: string;
+}
+
+/** A field's words as the page shows them: tidied, with the reader's name as it is typed. */
+function shown(field: PageField, words: string): string {
+  return typedText(tidyWords(field, words));
 }
 
 export function PageCanvas({
@@ -117,7 +123,10 @@ export function PageCanvas({
       // Moving between two paragraphs of one field is not leaving it.
       const next = fieldElementOf(event.relatedTarget);
       if (!found || next?.dataset.pageField === found.field.key) return;
-      writeField(doc, found.field, tidyWords(found.field, readField(doc, found.field.key)));
+      // Still the document's active element: the window lost focus, not the
+      // field, and rewriting it would lose the caret someone comes back to.
+      if (doc.activeElement === found.element) return;
+      writeField(doc, found.field, shown(found.field, readField(doc, found.field.key)));
       editable();
     };
     // Nothing on the page works while it is being edited: a link would lose it.
@@ -155,8 +164,8 @@ export function PageCanvas({
     for (const field of page.fields) {
       const elements = fieldElements(frameDoc, field.key);
       if (typingIn?.dataset.pageField !== field.key) {
-        const wanted = tidyWords(field, words[field.key]);
-        if (elements.length > 0 && tidyWords(field, readField(frameDoc, field.key)) !== wanted) {
+        const wanted = shown(field, words[field.key]);
+        if (elements.length > 0 && shown(field, readField(frameDoc, field.key)) !== wanted) {
           writeField(frameDoc, field, wanted);
         }
       }
@@ -171,7 +180,8 @@ export function PageCanvas({
   // Follow the list: bring the field being edited there into view here.
   useEffect(() => {
     if (!frameDoc || active === null || frameDoc.hasFocus()) return;
-    fieldElements(frameDoc, active)[0]?.scrollIntoView?.({ block: 'center' });
+    const [element] = fieldElements(frameDoc, active);
+    if (element) scrollFrameTo(element);
   }, [frameDoc, active]);
 
   return (

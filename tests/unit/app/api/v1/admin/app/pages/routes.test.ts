@@ -68,18 +68,47 @@ async function answer<T>(response: Response) {
 const getPage = async (id = 'home') =>
   (await answer<{ page: PageEditorView }>(await read(req('GET', `/${id}`), of(id)))).data.page;
 
-async function saveWords(words: Record<string, string>, draftVersion: number | null, id = 'home') {
-  const { published } = await getPage(id);
+/** The draft there is now, as if it had been read at `version`. */
+async function draftAt(version: number, id = 'home') {
+  return { id: (await getPage(id)).draft?.id ?? 'no-draft', version };
+}
+
+async function saveWords(
+  words: Record<string, string>,
+  version: number | null,
+  id = 'home',
+  revisionRead?: number
+) {
+  const { published, revision } = await getPage(id);
+  const draft = version === null ? null : await draftAt(version, id);
   return answer<{ page: PageEditorView }>(
     await save(
-      req('PUT', `/${id}/draft`, { words: { ...published, ...words }, draftVersion }),
+      req('PUT', `/${id}/draft`, {
+        words: { ...published, ...words },
+        draft,
+        revisionRead: revisionRead ?? revision,
+      }),
       of(id)
     )
   );
 }
 
-const publishDraft = async (body: Record<string, unknown>, id = 'home') =>
-  answer<{ page: PageEditorView }>(await publish(req('POST', `/${id}/publish`, body), of(id)));
+const publishDraft = async (
+  { version, ...body }: { version: number; revisionRead: number; note?: string },
+  id = 'home'
+) =>
+  answer<{ page: PageEditorView }>(
+    await publish(
+      req('POST', `/${id}/publish`, { ...body, draft: await draftAt(version, id) }),
+      of(id)
+    )
+  );
+
+const discardDraft = (draft: { id: string; version: number }) =>
+  discard(
+    req('DELETE', `/home/draft?draftId=${draft.id}&draftVersion=${draft.version}`),
+    of('home')
+  );
 
 /** Change a stored row as something other than the editor would. */
 async function change(
@@ -112,7 +141,7 @@ describe('the guard', () => {
       list(req('GET')),
       read(req('GET', '/home'), context),
       save(req('PUT', '/home/draft', {}), context),
-      discard(req('DELETE', '/home/draft?draftVersion=1'), context),
+      discard(req('DELETE', '/home/draft?draftId=d&draftVersion=1'), context),
       publish(req('POST', '/home/publish', {}), context),
       history(req('GET', '/home/history'), context),
       restore(req('POST', '/home/restore', {}), context),
@@ -181,7 +210,11 @@ describe('a draft', () => {
   it('refuses words that are not this page’s fields, rather than blanking one', async () => {
     const response = await answer(
       await save(
-        req('PUT', '/home/draft', { words: { headline: 'Only this' }, draftVersion: null }),
+        req('PUT', '/home/draft', {
+          words: { headline: 'Only this' },
+          draft: null,
+          revisionRead: 1,
+        }),
         of('home')
       )
     );
@@ -191,13 +224,14 @@ describe('a draft', () => {
 
   it('is discarded, audited, and leaves the published words', async () => {
     await saveWords({ headline: 'New' }, null);
-    expect((await discard(req('DELETE', '/home/draft?draftVersion=7'), of('home'))).status).toBe(
-      409
-    );
-    expect((await discard(req('DELETE', '/home/draft'), of('home'))).status).toBe(400);
+    const read = await draftAt(1);
+    expect((await discardDraft({ ...read, version: 7 })).status).toBe(409);
+    for (const query of ['', '?draftVersion=1', `?draftId=${read.id}`]) {
+      expect((await discard(req('DELETE', `/home/draft${query}`), of('home'))).status).toBe(400);
+    }
     expect(audit.logAdminAction).not.toHaveBeenCalled();
 
-    const response = await discard(req('DELETE', '/home/draft?draftVersion=1'), of('home'));
+    const response = await discardDraft(read);
     expect(response.status).toBe(200);
     expect((await getPage()).draft).toBeNull();
     expect(audit.logAdminAction).toHaveBeenCalledWith(
@@ -206,9 +240,59 @@ describe('a draft', () => {
         metadata: { draftVersion: 1, changedFields: ['headline'] },
       })
     );
-    expect((await discard(req('DELETE', '/home/draft?draftVersion=1'), of('home'))).status).toBe(
-      409
+    expect((await discardDraft(read)).status).toBe(409);
+  });
+
+  it('is not started from words published before the ones there now', async () => {
+    // Another admin publishes while this one's page is open, with no draft left behind.
+    const readBefore = await getPageWords('home');
+    await saveWords({ quote: 'Theirs, published.' }, null);
+    await publishDraft({ version: 1, revisionRead: 1 });
+
+    const refused = await answer(
+      await save(
+        req('PUT', '/home/draft', {
+          words: { ...readBefore, headline: 'Mine' },
+          draft: null,
+          revisionRead: 1,
+        }),
+        of('home')
+      )
     );
+
+    expect(refused.status).toBe(409);
+    expect(refused.error?.details?.reason).toBe('revision_moved');
+    expect((await getPage()).draft).toBeNull();
+  });
+
+  it('goes on being saved when the published words change under it', async () => {
+    await saveWords({ headline: 'Mine' }, null);
+    await change('appPage', { slug: 'home' }, { revision: 2 });
+    const { status, data } = await saveWords({ headline: 'Mine still' }, 1, 'home', 1);
+    expect(status).toBe(200);
+    expect(data.page.draft).toMatchObject({ version: 2, behind: true });
+  });
+
+  it('is not mistaken for the page’s next draft, whose versions start at 1 again', async () => {
+    await saveWords({ headline: 'First draft' }, null);
+    const first = await draftAt(1);
+    await discardDraft(first);
+    await saveWords({ headline: 'Second draft' }, null);
+    expect((await getPage()).draft?.version).toBe(1);
+
+    const words = { ...(await getPageWords('home')), headline: 'Stale' };
+    const stale = [
+      save(req('PUT', '/home/draft', { words, draft: first, revisionRead: 1 }), of('home')),
+      publish(req('POST', '/home/publish', { draft: first, revisionRead: 1 }), of('home')),
+      restore(req('POST', '/home/restore', { revision: 1, draft: first }), of('home')),
+      discardDraft(first),
+    ];
+    for (const response of stale) {
+      const { status, error } = await answer(await response);
+      expect([status, error?.details?.reason]).toEqual([409, 'draft_moved']);
+    }
+    expect((await getPage()).draft?.words.headline).toBe('Second draft');
+    expect((await getPage()).revision).toBe(1);
   });
 });
 
@@ -218,7 +302,7 @@ describe('publishing', () => {
     await saveWords({ headline: 'Published' }, null);
 
     const { status, data } = await publishDraft({
-      draftVersion: 1,
+      version: 1,
       revisionRead: 1,
       note: '  Shorter  ',
     });
@@ -244,7 +328,7 @@ describe('publishing', () => {
 
   it('refuses words that outgrow their place, naming the field, and publishes nothing', async () => {
     await saveWords({ headline: 'x'.repeat(90) }, null);
-    const refused = await publishDraft({ draftVersion: 1, revisionRead: 1 });
+    const refused = await publishDraft({ version: 1, revisionRead: 1 });
 
     expect(refused.status).toBe(409);
     expect(refused.error?.message).toMatch(/"Headline" is 10 characters longer/);
@@ -254,10 +338,10 @@ describe('publishing', () => {
   });
 
   it('refuses a draft saved since the review, or none at all', async () => {
-    expect((await publishDraft({ draftVersion: 1, revisionRead: 1 })).status).toBe(409);
+    expect((await publishDraft({ version: 1, revisionRead: 1 })).status).toBe(409);
     await saveWords({ headline: 'Reviewed' }, null);
     await saveWords({ headline: 'Not reviewed' }, 1);
-    expect((await publishDraft({ draftVersion: 1, revisionRead: 1 })).error?.details?.reason).toBe(
+    expect((await publishDraft({ version: 1, revisionRead: 1 })).error?.details?.reason).toBe(
       'draft_moved'
     );
   });
@@ -268,7 +352,7 @@ describe('publishing', () => {
     await change('appPage', { slug: 'home' }, { revision: 2 });
 
     expect((await getPage()).draft?.behind).toBe(true);
-    expect((await publishDraft({ draftVersion: 1, revisionRead: 1 })).error?.details?.reason).toBe(
+    expect((await publishDraft({ version: 1, revisionRead: 1 })).error?.details?.reason).toBe(
       'revision_moved'
     );
   });
@@ -277,7 +361,7 @@ describe('publishing', () => {
     await saveWords({ headline: 'Mine' }, null);
     const words = { ...(await getPageWords('home')), headline: 'Mine' };
     await change('appPage', { slug: 'home' }, { words });
-    expect((await publishDraft({ draftVersion: 1, revisionRead: 1 })).error?.details?.reason).toBe(
+    expect((await publishDraft({ version: 1, revisionRead: 1 })).error?.details?.reason).toBe(
       'nothing_to_publish'
     );
   });
@@ -287,11 +371,11 @@ describe('restoring', () => {
   it('puts the old words in the draft, to publish as a new version', async () => {
     const original = (await getPageWords('home')).headline;
     await saveWords({ headline: 'Second' }, null);
-    await publishDraft({ draftVersion: 1, revisionRead: 1 });
+    await publishDraft({ version: 1, revisionRead: 1 });
     audit.logAdminAction.mockClear();
 
     const { data } = await answer<{ page: PageEditorView }>(
-      await restore(req('POST', '/home/restore', { revision: 1, draftVersion: null }), of('home'))
+      await restore(req('POST', '/home/restore', { revision: 1, draft: null }), of('home'))
     );
 
     expect(data.page.draft?.words.headline).toBe(original);
@@ -300,7 +384,7 @@ describe('restoring', () => {
       expect.objectContaining({ action: 'app_page.restore' })
     );
 
-    await publishDraft({ draftVersion: 1, revisionRead: 2 });
+    await publishDraft({ version: 1, revisionRead: 2 });
     expect((await getPageWords('home')).headline).toBe(original);
     expect((await getPage()).revision).toBe(3);
   });
@@ -315,7 +399,7 @@ describe('restoring', () => {
     );
 
     const { data } = await answer<{ page: PageEditorView }>(
-      await restore(req('POST', '/home/restore', { revision: 1, draftVersion: null }), of('home'))
+      await restore(req('POST', '/home/restore', { revision: 1, draft: null }), of('home'))
     );
     expect(data.page.draft?.words).toEqual({
       ...(await getPageWords('home')),
@@ -325,7 +409,7 @@ describe('restoring', () => {
 
   it('answers 404 for a version there never was', async () => {
     const response = await restore(
-      req('POST', '/home/restore', { revision: 9, draftVersion: null }),
+      req('POST', '/home/restore', { revision: 9, draft: null }),
       of('home')
     );
     expect(response.status).toBe(404);
@@ -359,6 +443,16 @@ describe('an email’s preview', () => {
     // The configured address, not the one this request arrived at.
     expect(html).toContain(`${env.BETTER_AUTH_URL}/lotus-mark.png`);
   });
+
+  it.each(['welcome_email', 'waitlist_email'])(
+    'keeps a place to type in every field of %s, when all are empty',
+    async (id) => {
+      const fields = PAGE_DEFINITIONS.find((page) => page.id === id)!.fields;
+      await saveWords(Object.fromEntries(fields.map(({ key }) => [key, ''])), null, id);
+      const html = await (await preview(req('GET', `/${id}/preview`), of(id))).text();
+      for (const { key } of fields) expect(html).toContain(`data-page-field="${key}"`);
+    }
+  );
 
   it('is only for emails', async () => {
     expect((await preview(req('GET', '/home/preview'), of('home'))).status).toBe(404);

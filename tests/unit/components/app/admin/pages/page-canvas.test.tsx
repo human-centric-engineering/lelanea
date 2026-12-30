@@ -142,4 +142,40 @@ describe('PageCanvas', () => {
     fire(at('headline'), new FocusEvent('focusout', bubbling));
     expect(at('headline').innerHTML).toBe('Pasted italic break');
   });
+
+  it('leaves the words and the caret alone when it is the window that lost focus', () => {
+    render(<PageCanvas {...props()} />);
+    act(() => at('headline').focus());
+    at('headline').innerHTML = 'Half a <b>word</b> ';
+    const typing = at('headline').firstChild;
+    expect(document.activeElement).toBe(at('headline'));
+    fire(at('headline'), new FocusEvent('focusout', bubbling));
+    expect(at('headline').firstChild).toBe(typing);
+    expect(at('headline').innerHTML).toBe('Half a <b>word</b> ');
+  });
+
+  it('shows the reader’s name as it is typed, however it was written', () => {
+    const { rerender } = render(<PageCanvas {...props()} />);
+    at('intro').textContent = 'Hello, [first name].';
+    fire(at('intro'), new FocusEvent('focusout', bubbling));
+    expect(at('intro').textContent).toBe('Hello, [First Name].');
+
+    rerender(
+      <PageCanvas {...props({ words: { ...words, headline: 'Welcome, {{first_name}}' } })} />
+    );
+    expect(at('headline').textContent).toBe('Welcome, [First Name]');
+  });
+
+  it('follows the list by scrolling the frame, and nothing around it', () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const scrollIntoView = vi.fn();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const { rerender } = render(<PageCanvas {...props()} />);
+    at('intro').scrollIntoView = scrollIntoView;
+    at('intro').getBoundingClientRect = () => ({ top: 2000, height: 40 }) as DOMRect;
+    rerender(<PageCanvas {...props({ active: 'intro' })} />);
+    expect(scrollBy).toHaveBeenCalledWith(0, 2020 - window.innerHeight / 2);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
 });

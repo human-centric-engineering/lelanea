@@ -3,7 +3,6 @@ import { Text } from '@react-email/components';
 
 import { LelaneaEmail, styles } from '@/components/app/emails/lelanea-email';
 import { PageText } from '@/components/app/content/page-text';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
 import { NO_MARKS, type ShownWords } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import { BRAND } from '@/lib/brand';
@@ -91,10 +90,10 @@ async function WaitlistWords({
     words: await getPageWords('waitlist_email'),
     marks: NO_MARKS,
   };
-  const next = paragraphsOf(words.what_next);
+  const next = marks.paragraphs(words.what_next);
   return (
     <>
-      {paragraphsOf(words.message).map((beat, i) => (
+      {marks.paragraphs(words.message).map((beat, i) => (
         <Text key={i} style={styles.beat} className="lelanea-heading" {...marks.field('message')}>
           <PageText text={beat} />
         </Text>

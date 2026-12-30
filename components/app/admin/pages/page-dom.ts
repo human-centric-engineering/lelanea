@@ -15,18 +15,28 @@ import { paragraphsOf } from '@/lib/app/content/page-definitions';
 
 const FIELD = 'data-page-field';
 
-/** How the preview shows what can be edited, and holds the page still. */
-const EDITOR_STYLE = `
+/**
+ * How the preview shows what can be edited, and holds the page still.
+ *
+ * The outlines are the admin's colours, read from the admin's own stylesheet as
+ * it is now: a page in the frame has the site's tokens, and an email has none.
+ */
+function editorStyle(): string {
+  const tokens = getComputedStyle(document.documentElement);
+  const ink = (token: string, strength = 100) =>
+    `color-mix(in srgb, ${tokens.getPropertyValue(token).trim()} ${strength}%, transparent)`;
+  return `
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto !important; }
   a, button { cursor: default; }
-  [${FIELD}] { cursor: text; outline: 1.5px dashed rgb(37 99 235 / .45); outline-offset: 5px; border-radius: 3px; min-height: 1em; }
-  [${FIELD}]:hover { outline-color: rgb(37 99 235 / .9); }
-  [${FIELD}]:focus, [${FIELD}][data-active] { outline: 2.5px solid rgb(37 99 235); background: rgb(37 99 235 / .07); }
-  [${FIELD}][data-over] { outline-color: rgb(185 28 28); }
+  [${FIELD}] { cursor: text; outline: 1.5px dashed ${ink('--color-primary', 60)}; outline-offset: 5px; border-radius: 3px; min-height: 1em; }
+  [${FIELD}]:hover { outline-color: ${ink('--color-primary')}; }
+  [${FIELD}]:focus, [${FIELD}][data-active] { outline: 2.5px solid ${ink('--color-primary')}; background: ${ink('--color-primary', 8)}; }
+  [${FIELD}][data-over] { outline-color: ${ink('--color-destructive')}; }
   [data-page-borrowed] { cursor: help; }
-  [data-page-borrowed]:hover { outline: 1.5px dashed rgb(120 113 108 / .8); outline-offset: -4px; }
+  [data-page-borrowed]:hover { outline: 1.5px dashed ${ink('--color-muted-foreground', 80)}; outline-offset: -4px; }
 `;
+}
 
 /**
  * The page's HTML, ready to be a frame's `srcdoc`: without its scripts, so it
@@ -47,7 +57,7 @@ export function prepareHtml(html: string): string {
     if (canvas.parentElement) canvas.parentElement.dataset.lit = 'false';
   });
   const style = doc.createElement('style');
-  style.textContent = EDITOR_STYLE;
+  style.textContent = editorStyle();
   doc.head.append(style);
   return `<!DOCTYPE html>${doc.documentElement.outerHTML}`;
 }
@@ -79,7 +89,11 @@ function serialise(node: Node): string {
       return '\n';
     case 'STRONG':
     case 'B':
-      return inner.trim() === '' ? inner : `**${inner}**`;
+      // Bold never runs over a line break in the stored form, so each line has its own.
+      return inner
+        .split('\n')
+        .map((line) => (line.trim() === '' ? line : `**${line}**`))
+        .join('\n');
     // What a browser makes of Enter where the editor did not handle it.
     case 'DIV':
     case 'P':
@@ -121,9 +135,20 @@ function fill(element: HTMLElement, words: string): void {
 }
 
 /**
+ * Bring one of the page's own elements into view by scrolling the frame, and
+ * only the frame. `scrollIntoView` would scroll the screen around it as well,
+ * taking the field being typed in out of view on a narrow screen.
+ */
+export function scrollFrameTo(element: HTMLElement): void {
+  const frame = element.ownerDocument.defaultView;
+  if (!frame) return;
+  const { top, height } = element.getBoundingClientRect();
+  frame.scrollBy(0, top + height / 2 - frame.innerHeight / 2);
+}
+
+/**
  * Put words into a field's place, adding or removing paragraphs to match.
- * Returns false when the page has nowhere to put them: a field shown off the
- * page, or one that was empty when the page was drawn.
+ * Returns false when the page has nowhere to put them: a field shown off the page.
  */
 export function writeField(
   doc: Document,

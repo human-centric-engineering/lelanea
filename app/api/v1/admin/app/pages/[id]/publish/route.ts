@@ -1,7 +1,7 @@
 /**
  * Publish a page's draft (f-page-editor t-200).
  *
- * `POST { draftVersion, revisionRead, note? }`: the draft that was reviewed, the
+ * `POST { draft: { id, version }, revisionRead, note? }`: the draft that was reviewed, the
  * published revision it was compared with, and what the admin says about it.
  * Refused 409 when either has moved, or when words do not fit their place, with
  * a sentence naming each field. The next visitor sees the words.
@@ -21,13 +21,10 @@ import { getClientIP } from '@/lib/security/ip';
 export const POST = withAdminAuth<{ id: string }>(async (request, session, { params }) => {
   const log = await getRouteLogger(request);
   const { id } = await params;
-  const { draftVersion, revisionRead, note } = await validateRequestBody(
-    request,
-    pagePublishSchema
-  );
+  const { draft, revisionRead, note } = await validateRequestBody(request, pagePublishSchema);
   const { view, changed, changes } = await publishPageDraft(
     id,
-    { draftVersion, revisionRead, note: note === '' ? null : note },
+    { draft, revisionRead, note: note === '' ? null : note },
     session.user.id
   );
   log.info('Page published', { id, revision: view.revision, changed });

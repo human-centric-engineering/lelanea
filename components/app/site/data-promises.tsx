@@ -1,6 +1,5 @@
 import { InlineText } from '@/components/app/content/authored-document';
 import { PageText } from '@/components/app/content/page-text';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
 import type { PageMarks } from '@/lib/app/content/page-preview';
 import styles from '@/components/app/site/data-promises.module.css';
 
@@ -46,7 +45,7 @@ export function DataPromises({
             >
               <InlineText text={item.title} />
             </h2>
-            {paragraphsOf(item.body).map((paragraph, at) => (
+            {marks.paragraphs(item.body).map((paragraph, at) => (
               <p key={at} {...marks.field(item.fields.body)}>
                 <PageText text={paragraph} />
               </p>

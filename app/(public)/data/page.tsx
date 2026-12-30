@@ -5,7 +5,6 @@ import { AuthoredBlocks, InlineText } from '@/components/app/content/authored-do
 import { PageText } from '@/components/app/content/page-text';
 import { DataPromises } from '@/components/app/site/data-promises';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
 import { getShownWords, type PageSearchParams } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import {
@@ -196,7 +195,7 @@ export default async function DataPage({ searchParams }: { searchParams?: PageSe
         >
           <InlineText text={words.headline} />
         </h1>
-        {paragraphsOf(words.intro).map((paragraph, index) => (
+        {marks.paragraphs(words.intro).map((paragraph, index) => (
           <p
             key={index}
             className={`${styles.measure} text-[18px] leading-[1.72] not-last:mb-4`}

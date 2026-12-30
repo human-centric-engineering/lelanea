@@ -50,7 +50,7 @@ export function ReviewDialog({
     setBusy(true);
     save.clear();
     const result = await send<{ page: PageEditorView }>('POST', pagePublishEndpoint(page.id), {
-      draftVersion: draft.version,
+      draft: { id: draft.id, version: draft.version },
       revisionRead: view.revision,
       note,
     });
@@ -60,7 +60,8 @@ export function ReviewDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    // Not closed while publishing: words typed meanwhile would be replaced by the answer.
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         className="flex max-h-[90vh] max-w-3xl flex-col"
         onCloseAutoFocus={onCloseAutoFocus}
@@ -107,7 +108,7 @@ export function ReviewDialog({
         )}
         <SaveError failure={save.failure} />
         <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             Keep editing
           </Button>
           <Button

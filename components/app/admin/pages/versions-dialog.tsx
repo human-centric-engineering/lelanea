@@ -61,7 +61,7 @@ export function VersionsDialog({
     save.clear();
     const result = await send<{ page: PageEditorView }>('POST', pageRestoreEndpoint(page.id), {
       revision,
-      draftVersion: view.draft?.version ?? null,
+      draft: view.draft && { id: view.draft.id, version: view.draft.version },
     });
     setBusy(false);
     if (result.ok) onRestored(result.data.page, revision);
@@ -69,7 +69,8 @@ export function VersionsDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    // Not closed while restoring: words typed meanwhile would be replaced by the answer.
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
         className="flex max-h-[90vh] max-w-3xl flex-col"
         onCloseAutoFocus={onCloseAutoFocus}
@@ -105,12 +106,14 @@ export function VersionsDialog({
                     <span className="text-muted-foreground">
                       <ClientDate date={entry.changedAt} showTime /> ·{' '}
                       {entry.origin === 'seed'
-                        ? 'as first written'
+                        ? entry.revision === 1
+                          ? 'as first written'
+                          : 'changed by an update to Lelanea'
                         : (entry.editorEmail ?? 'an admin whose account is gone')}
                     </span>
                   </div>
                   {entry.note !== null && <p className="mt-1">“{entry.note}”</p>}
-                  {entry.origin !== 'seed' && (
+                  {entry.revision > 1 && (
                     <p className="text-muted-foreground mt-1">
                       Changed:{' '}
                       {entry.changedFields

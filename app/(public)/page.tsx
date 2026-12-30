@@ -11,7 +11,6 @@ import { ClosingBand } from '@/components/app/site/closing-band';
 import { Ripples } from '@/components/app/site/ripples';
 import { WaitlistForm } from '@/components/app/site/waitlist-form';
 import { getJourneyStructure } from '@/lib/app/content/journey-store';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
 import { getShownWords, type PageSearchParams } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import { CREATOR_PORTRAIT, FLOWER_OF_LIFE, REFLECTION } from '@/lib/site/config';
@@ -98,7 +97,7 @@ export default async function HomePage({ searchParams }: { searchParams?: PageSe
             <h1 className="brand-display" {...marks.field('headline')}>
               <InlineText text={words.headline} />
             </h1>
-            {paragraphsOf(words.intro).map((paragraph, index) => (
+            {marks.paragraphs(words.intro).map((paragraph, index) => (
               <p key={index} className={styles.lede} {...marks.field('intro')}>
                 <PageText text={paragraph} />
               </p>
@@ -197,7 +196,7 @@ export default async function HomePage({ searchParams }: { searchParams?: PageSe
                     <InlineText text={words[chapter.title]} />
                   </h3>
                   <div className={styles.chapterBody}>
-                    {paragraphsOf(words[chapter.body]).map((beat, index) => (
+                    {marks.paragraphs(words[chapter.body]).map((beat, index) => (
                       // One `<p>` per beat: her short turns are set in the quote
                       // face, as they are on the longer pages.
                       <p key={index} {...marks.field(chapter.body)}>
