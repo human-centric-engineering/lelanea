@@ -19,6 +19,12 @@ import type { PageDefinition } from '@/lib/app/content/page-definitions';
 import { tidyPageWords, typedWords, type StoredWords } from '@/lib/app/content/page-words';
 
 export const SAVE_AFTER_MS = 900;
+/**
+ * The least time between two saves made while typing. An admin may make 30
+ * requests a minute in all, and someone typing in short bursts would reach that
+ * on saves alone. Leaving, and every button, saves at once.
+ */
+export const SAVE_GAP_MS = 4000;
 
 export type DraftStatus = 'saved' | 'saving' | 'waiting' | 'failed';
 
@@ -32,6 +38,8 @@ export interface PageDraftState {
   problem: string | null;
   /** The problem is that someone else's words are newer: saving again cannot help. */
   refused: boolean;
+  /** Goes up each time `accept` replaces the words on screen. */
+  accepted: number;
   type: (key: string, value: string) => void;
   /** Keep everything typed so far. Resolves to the page as kept, or null if it was not. */
   flush: () => Promise<PageEditorView | null>;
@@ -71,6 +79,8 @@ export function usePageDraft(page: PageDefinition, initial: PageEditorView): Pag
   const [status, setStatus] = useState<DraftStatus>('saved');
   const [problem, setProblem] = useState<{ message: string; refused: boolean } | null>(null);
 
+  const [accepted, setAccepted] = useState(0);
+
   // What the save loop reads, kept outside render so it is never a stale copy.
   const now = useRef({
     view: initial,
@@ -81,6 +91,8 @@ export function usePageDraft(page: PageDefinition, initial: PageEditorView): Pag
     used: false,
     /** Bumped by `accept`: an answer to an earlier save is about other words. */
     generation: 0,
+    /** When the last save was sent. */
+    sentAt: -Infinity,
   });
   const saving = useRef<Promise<PageEditorView | null> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,6 +120,7 @@ export function usePageDraft(page: PageDefinition, initial: PageEditorView): Pag
       while (isDirty()) {
         if (now.current.stopped) return null;
         setStatus('saving');
+        now.current.sentAt = Date.now();
         const read = now.current.view.draft;
         const result = await send<{ page: PageEditorView }>('PUT', pageDraftEndpoint(page.id), {
           words: now.current.words,
@@ -146,7 +159,8 @@ export function usePageDraft(page: PageDefinition, initial: PageEditorView): Pag
       if (now.current.problem?.refused || now.current.stopped) return;
       setStatus('waiting');
       clearTimer();
-      timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS);
+      const gapLeft = now.current.sentAt + SAVE_GAP_MS - Date.now();
+      timer.current = setTimeout(() => void flush(), Math.max(SAVE_AFTER_MS, gapLeft));
     },
     [clearTimer, flush]
   );
@@ -172,6 +186,7 @@ export function usePageDraft(page: PageDefinition, initial: PageEditorView): Pag
       };
       setView(next);
       setWords(now.current.words);
+      setAccepted(now.current.generation);
       setProblem(null);
       setStatus('saved');
     },
@@ -246,6 +261,7 @@ export function usePageDraft(page: PageDefinition, initial: PageEditorView): Pag
     status,
     problem: problem?.message ?? null,
     refused: problem?.refused ?? false,
+    accepted,
     type,
     flush,
     stop,

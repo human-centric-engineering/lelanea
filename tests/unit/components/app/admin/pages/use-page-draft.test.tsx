@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   draftsKept,
   SAVE_AFTER_MS,
+  SAVE_GAP_MS,
   usePageDraft,
 } from '@/components/app/admin/pages/use-page-draft';
 import type { PageEditorView } from '@/lib/app/content/admin/page-editor';
@@ -76,6 +77,25 @@ async function typeAndSend(hook: ReturnType<typeof start>, headline: string) {
   await act(() => vi.advanceTimersByTimeAsync(SAVE_AFTER_MS));
 }
 
+describe('saving while typing', () => {
+  it('spaces saves out, and saves the newest words at once when asked', async () => {
+    const hook = start();
+    put.mockResolvedValueOnce(ok(view('One')));
+    await typeAndSend(hook, 'One');
+    await typeAndSend(hook, 'Two');
+    expect(put.mock.calls).toEqual([['One']]);
+
+    put.mockResolvedValueOnce(ok(view('Two', 2)));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_GAP_MS));
+    expect(put.mock.calls).toEqual([['One'], ['Two']]);
+
+    act(() => hook.result.current.type('headline', 'Three'));
+    put.mockResolvedValueOnce(ok(view('Three', 3)));
+    await act(async () => void (await hook.result.current.flush()));
+    expect(put.mock.calls).toEqual([['One'], ['Two'], ['Three']]);
+  });
+});
+
 describe('stopping, to show the latest words', () => {
   it('waits for the save in flight, and sends nothing typed after it', async () => {
     let answer!: (response: Response) => void;
@@ -121,6 +141,7 @@ describe('stopping, to show the latest words', () => {
 
     // Nor does a late refusal stop the saving of what is typed next.
     put.mockResolvedValueOnce(ok(view('Next', 8)));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_GAP_MS));
     await typeAndSend(hook, 'Next');
     expect(put).toHaveBeenLastCalledWith('Next');
     expect(hook.result.current.view.draft).toMatchObject({ version: 8 });

@@ -267,6 +267,7 @@ export function PageEditor({
             page={page}
             screen={screen}
             words={words}
+            accepted={draft.accepted}
             active={active}
             over={over}
             onType={type}

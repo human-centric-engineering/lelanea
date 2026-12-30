@@ -30,6 +30,12 @@ export interface PageCanvasProps {
   page: PageDefinition;
   screen: Screen;
   words: StoredWords;
+  /**
+   * Changes when the words were replaced from the server. They are then written
+   * into every field, the one being typed in too: its old words would otherwise
+   * be reported, and saved over the newer ones, at the next key.
+   */
+  accepted: number;
   /** The field being worked on, here or in the list. */
   active: string | null;
   /** Fields whose words outgrow their place. */
@@ -50,6 +56,7 @@ export function PageCanvas({
   page,
   screen,
   words,
+  accepted,
   active,
   over,
   onType,
@@ -158,9 +165,14 @@ export function PageCanvas({
     };
   }, [frameDoc, page]);
 
+  const written = useRef(accepted);
   useEffect(() => {
     if (!frameDoc) return;
-    const typingIn = fieldElementOf(frameDoc.hasFocus() ? frameDoc.activeElement : null);
+    const replaced = written.current !== accepted;
+    written.current = accepted;
+    const typingIn = replaced
+      ? null
+      : fieldElementOf(frameDoc.hasFocus() ? frameDoc.activeElement : null);
     for (const field of page.fields) {
       const elements = fieldElements(frameDoc, field.key);
       if (typingIn?.dataset.pageField !== field.key) {
@@ -175,7 +187,7 @@ export function PageCanvas({
         element.toggleAttribute('data-active', active === field.key);
       }
     }
-  }, [frameDoc, page, words, over, active]);
+  }, [frameDoc, page, words, accepted, over, active]);
 
   // Follow the list: bring the field being edited there into view here.
   useEffect(() => {

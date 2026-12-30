@@ -330,9 +330,10 @@ describe('PageEditor', () => {
 
     fetchMock.mockResolvedValueOnce(ok({ page: view({ headline: 'Again' }) }));
     act(() => canvas.props!.onType('headline', 'Again'));
-    await screen.findByText('Draft saved. Not published yet.', undefined, { timeout: 3000 });
+    // The save before it was a moment ago, so this one waits its turn.
+    await screen.findByText('Draft saved. Not published yet.', undefined, { timeout: 6000 });
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
+  }, 10_000);
 
   describe('a request that is running', () => {
     const words = view({ headline: 'A new headline', quote: 'Q' }, 2);

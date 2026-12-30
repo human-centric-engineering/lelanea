@@ -36,6 +36,7 @@ const props = (over: Partial<PageCanvasProps> = {}): PageCanvasProps => ({
   screen: 'computer',
   words,
   active: null,
+  accepted: 0,
   over: new Set(),
   onType: vi.fn(),
   onActive: vi.fn(),
@@ -141,6 +142,18 @@ describe('PageCanvas', () => {
     at('headline').innerHTML = 'Pasted <i>italic</i><br>break';
     fire(at('headline'), new FocusEvent('focusout', bubbling));
     expect(at('headline').innerHTML).toBe('Pasted italic break');
+  });
+
+  it('replaces the words of the field being typed in only when newer ones were taken', () => {
+    const { rerender } = render(<PageCanvas {...props()} />);
+    act(() => at('headline').focus());
+
+    const theirs = { ...words, headline: 'Someone else’s headline' };
+    rerender(<PageCanvas {...props({ words: theirs })} />);
+    expect(at('headline').textContent).toBe('The headline');
+
+    rerender(<PageCanvas {...props({ words: theirs, accepted: 1 })} />);
+    expect(at('headline').textContent).toBe('Someone else’s headline');
   });
 
   it('leaves the words and the caret alone when it is the window that lost focus', () => {
