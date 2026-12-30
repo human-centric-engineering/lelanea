@@ -729,6 +729,8 @@ field by name, for the words that are not on the page and for a keyboard.
   holds a paragraph of the field, and `marks.borrowed('<collection>')` on a part
   whose words are edited elsewhere. The element must hold that paragraph and
   nothing else.
+- **The preview runs no script, so it says so.** Its controls are out of the tab
+  order, and `data-lit="false"` on the dotted lotus shows the flat flower.
 - Publish, restore and discard are in the audit log. A draft save is not.
 
 ## No authored sentence is typed into the public site

@@ -174,6 +174,8 @@ describe('PageEditor', () => {
     expect(within(dialog).getByRole('button', { name: 'Publish' })).toBeDisabled();
     await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    // The keyboard is where it was, not back at the top of the page.
+    await waitFor(() => expect(button('Review and publish')).toHaveFocus());
   });
 
   it('lists the versions, compares one, and restores it to the draft', async () => {
@@ -251,6 +253,8 @@ describe('PageEditor', () => {
     );
     await screen.findByText('Draft discarded. This is what is published.');
     expect(calls()[0].url).toBe('/api/v1/admin/app/pages/home/draft?draftVersion=6');
+    // The button that opened it has gone with the draft.
+    await waitFor(() => expect(button('Versions')).toHaveFocus());
     expect(headline()).toHaveValue(HOME.headline);
   });
 
@@ -260,6 +264,8 @@ describe('PageEditor', () => {
     expect(screen.getByTestId('canvas').dataset.screen).toBe('phone');
     act(() => canvas.props!.onBorrowed('journey'));
     expect(screen.getAllByRole('link', { name: /The journey/ })).toHaveLength(2);
+    // Invalid nesting: React throws the server's page away to repair it.
+    expect(document.querySelector('p div, p ul, p p')).toBeNull();
     act(() => canvas.props!.onActive('quote'));
     expect(canvas.props?.active).toBe('quote');
   });

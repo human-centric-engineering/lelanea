@@ -37,6 +37,15 @@ export function prepareHtml(html: string): string {
   doc
     .querySelectorAll('script, noscript, link[as="script"], meta[http-equiv]')
     .forEach((element) => element.remove());
+  // Tab moves between the words. The page's own controls do nothing here.
+  doc
+    .querySelectorAll('a, button, input, select, textarea, summary, [tabindex]')
+    .forEach((element) => element.setAttribute('tabindex', '-1'));
+  // The dotted lotus is drawn by script. This is how it says it is not running,
+  // which shows the flat flower and the strapline under it.
+  doc.querySelectorAll('canvas').forEach((canvas) => {
+    if (canvas.parentElement) canvas.parentElement.dataset.lit = 'false';
+  });
   const style = doc.createElement('style');
   style.textContent = EDITOR_STYLE;
   doc.head.append(style);

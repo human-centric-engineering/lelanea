@@ -31,11 +31,14 @@ export function ReviewDialog({
   draft,
   onClose,
   onPublished,
+  onCloseAutoFocus,
 }: {
   page: PageDefinition;
   view: PageEditorView;
   draft: PageDraft;
   onClose: () => void;
+  /** Where the keyboard goes back to. */
+  onCloseAutoFocus: (event: Event) => void;
   onPublished: (view: PageEditorView) => void;
 }) {
   const [note, setNote] = useState('');
@@ -58,7 +61,10 @@ export function ReviewDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col">
+      <DialogContent
+        className="flex max-h-[90vh] max-w-3xl flex-col"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>Review your changes to {page.name}</DialogTitle>
           <DialogDescription>

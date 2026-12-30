@@ -47,6 +47,20 @@ describe('prepareHtml', () => {
   });
 });
 
+describe('prepareHtml, by keyboard', () => {
+  it('leaves no stop at a control that does nothing in the preview', () => {
+    const html = prepareHtml('<a href="/x">Link</a><button>Go</button><input>');
+    expect(html.match(/tabindex="-1"/g)).toHaveLength(3);
+  });
+});
+
+describe('prepareHtml, on the dotted lotus', () => {
+  it('says it is not running, so the flat flower and its words show', () => {
+    const html = prepareHtml('<div id="lotus"><img src="/l.svg"><canvas></canvas></div>');
+    expect(html).toContain('<div id="lotus" data-lit="false">');
+  });
+});
+
 describe('reading and writing', () => {
   it('reads bold, line breaks and paragraphs as they are stored', () => {
     expect(readField(document, 'headline')).toBe('One **bold** line');

@@ -70,6 +70,8 @@ export function PageEditor({
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
   const inputs = useRef(new Map<string, HTMLElement>());
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const versionsButton = useRef<HTMLButtonElement>(null);
 
   const over = useMemo(
     () =>
@@ -94,9 +96,23 @@ export function PageEditor({
   }, []);
   const showBorrowed = useCallback(() => setBorrowed(true), []);
 
-  async function openAfterSaving(next: 'review' | 'versions' | 'discard') {
+  async function openAfterSaving(
+    next: 'review' | 'versions' | 'discard',
+    button: HTMLButtonElement
+  ) {
+    opener.current = button;
     save.clear();
     if (await draft.flush()) setDialog(next);
+  }
+
+  /**
+   * Back to the button that opened the dialog. Publishing and discarding take
+   * that button away, and then Versions, which is always there, is next to it.
+   */
+  function returnFocus(event: Event) {
+    event.preventDefault();
+    const button = opener.current;
+    (button?.isConnected && !button.disabled ? button : versionsButton.current)?.focus();
   }
 
   async function discard() {
@@ -144,10 +160,11 @@ export function PageEditor({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              ref={versionsButton}
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => void openAfterSaving('versions')}
+              onClick={(event) => void openAfterSaving('versions', event.currentTarget)}
             >
               <History className="mr-1 h-4 w-4" aria-hidden />
               Versions
@@ -157,7 +174,7 @@ export function PageEditor({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void openAfterSaving('discard')}
+                onClick={(event) => void openAfterSaving('discard', event.currentTarget)}
               >
                 Discard draft
               </Button>
@@ -166,20 +183,21 @@ export function PageEditor({
               type="button"
               size="sm"
               disabled={!hasDraft}
-              onClick={() => void openAfterSaving('review')}
+              onClick={(event) => void openAfterSaving('review', event.currentTarget)}
             >
               Review and publish
             </Button>
           </div>
         </div>
-        <p className="flex flex-wrap items-center gap-2 text-sm" role="status">
+        {/* A div: a badge and a list are not allowed inside a paragraph. */}
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
           <Badge variant={hasDraft ? 'default' : 'outline'}>
             {hasDraft ? 'Draft' : 'Published'}
           </Badge>
           <span className="text-muted-foreground">
             {said || (hasDraft ? STATUS[status] : 'What you see is what everyone sees.')}
           </span>
-        </p>
+        </div>
         <SaveError failure={save.failure} />
         {save.failure && (
           <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
@@ -216,10 +234,10 @@ export function PageEditor({
             </div>
           </div>
           {borrowed && page.borrows.length > 0 && (
-            <p className="rounded-md border p-3 text-sm" role="status">
+            <div className="rounded-md border p-3 text-sm" role="status">
               Those words are shared with other places, so they are edited on their own:{' '}
               <BorrowedLinks page={page} />
-            </p>
+            </div>
           )}
           <PageCanvas
             page={page}
@@ -239,7 +257,7 @@ export function PageEditor({
 
         <section
           aria-label="All the words"
-          className="space-y-4 lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:pr-1"
+          className="space-y-4 lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:p-1"
         >
           <h3 className="text-sm font-semibold">All the words</h3>
           {page.fields.map((field) => (
@@ -272,6 +290,7 @@ export function PageEditor({
           draft={view.draft}
           onClose={() => setDialog(null)}
           onPublished={(next) => take(next, 'Published. This is what everyone sees now.')}
+          onCloseAutoFocus={returnFocus}
         />
       )}
       {dialog === 'versions' && (
@@ -282,10 +301,11 @@ export function PageEditor({
           onRestored={(next, revision) =>
             take(next, `Version ${revision} is in your draft. Review it to publish.`)
           }
+          onCloseAutoFocus={returnFocus}
         />
       )}
       <Dialog open={dialog === 'discard'} onOpenChange={(open) => !open && setDialog(null)}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={returnFocus}>
           <DialogHeader>
             <DialogTitle>Discard the draft of {page.name}?</DialogTitle>
             <DialogDescription>

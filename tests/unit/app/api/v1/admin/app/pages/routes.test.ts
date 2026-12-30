@@ -40,6 +40,7 @@ import type {
   PageSummary,
 } from '@/lib/app/content/admin/page-editor';
 import { PAGE_DEFINITIONS } from '@/lib/app/content/page-definitions';
+import { env } from '@/lib/env';
 import { getPageWords, seedPageWords } from '@/lib/app/content/page-store';
 import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
 
@@ -355,6 +356,8 @@ describe('an email’s preview', () => {
     // The reader's name as an admin types it, not `{{first_name}}`.
     expect(html).toContain(typed.replace('[First Name].', ''));
     expect(html).not.toContain('{{');
+    // The configured address, not the one this request arrived at.
+    expect(html).toContain(`${env.BETTER_AUTH_URL}/lotus-mark.png`);
   });
 
   it('is only for emails', async () => {

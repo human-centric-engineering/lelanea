@@ -27,10 +27,13 @@ export function VersionsDialog({
   view,
   onClose,
   onRestored,
+  onCloseAutoFocus,
 }: {
   page: PageDefinition;
   view: PageEditorView;
   onClose: () => void;
+  /** Where the keyboard goes back to. */
+  onCloseAutoFocus: (event: Event) => void;
   onRestored: (view: PageEditorView, revision: number) => void;
 }) {
   const [versions, setVersions] = useState<PageRevisionEntry[] | null>(null);
@@ -67,7 +70,10 @@ export function VersionsDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col">
+      <DialogContent
+        className="flex max-h-[90vh] max-w-3xl flex-col"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>Versions of {page.name}</DialogTitle>
           <DialogDescription>
