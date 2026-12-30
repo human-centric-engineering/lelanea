@@ -1,14 +1,13 @@
 // @vitest-environment happy-dom
 
 /**
- * The home page reads her words from the database, by section key
- * (f-content-seeds t-86).
+ * The home page shows its own words, read from the database per request
+ * (f-page-editor t-199).
  *
  * Two things only a render can show. First, the page shows what the ROW says:
- * each case edits a stored document in the fake store and finds the edit on the
- * page, which a page still reading the file could not produce. Second, its
- * metadata is built per request from her `purpose` section, not from the
- * paraphrase that used to be typed into the file.
+ * each case edits the stored page and finds the edit. Second, nothing else is
+ * read: until t-199 the page was cut from passages of three documents, and a
+ * rewrite of the welcome statement grew one of its cards to five paragraphs.
  *
  * `layout-metadata.test.ts` (Sunrise's) checks a page's static title for a
  * doubled brand. This page exports `generateMetadata` instead, so that row skips
@@ -25,34 +24,32 @@ vi.mock('@/lib/app/content/document-store', async () =>
 vi.mock('@/lib/app/content/journey-store', async () =>
   (await import('@/tests/helpers/app/content-stores')).fakeJourneyStore()
 );
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
+);
 
 import { render, screen } from '@testing-library/react';
 
 import HomePage, { dynamic, generateMetadata } from '@/app/(public)/page';
-import { STRAPLINE } from '@/lib/site/config';
-import { fakeDocumentStore, rewriteSection } from '@/tests/helpers/app/foundational-documents';
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
+import { fakeDocumentStore } from '@/tests/helpers/app/foundational-documents';
 
-const store = fakeDocumentStore();
+const documents = fakeDocumentStore();
+const store = fakePageStore();
 
-beforeEach(() => store.reset());
+beforeEach(() => {
+  documents.reset();
+  store.reset();
+});
 
 describe('home page metadata', () => {
-  it('describes the site in her own sentence, without the bold markers', async () => {
+  it('takes the title and description from the row, without bold markers', async () => {
+    store.edit('home', { search_title: 'Edited title', search_description: 'An **edited** line.' });
+
     const metadata = await generateMetadata();
 
-    expect(metadata.description).toBe(
-      'Its purpose is not simply to help individuals improve themselves, but to support them in ' +
-        'remembering who they are beneath conditioning, inherited beliefs, unconscious patterns, ' +
-        'and the countless identities accumulated throughout life.'
-    );
-  });
-
-  it('takes the description from the row, so an edit reaches search results', async () => {
-    store.editBlocks('the_heart_behind_lelanea', (blocks) =>
-      rewriteSection(blocks, 'purpose', () => 'An **edited** purpose.')
-    );
-
-    expect((await generateMetadata()).description).toBe('An edited purpose.');
+    expect(metadata.title).toEqual({ absolute: 'Edited title' });
+    expect(metadata.description).toBe('An edited line.');
   });
 
   it('keeps an absolute title, so the group template cannot double the brand', async () => {
@@ -68,40 +65,47 @@ describe('home page metadata', () => {
 });
 
 describe('home page content', () => {
-  it('renders the hero and the quote band from the stored philosophy document', async () => {
-    store.editBlocks('the_heart_behind_lelanea', (blocks) =>
-      rewriteSection(
-        rewriteSection(blocks, 'invitation', () => 'Edited opening line.'),
-        'remembrance',
-        (index) => `Edited closing beat ${index}.`
-      )
-    );
+  it('renders every word it owns from the row', async () => {
+    store.edit('home', {
+      strapline: 'edited strapline',
+      headline: 'Edited headline.',
+      intro: 'Edited intro one.\n\nEdited intro two.',
+      quote: 'Edited quote.',
+      card1_title: 'Edited first title',
+      card1_body: 'Edited first beat.\n\nEdited second beat.',
+      card2_title: 'Edited second title',
+      card2_body: 'Edited second card.',
+      card3_title: 'Edited third title',
+      card3_body: 'Edited third card.',
+    });
 
     render(await HomePage());
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Edited opening line.');
-    expect(screen.getByText(/Edited closing beat 0\./).textContent).toContain(
-      'Edited closing beat 1.'
-    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Edited headline.');
+    for (const text of [
+      'edited strapline',
+      'Edited intro one.',
+      'Edited intro two.',
+      'Edited quote.',
+      'Edited first title',
+      'Edited first beat.',
+      'Edited second beat.',
+      'Edited second title',
+      'Edited second card.',
+      'Edited third title',
+      'Edited third card.',
+    ]) {
+      expect(screen.getByText(text), text).toBeInTheDocument();
+    }
   });
 
-  it('renders each card from its section key in the stored documents', async () => {
-    store.editBlocks('the_initiation', (blocks) =>
-      rewriteSection(
-        rewriteSection(blocks, 'invitation', () => 'Edited invitation beat.'),
-        'guide',
-        () => 'Edited guide beat.'
-      )
-    );
-    store.editBlocks('disclaimer', (blocks) =>
-      rewriteSection(blocks, 'commitment', () => 'Edited commitment.')
-    );
+  it('reads no document, so no edit to one can change it', async () => {
+    documents.empty();
 
     render(await HomePage());
 
-    expect(screen.getAllByText('Edited invitation beat.')).toHaveLength(3);
-    expect(screen.getAllByText('Edited guide beat.')).toHaveLength(9);
-    expect(screen.getAllByText('Edited commitment.')).toHaveLength(2);
+    // The card as it first read, not the rewritten welcome statement.
+    expect(screen.getByText('This is not simply an app.')).toBeInTheDocument();
   });
 
   it('says the strapline once: the arc on the water repeats the caption (t-184)', async () => {
@@ -109,7 +113,7 @@ describe('home page content', () => {
 
     // The caption is in the page, above the heading, for assistive technology
     // only; the words on the water are decoration.
-    const caption = screen.getByText(STRAPLINE);
+    const caption = screen.getByText('transcendental coaching, at your own pace');
     expect(caption.className).toContain('sr-only');
     expect(caption.compareDocumentPosition(screen.getByRole('heading', { level: 1 }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
@@ -124,11 +128,9 @@ describe('home page content', () => {
     expect(written).toBe(caption.textContent);
   });
 
-  it('fails loudly when a key a card needs has gone, rather than rendering an empty card', async () => {
-    store.editBlocks('disclaimer', (blocks) =>
-      blocks.map((block) => (block.section === 'commitment' ? { ...block, section: null } : block))
-    );
+  it('fails loudly when the row is missing a field, rather than rendering a hole', async () => {
+    store.drop('home', 'card3_body');
 
-    await expect(HomePage()).rejects.toThrow(/no section "commitment"/);
+    await expect(HomePage()).rejects.toThrow(/page "home" failed validation[\s\S]*card3_body/);
   });
 });

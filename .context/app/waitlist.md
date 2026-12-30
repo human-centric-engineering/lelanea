@@ -128,10 +128,10 @@ to be true whether or not one went out, because the response cannot say.
 
 `lib/app/waitlist/confirmation.ts` sends
 `components/app/emails/waitlist-confirmation.tsx` — Lelanea's chrome
-([`emails.md`](./emails.md)), "you are on the list", the three beats the landing
-page's "An invitation" card shows (`the_initiation`'s `invitation` section, by key),
-and the build's plain lines: we will write when we open, there is no date, this
-is the only email until then.
+([`emails.md`](./emails.md)), "you are on the list", then the email's own words
+(`waitlist_email` in `app_page`, [`content.md`](./content.md#words-a-page-owns)):
+a message, and what happens next. As first written: we will write when we open,
+there is no date, this is the only email until then.
 
 Four rules, each with a reason:
 

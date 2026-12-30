@@ -28,6 +28,9 @@ import { vi, beforeEach, describe, expect, it } from 'vitest';
 vi.mock('@/lib/app/content/document-store', async () =>
   (await import('@/tests/helpers/app/foundational-documents')).fakeDocumentStore()
 );
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
+);
 import { render, screen, within } from '@testing-library/react';
 
 import LelaneaPage, {
@@ -40,7 +43,7 @@ import MissionPage, {
 } from '@/app/(public)/mission/page';
 import DataPage, {
   dynamic as dataDynamic,
-  metadata as dataMeta,
+  generateMetadata as generateDataMetadata,
 } from '@/app/(public)/data/page';
 import DisclaimerPage, {
   dynamic as disclaimerDynamic,
@@ -50,11 +53,19 @@ import TermsPage, {
   dynamic as termsDynamic,
   metadata as termsMeta,
 } from '@/app/(public)/terms/page';
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
 import { fakeDocumentStore } from '@/tests/helpers/app/foundational-documents';
 import type { StoredDocumentBlock } from '@/lib/app/content/schemas';
 
 const store = fakeDocumentStore();
-beforeEach(() => store.reset());
+const pages = fakePageStore();
+beforeEach(() => {
+  store.reset();
+  pages.reset();
+});
+
+// `/data` takes its description from its own words, so it is built per request.
+const dataMeta = await generateDataMetadata();
 
 /** Replace the first paragraph of a stored document. */
 function editFirstParagraph(id: string, text: string): void {

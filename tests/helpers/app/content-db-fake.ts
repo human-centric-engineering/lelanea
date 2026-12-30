@@ -68,6 +68,16 @@ const MODELS: Record<string, ModelSpec> = {
     restrict: [['appResource', 'documentId']],
   },
   appFoundationalDocumentRevision: revision('documentId'),
+  appPage: {
+    key: 'id',
+    ...named,
+    defaults: () => ({ ...stamped(), revision: 1 }),
+    cascade: [['appPageRevision', 'pageId']],
+  },
+  appPageRevision: {
+    ...revision('pageId'),
+    defaults: () => ({ changedAt: new Date(), note: null }),
+  },
   appJourney: { key: 'id', ...named, defaults: stamped },
   appJourneyTier: {
     key: 'id',

@@ -86,6 +86,15 @@ const READERS: Readonly<Record<ContentBundleSection, () => Promise<BundleHistory
     ),
   }),
 
+  pages: async () => ({
+    page: archive(
+      await prisma.appPageRevision.findMany(),
+      (row) => row.pageSlug,
+      (row) => row.revision,
+      ['words', 'note']
+    ),
+  }),
+
   journey: async () => {
     const [tiers, modules] = await Promise.all([
       prisma.appJourneyTierRevision.findMany(),

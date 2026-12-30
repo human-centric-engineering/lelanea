@@ -1,3 +1,6 @@
+import { InlineText } from '@/components/app/content/authored-document';
+import { PageText } from '@/components/app/content/page-text';
+import { paragraphsOf } from '@/lib/app/content/page-definitions';
 import styles from '@/components/app/site/data-promises.module.css';
 
 export type PromiseGlyph = 'see' | 'delete' | 'export';
@@ -22,15 +25,19 @@ export function DataPromises({
   return (
     <ol className={styles.promises}>
       {items.map((item, index) => (
-        <li key={item.title} className={styles.promise}>
+        <li key={item.glyph} className={styles.promise}>
           <span className={styles.number} aria-hidden="true">
             {String(index + 1).padStart(2, '0')}
           </span>
           <div className={styles.text}>
             <h2 className="brand-display text-[clamp(30px,3.4vw,46px)] text-[var(--color-heading)]">
-              {item.title}
+              <InlineText text={item.title} />
             </h2>
-            <p>{item.body}</p>
+            {paragraphsOf(item.body).map((paragraph, at) => (
+              <p key={at}>
+                <PageText text={paragraph} />
+              </p>
+            ))}
           </div>
           <Glyph glyph={item.glyph} />
         </li>

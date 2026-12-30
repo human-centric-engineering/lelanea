@@ -232,6 +232,28 @@ export const LEAF_ORG_SOURCES: readonly AppOrgDataSource[] = [
       }),
   },
   {
+    model: 'AppPage',
+    section: 'appPages',
+    disposition: 'export',
+    description: 'The words the home page, the data page and the emails own.',
+    fetch: ({ orgId }) =>
+      prisma.appPage.findMany({
+        where: ownedBy(orgId),
+        orderBy: { createdAt: 'asc' },
+      }),
+  },
+  {
+    model: 'AppPageRevision',
+    section: 'appPageRevisions',
+    disposition: 'export',
+    description: 'Every published version of those words, with who published it.',
+    fetch: ({ orgId }) =>
+      prisma.appPageRevision.findMany({
+        where: ownedBy(orgId),
+        orderBy: { changedAt: 'asc' },
+      }),
+  },
+  {
     model: 'AppJourney',
     section: 'appJourneys',
     disposition: 'export',

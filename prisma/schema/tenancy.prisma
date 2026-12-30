@@ -138,6 +138,8 @@ model Org {
   appDocumentCollections           AppDocumentCollection[]
   appFoundationalDocuments         AppFoundationalDocument[]
   appFoundationalDocumentRevisions AppFoundationalDocumentRevision[]
+  appPages                         AppPage[]
+  appPageRevisions                 AppPageRevision[]
   appJourneys                      AppJourney[]
   appJourneyTiers                  AppJourneyTier[]
   appJourneyTierRevisions          AppJourneyTierRevision[]

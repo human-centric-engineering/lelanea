@@ -65,12 +65,14 @@ vi.mock('@/lib/app/slots/definitions-admin', async (importOriginal) => ({
 import { auth } from '@/lib/auth/config';
 import { logger } from '@/lib/logging';
 import { seedFoundationalDocuments } from '@/lib/app/content/document-store';
+import { seedPageWords } from '@/lib/app/content/page-store';
 import { seedJourneyStructure } from '@/lib/app/content/journey-store';
 import { seedDiscoveryQuestions } from '@/lib/app/content/question-store';
 import { seedResources } from '@/lib/app/content/resource-store';
 import { seedVoiceOverlays } from '@/lib/app/content/voice-overlay-store';
 import { seedGoldenSetPointer } from '@/lib/app/content/golden-set-store';
 import { buildFoundationalSeed } from '@/lib/app/content/seed-input/foundational-seed';
+import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
 import { buildJourneySeed } from '@/lib/app/content/seed-input/journey-seed';
 import { buildQuestionSeed } from '@/lib/app/content/seed-input/question-seed';
 import { buildResourcesSeed } from '@/lib/app/content/seed-input/resources-seed';
@@ -87,6 +89,7 @@ import {
 import { hashDatasetCases } from '@/lib/orchestration/evaluations/datasets/hash';
 import { INSTALL_ORG_ID } from '@/lib/tenancy/constants';
 import { exportDocumentsFile } from '@/lib/app/content/admin/documents';
+import { exportPagesFile } from '@/lib/app/content/admin/pages';
 import { exportJourneyFile } from '@/lib/app/content/admin/journey';
 import { exportQuestionsFile } from '@/lib/app/content/admin/questions';
 import { exportResourcesFile } from '@/lib/app/content/admin/resources';
@@ -118,6 +121,7 @@ const ALL = [...CONTENT_BUNDLE_SECTIONS];
 async function seedEverything(fake: ContentDbFake) {
   const client = fake.client as unknown as PrismaClient;
   await seedFoundationalDocuments(buildFoundationalSeed(), client);
+  await seedPageWords(buildPagesSeed(), client);
   await seedJourneyStructure(buildJourneySeed(), client);
   await seedDiscoveryQuestions(buildQuestionSeed(), client);
   await seedResources(buildResourcesSeed(), client);
@@ -188,6 +192,7 @@ describe('export', () => {
   const OWN_EXPORTS: Record<ContentBundleSection, () => Promise<unknown>> = {
     dataSlots: () => exportTaxonomyFile(NOW),
     documents: exportDocumentsFile,
+    pages: exportPagesFile,
     journey: exportJourneyFile,
     questions: exportQuestionsFile,
     resources: exportResourcesFile,

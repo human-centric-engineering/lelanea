@@ -21,30 +21,24 @@
 /** The public content API, which a native client reads as well as the web. */
 export const PUBLIC_DOCUMENTS_API = 'the public content API (/api/v1/app/content/documents)';
 
+/** The four pieces offered once on a first visit, then kept in the resources drawer. */
+const ONBOARDING_READ =
+  'the reads offered on a first visit, and in the resources drawer (/app/read)';
+
 /**
  * The surfaces that render each foundational document by id. Every one of the
  * seven is here, so none of them can be deleted, only edited.
  */
 export const DOCUMENT_READERS: Readonly<Record<string, readonly string[]>> = {
-  the_initiation: [
-    'the home page (/)',
-    'the welcome email',
-    'the waitlist confirmation email',
-    PUBLIC_DOCUMENTS_API,
-  ],
-  the_heart_behind_lelanea: [
-    'the home page (/)',
-    'the Lelañea page (/lelanea)',
-    PUBLIC_DOCUMENTS_API,
-  ],
-  the_mission: ['the mission page (/mission)', PUBLIC_DOCUMENTS_API],
-  about_the_creator: ['the Lelañea page (/lelanea)', PUBLIC_DOCUMENTS_API],
-  the_lineage_of_lelanea: ['the Lelañea page (/lelanea)', PUBLIC_DOCUMENTS_API],
+  the_initiation: ['the welcome on someone’s first visit (/app)', PUBLIC_DOCUMENTS_API],
+  the_heart_behind_lelanea: ['the Lelañea page (/lelanea)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
+  the_mission: ['the mission page (/mission)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
+  about_the_creator: ['the Lelañea page (/lelanea)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
+  the_lineage_of_lelanea: ['the Lelañea page (/lelanea)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
   disclaimer: [
     'the acknowledgement gate (/app/begin)',
     'the disclaimer page (/disclaimer)',
     'the data page (/data)',
-    'the home page (/)',
     PUBLIC_DOCUMENTS_API,
   ],
   terms_of_use: [
@@ -67,30 +61,12 @@ export interface SectionReader {
  * Every section key code selects by. Removing or renaming one of these breaks
  * the named surface at render, so the editor refuses both and says which file
  * would have to change with it. A key nothing here names is free to edit.
+ *
+ * Only the data page selects by key since t-199: the home page and the emails
+ * own their words (`page-definitions.ts`). The keys they used are still on the
+ * stored blocks, and nothing reads them.
  */
 export const SECTION_READERS: readonly SectionReader[] = [
-  { document: 'the_initiation', section: 'welcome', readers: ['the welcome email'] },
-  {
-    document: 'the_initiation',
-    section: 'invitation',
-    readers: ['the waitlist confirmation email', 'the home page cards (/)'],
-  },
-  { document: 'the_initiation', section: 'guide', readers: ['the home page cards (/)'] },
-  {
-    document: 'the_heart_behind_lelanea',
-    section: 'invitation',
-    readers: ['the home page opening line (/)'],
-  },
-  {
-    document: 'the_heart_behind_lelanea',
-    section: 'purpose',
-    readers: ['the home page, and its meta description (/)'],
-  },
-  {
-    document: 'the_heart_behind_lelanea',
-    section: 'remembrance',
-    readers: ['the home page closing (/)'],
-  },
   { document: 'disclaimer', section: 'purpose', readers: ['the data page (/data)'] },
   { document: 'disclaimer', section: 'purpose_limits', readers: ['the data page (/data)'] },
   { document: 'disclaimer', section: 'is_not', readers: ['the data page (/data)'] },
@@ -107,7 +83,6 @@ export const SECTION_READERS: readonly SectionReader[] = [
     readers: ['the data page (/data)'],
     needsHeading: true,
   },
-  { document: 'disclaimer', section: 'commitment', readers: ['the home page cards (/)'] },
 ];
 
 /** The sections of one document that code selects by. */
