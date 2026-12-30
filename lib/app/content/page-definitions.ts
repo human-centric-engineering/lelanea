@@ -35,6 +35,8 @@ export interface PageField {
   shape: 'line' | 'text';
   /** How many characters its place in the layout holds. Publishing more is refused. */
   room: number;
+  /** Shown where `**bold**` cannot be: a search result, a button, the drawn strapline. */
+  plain?: true;
   /** The reader's first name is known here, so `{{first_name}}` is filled in. */
   firstName?: true;
   /** Set when the words are not visible on the page itself, and says where they are. */
@@ -80,7 +82,15 @@ export const PAGE_DEFINITIONS = [
     when: 'The first page a visitor sees.',
     path: '/',
     fields: [
-      line('strapline', 'Strapline', 50, 'Drawn on the water beneath the lotus.'),
+      {
+        ...line(
+          'strapline',
+          'Strapline',
+          50,
+          'Drawn on the water beneath the lotus, and on the card shown when a link is shared.'
+        ),
+        plain: true,
+      },
       line('headline', 'Headline', 80),
       text('intro', 'Introduction', 280),
       line('quote', 'Quote', 150),
@@ -90,8 +100,8 @@ export const PAGE_DEFINITIONS = [
       text('card2_body', 'Second card', 340),
       line('card3_title', 'Third card: title', 32),
       text('card3_body', 'Third card', 380),
-      line('search_title', 'Search title', 70, SEARCH),
-      line('search_description', 'Search description', 300, SEARCH),
+      { ...line('search_title', 'Search title', 70, SEARCH), plain: true },
+      { ...line('search_description', 'Search description', 300, SEARCH), plain: true },
     ],
     borrows: [{ what: 'The journey: its line, its stages and its modules', collection: 'journey' }],
   },
@@ -110,7 +120,7 @@ export const PAGE_DEFINITIONS = [
       text('promise2_body', 'Second promise', 200),
       line('promise3_title', 'Third promise: title', 32),
       text('promise3_body', 'Third promise', 200),
-      line('search_description', 'Search description', 300, SEARCH),
+      { ...line('search_description', 'Search description', 300, SEARCH), plain: true },
     ],
     borrows: [
       {
@@ -127,7 +137,7 @@ export const PAGE_DEFINITIONS = [
     fields: [
       { ...text('greeting', 'Greeting', 900), firstName: true },
       text('next_steps', 'What happens next', 260),
-      line('button', 'Button', 24),
+      { ...line('button', 'Button', 24), plain: true },
     ],
     borrows: [],
   },

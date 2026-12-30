@@ -18,7 +18,12 @@ import { ConflictError } from '@/lib/api/errors';
 import { prisma } from '@/lib/db/client';
 import { PAGE_DEFINITIONS, pageDefinition } from '@/lib/app/content/page-definitions';
 import { parsePageWords } from '@/lib/app/content/page-store';
-import { pageWordsSchema, wordProblems, type StoredWords } from '@/lib/app/content/page-words';
+import {
+  pageWordsSchema,
+  tidyPageWords,
+  wordProblems,
+  type StoredWords,
+} from '@/lib/app/content/page-words';
 import { idsBySlug } from '@/lib/app/content/row-ids';
 import {
   changedFieldsOf,
@@ -107,7 +112,11 @@ export function planPagesImport(
   removeAbsent: boolean
 ): { plan: ContentImportPlan; pages: KeyedPlan<StoredWords> } {
   const pages = planKeyedImport<StoredWords, StoredWords>({
-    incoming: file.pages.map((page) => ({ key: page.id, value: page.words })),
+    // Tidied before the diff, so what is compared, checked and stored is one text.
+    incoming: file.pages.map(({ id, words }) => {
+      const page = pageDefinition(id);
+      return { key: id, value: page ? tidyPageWords(page, words) : words };
+    }),
     stored: inCodeOrder(stored).map((row) => ({
       key: row.slug,
       fields: parsePageWords(row.slug, row.words),

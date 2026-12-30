@@ -21,15 +21,24 @@ export const MAX_FIELD_LENGTH = 5_000;
  * - `[First Name]`, typed the way the documents write a value still to be
  *   filled in, becomes `{{first_name}}`, which is what gets filled in. Typed as
  *   text it used to reach the reader as text (December 2026).
+ * - Bold markers go from a `plain` field, which would show them as asterisks.
  */
-export function tidyWords(field: Pick<PageField, 'shape'>, raw: string): string {
-  const unified = withMergeFields(raw.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' '));
+export function tidyWords(field: Pick<PageField, 'shape' | 'plain'>, raw: string): string {
+  const typed = field.plain ? raw.replaceAll('**', '') : raw;
+  const unified = withMergeFields(typed.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' '));
   return field.shape === 'line'
     ? unified.replace(/\s*\n\s*/g, ' ').trim()
     : unified
         .replace(/[^\S\n]+\n/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
+}
+
+/** Every field of a page's words, tidied. What a save and an import both store. */
+export function tidyPageWords(page: PageDefinition, words: StoredWords): StoredWords {
+  return Object.fromEntries(
+    page.fields.map((field) => [field.key, tidyWords(field, words[field.key] ?? '')])
+  );
 }
 
 /** `[First Name]` in any casing, as the merge field that is filled in. */
@@ -58,8 +67,12 @@ export function wordProblems(page: PageDefinition, words: StoredWords): string[]
         `"${field.label}" is ${value.length - field.room} characters longer than its place on the page holds (${field.room}).`,
       ];
     }
-    if (!field.firstName && value.includes('{{')) {
+    if (!field.firstName && value.includes('{{first_name}}')) {
       return [`"${field.label}" uses the reader’s name, which is not known there.`];
+    }
+    // Only the exact field is filled in, so `{{firstName}}` would be sent as typed.
+    if (value.replaceAll('{{first_name}}', '').includes('{{')) {
+      return [`"${field.label}" has a value in {{ }} that nothing fills in.`];
     }
     return [];
   });

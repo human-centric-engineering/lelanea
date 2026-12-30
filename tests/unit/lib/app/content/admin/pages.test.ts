@@ -75,6 +75,22 @@ describe('writePagesImport', () => {
     ]);
   });
 
+  it('stores the words tidied, so a typed [First Name] is filled in', async () => {
+    const file = await exportPagesFile();
+    const welcome = file.pages.find((page) => page.id === 'welcome_email')!;
+    welcome.words.greeting = 'Welcome, [First Name].\r\n\r\n\r\nHello.';
+    welcome.words.button = '**Begin**';
+
+    // The button tidies back to what is stored, so it is not a change.
+    expect((await write(file)).sections[0].updates).toEqual([
+      { key: 'welcome_email', changedFields: ['greeting'] },
+    ]);
+    expect(row('welcome_email').words).toMatchObject({
+      greeting: 'Welcome, {{first_name}}.\n\nHello.',
+      button: 'Begin',
+    });
+  });
+
   it('keeps a page the file leaves out, and refuses to remove one', async () => {
     const file = await exportPagesFile();
     file.pages = file.pages.slice(0, 1);

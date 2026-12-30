@@ -43,8 +43,8 @@ beforeEach(() => {
 });
 
 describe('home page metadata', () => {
-  it('takes the title and description from the row, without bold markers', async () => {
-    store.edit('home', { search_title: 'Edited title', search_description: 'An **edited** line.' });
+  it('takes the title and description from the row, so an edit reaches search', async () => {
+    store.edit('home', { search_title: 'Edited title', search_description: 'An edited line.' });
 
     const metadata = await generateMetadata();
 

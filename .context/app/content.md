@@ -687,7 +687,10 @@ sized for three lines, and into the waitlist email.
   Android together; the website is "Desktop (web)" in the admin.
 - **A blank line starts a paragraph; a single line break is kept.**
 - **`{{first_name}}` is filled in only where a field says so** (`firstName`), and
-  refused elsewhere. `[First Name]` is turned into it.
+  refused elsewhere. `[First Name]` is turned into it, and any other `{{…}}` is
+  refused.
+- **Bold markers are dropped from a `plain` field**, such as a search description
+  or a button, where they would show as asterisks.
 - **Still shared, on purpose:** long pieces shown whole, the Disclaimer passages
   on `/data`, and the journey's names on the home page (`borrows`).
 - **Adding a field** takes four things: the definition, the page that reads it,

@@ -65,8 +65,8 @@ export async function seedPageWords(
   seed: readonly PageSeed[],
   client: TenancyClient = defaultClient
 ): Promise<SeedPagesResult> {
-  const existing = await client.appPage.count();
-  if (existing > 0) return { status: 'skipped', pages: existing };
+  const existing = await client.appPage.findFirst({ select: { slug: true } });
+  if (existing) return { status: 'skipped', pages: await client.appPage.count() };
 
   const now = new Date();
   const pages = seed.map(({ id, words }) => ({ slug: id, words: parsePageWords(id, words) }));

@@ -69,6 +69,11 @@ describe('tidyWords', () => {
     }
   );
 
+  it('drops bold markers only where they would show as asterisks', () => {
+    expect(tidyWords({ shape: 'line', plain: true }, 'An **honest** line')).toBe('An honest line');
+    expect(tidyWords({ shape: 'line' }, 'An **honest** line')).toBe('An **honest** line');
+  });
+
   it('leaves another bracketed value alone', () => {
     expect(tidyWords({ shape: 'line' }, 'Dated [Month Day, Year]')).toBe('Dated [Month Day, Year]');
   });
@@ -107,5 +112,14 @@ describe('wordProblems', () => {
     expect(
       wordProblems(waitlist, { ...seeded('waitlist_email'), message: 'Hello, {{first_name}}.' })
     ).toEqual(['"Message" uses the reader’s name, which is not known there.']);
+  });
+
+  it.each(['{{firstName}}', '{{ first_name }}'])('refuses %s, which nothing fills in', (typed) => {
+    expect(
+      wordProblems(welcome, {
+        ...seeded('welcome_email'),
+        greeting: `Welcome, {{first_name}}. Hello, ${typed}.`,
+      })
+    ).toEqual(['"Greeting" has a value in {{ }} that nothing fills in.']);
   });
 });

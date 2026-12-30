@@ -32,14 +32,9 @@ export async function generateMetadata(): Promise<Metadata> {
     // "Lelanea - Lelanea" on the one page whose title is the name. `absolute`
     // opts this page out of the template rather than the whole group.
     title: { absolute: words.search_title },
-    description: plainText(words.search_description),
+    description: words.search_description,
     alternates: { canonical: '/' },
   };
-}
-
-/** Inline `**bold**` markers, removed for a context that shows no markup. */
-function plainText(text: string): string {
-  return text.replaceAll('**', '');
 }
 
 /**
