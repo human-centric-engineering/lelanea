@@ -450,6 +450,21 @@ describe('import', () => {
     ]);
   });
 
+  it('imports an export made before pages had their own words, once that section is unticked', async () => {
+    const before = await exportPagesFile();
+    const older = await editableBundle(ALL.filter((section) => section !== 'pages'));
+    expect(older.sections).not.toHaveProperty('pages');
+
+    await expect(previewContentBundle(older, ALL, false, EDITOR)).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('Pages and emails. Untick it'),
+    });
+
+    await applyContentBundle(older, ['documents', 'journey'], false, EDITOR);
+    // The pages keep the words they had.
+    expect((await exportPagesFile()).pages).toEqual(before.pages);
+  });
+
   it('refuses a section the bundle does not hold, naming it', async () => {
     const bundle = await editableBundle(['documents']);
 
