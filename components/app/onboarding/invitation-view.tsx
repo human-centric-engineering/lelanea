@@ -1,6 +1,6 @@
 import { applyFirstName, AuthoredBlocks } from '@/components/app/content/authored-document';
 import type { InvitationContent } from '@/components/app/onboarding/invitation';
-import { pageDefinition, type PageWords } from '@/lib/app/content/page-definitions';
+import type { PageWords } from '@/lib/app/content/page-definitions';
 import type { ShownWords } from '@/lib/app/content/page-preview';
 import { requireDocument } from '@/lib/app/content/sections';
 
@@ -20,10 +20,9 @@ export async function loadInvitation(
   firstName: string | null
 ): Promise<InvitationContent> {
   const statement = await requireDocument(WELCOME_DOCUMENT);
-  const keys = (pageDefinition('invitation')?.fields ?? []).map((field) => field.key);
   return {
     words: { ...words, welcome: applyFirstName(words.welcome, firstName) } satisfies PageWords,
-    marks: Object.fromEntries(keys.map((key) => [key, marks.field(key)])),
+    marks: Object.fromEntries(Object.keys(words).map((key) => [key, marks.field(key)])),
     statement: (
       <AuthoredBlocks
         blocks={statement.blocks}

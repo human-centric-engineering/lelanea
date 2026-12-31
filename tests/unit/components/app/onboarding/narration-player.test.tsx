@@ -72,6 +72,13 @@ describe('NarrationPlayer', () => {
     expect(slider().style.getPropertyValue('--played')).toBe('25%');
   });
 
+  it('keeps the length it was given until the file gives a real one', () => {
+    set('duration', Infinity);
+    send('durationchange');
+    expect(screen.getByText('5:36')).toBeInTheDocument();
+    expect(slider()).toBeDisabled();
+  });
+
   it('offers to play again at the end, until it is moved', () => {
     start();
     send('pause', 'ended');

@@ -69,52 +69,56 @@ export function useAudioPlayback(id: string, onFail?: () => void): AudioPlayback
     if (Number.isFinite(seconds) && seconds > 0) setLength(seconds);
   };
 
-  const toggle = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.paused && !audio.error) {
-      audio.pause();
-      return;
-    }
-    if (audio.error) {
-      // A failed element refuses play() at once. `load()` clears the error and
-      // the place; a time set before the file is known is where it starts.
-      audio.load();
-      audio.currentTime = current;
-      setFailed(false);
-    }
-    // A rejected play() is either the file failing, which the `error` event
-    // reports, or the browser declining, which leaves the button as it was and
-    // stops nothing, since only an actual start is announced.
-    audio.play()?.catch(() => undefined);
+  // The element is there whenever a control beside it can be pressed.
+  const withAudio = (act: (audio: HTMLAudioElement) => void) => {
+    if (audioRef.current) act(audioRef.current);
   };
+
+  const toggle = () =>
+    withAudio((audio) => {
+      if (!audio.paused && !audio.error) {
+        audio.pause();
+        return;
+      }
+      if (audio.error) {
+        // A failed element refuses play() at once. `load()` clears the error and
+        // the place; a time set before the file is known is where it starts.
+        audio.load();
+        audio.currentTime = current;
+        setFailed(false);
+      }
+      // A rejected play() is either the file failing, which the `error` event
+      // reports, or the browser declining, which leaves the button as it was and
+      // stops nothing, since only an actual start is announced.
+      audio.play()?.catch(() => undefined);
+    });
 
   const seek = (seconds: number) => {
     // The bar follows the hand at once; `timeupdate` confirms it once the seek
     // lands. Without this a drag snaps back to the old place.
     setCurrent(seconds);
     setEnded(false);
-    const audio = audioRef.current;
-    if (audio) audio.currentTime = seconds;
+    withAudio((audio) => {
+      audio.currentTime = seconds;
+    });
   };
 
-  const toggleMute = () => {
-    const audio = audioRef.current;
-    if (audio) audio.muted = !audio.muted;
-    setMuted(audio?.muted ?? false);
-  };
+  const toggleMute = () =>
+    withAudio((audio) => {
+      audio.muted = !audio.muted;
+      setMuted(audio.muted);
+    });
 
-  const stop = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.pause();
-    if (audio.error) {
-      audio.load();
-      setFailed(false);
-      setCurrent(0);
-      setLength(null);
-    }
-  };
+  const stop = () =>
+    withAudio((audio) => {
+      audio.pause();
+      if (audio.error) {
+        audio.load();
+        setFailed(false);
+        setCurrent(0);
+        setLength(null);
+      }
+    });
 
   const audioProps: ComponentPropsWithoutRef<'audio'> = {
     preload: 'none',

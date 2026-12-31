@@ -31,7 +31,10 @@ const STAGE_LOGO: React.ReactNode = null;
  * It brings its own light because the shell lays `/app`'s page over the
  * conversation as a solid sheet, which hides the shell's. The ground is drawn
  * for a window (`position: fixed`), so `contain: paint` holds it to a
- * window-high box, which stays put while the stage scrolls over it.
+ * window-high box, which stays put while the stage scrolls over it. That box is
+ * taller than the shell's pane, so its layer clips it with `overflow: clip`:
+ * `hidden` would stop it sticking, and `clip-path` would leave the spare height
+ * to scroll through.
  */
 export function StageScreen({
   className,
@@ -42,7 +45,7 @@ export function StageScreen({
     <div className={cn('relative isolate flex min-h-full flex-col', className)} {...props}>
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-[var(--color-ground)] [clip-path:inset(0)]"
+        className="absolute inset-0 -z-10 overflow-clip bg-[var(--color-ground)]"
       >
         <div className="sticky top-0 h-dvh [contain:paint]">
           <PrismGround variant="site" />
