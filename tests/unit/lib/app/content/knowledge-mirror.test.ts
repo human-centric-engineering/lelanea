@@ -541,4 +541,70 @@ describe('reconcileKnowledgeMirror', () => {
     expect(store.designations.some((row) => row.documentId === 'admin-doc')).toBe(false);
     expect(store.documentTags.some((row) => row.documentId === 'admin-doc')).toBe(false);
   });
+
+  it('replaces a document that was left with no chunks, and designates the new one', async () => {
+    await reconcileKnowledgeMirror();
+    const key = foundationalSourceKey('the_mission');
+    const { documentId } = designationOf(key)!;
+    const broken = store.documents.find((row) => row.id === documentId)!;
+    Object.assign(broken, { status: 'failed', chunkCount: 0, chunks: [] });
+
+    const result = await reconcileKnowledgeMirror();
+
+    expect(result.reingested).toEqual([key]);
+    expect(rechunkDocument).not.toHaveBeenCalled();
+    expect(store.documents.some((row) => row.id === documentId)).toBe(false);
+    expect(designationOf(key)?.slugs).toEqual(['purpose-knowledge', 'sensitivity-public']);
+    expect(documentsHolding(HER_SENTENCE)).toEqual(['The Mission']);
+  });
+
+  it('ingests changed text into a document whose metadata cannot be read', async () => {
+    await reconcileKnowledgeMirror();
+    const { documentId } = designationOf(foundationalSourceKey('the_mission'))!;
+    const document = store.documents.find((row) => row.id === documentId)!;
+    Object.assign(document, { metadata: null, fileHash: 'older' });
+
+    await reconcileKnowledgeMirror();
+
+    expect(document.status).toBe('ready');
+    expect(documentsHolding(HER_SENTENCE)).toEqual(['The Mission']);
+  });
+
+  it('reports a removal that failed, and removes the document on the next run', async () => {
+    await reconcileKnowledgeMirror();
+    const key = foundationalSourceKey('the_mission');
+    store.foundational = store.foundational.filter((row) => row.slug !== 'the_mission');
+    vi.mocked(deleteDocument).mockRejectedValueOnce(new Error('Database is away'));
+
+    const result = await reconcileKnowledgeMirror();
+    expect(result.failed).toEqual([{ sourceKey: key, error: 'Database is away' }]);
+    expect(result.removed).toEqual([]);
+
+    expect((await reconcileKnowledgeMirror()).removed).toEqual([key]);
+    expect(documentsHolding(HER_SENTENCE)).toEqual([]);
+  });
+
+  it('uploads nothing when there is no user to record it against', async () => {
+    store.users = [];
+    const result = await reconcileKnowledgeMirror();
+    expect(result.failed).toHaveLength(MIRRORED_IDS.length);
+    expect(result.failed[0].error).toContain('No user to record as the uploader');
+    expect(uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another source', 'other:mission', 'other:mission'],
+    ['an admin', null, 'an admin upload'],
+  ])('refuses its own upload once %s has designated it', async (_who, sourceKey, named) => {
+    await reconcileKnowledgeMirror();
+    const key = foundationalSourceKey('the_mission');
+    const row = store.designations.find((designation) => designation.sourceKey === key)!;
+    row.sourceKey = sourceKey;
+
+    const result = await reconcileKnowledgeMirror();
+
+    expect(result.failed).toHaveLength(1);
+    expect(result.failed[0].error).toContain(`already designated as ${named}`);
+    expect(row.sourceKey).toBe(sourceKey);
+  });
 });
