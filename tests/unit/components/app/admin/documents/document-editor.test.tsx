@@ -277,6 +277,43 @@ describe('DocumentEditor', () => {
     });
   });
 
+  it('offers no restore of a version that would come back as what is published', async () => {
+    const entry = (revision: number, blocks: DocumentWords['blocks']): DocumentVersionEntry => ({
+      revision,
+      version: '1.0',
+      origin: 'admin',
+      editorId: 'admin',
+      editorEmail: 'admin@example.com',
+      changedAt: new Date('2026-12-01T10:00:00Z'),
+      changedFields: ['blocks'],
+      snapshot: { ...WORDS, blocks },
+    });
+    const joined = [paragraph('Last updated: [Month Day, Year]\n\nBe kind, [First Name].')];
+    fetchMock.mockResolvedValueOnce(
+      ok({ versions: [entry(3, WORDS.blocks), entry(2, joined), entry(1, [paragraph('Old.')])] })
+    );
+    const user = open();
+    await user.click(button('Versions'));
+    const dialog = within(await screen.findByRole('dialog', { name: /Versions of/ }));
+    expect(await dialog.findByText(/Says the same as what is published now/)).toBeInTheDocument();
+    expect(dialog.getAllByRole('button', { name: 'Restore to draft' })).toHaveLength(1);
+  });
+
+  it('opens ready to publish when a stored name is written as text', async () => {
+    const wrong = { ...WORDS, blocks: [paragraph('Dear [first name].')] };
+    const user = open(view(null, { published: wrong }));
+    expect(screen.getByText(/Publishing corrects how some of it is stored/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(
+      ok({
+        document: view({ blocks: [paragraph('Dear {{first_name}}.')] }, { published: wrong }),
+      })
+    );
+    const dialog = await review(user);
+    expect(dialog.getByRole('checkbox')).toBeInTheDocument();
+  });
+
   it('puts the published words back when the draft is discarded', async () => {
     const user = open(view({ title: 'Mine' }));
     await user.click(button('Discard draft'));

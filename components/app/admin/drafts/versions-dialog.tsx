@@ -30,6 +30,7 @@ export function VersionsDialog<W, V extends DraftView<W>>({
   source,
   view,
   labelOf,
+  restored,
   differs: differ,
   compare,
   onClose,
@@ -40,6 +41,8 @@ export function VersionsDialog<W, V extends DraftView<W>>({
   view: V;
   /** A changed part's name, as the editor calls it. */
   labelOf: (part: string) => string;
+  /** An old version's words as restoring them would keep them. */
+  restored: (then: W) => W;
   /** Whether restoring this would change anything. */
   differs: (now: W, then: W) => boolean;
   /** What restoring `then` over `now` would change. */
@@ -107,7 +110,8 @@ export function VersionsDialog<W, V extends DraftView<W>>({
           <ol className="space-y-3">
             {versions?.map((entry) => {
               const current = entry.revision === view.revision;
-              const differs = differ(view.published, entry.snapshot);
+              const words = restored(entry.snapshot);
+              const differs = differ(view.published, words);
               const expanded = open === entry.revision;
               return (
                 <li key={entry.revision} className="rounded-md border p-3 text-sm">
@@ -163,7 +167,7 @@ export function VersionsDialog<W, V extends DraftView<W>>({
                       <p className="text-muted-foreground mb-2">
                         What restoring it would add and remove:
                       </p>
-                      {compare(view.published, entry.snapshot)}
+                      {compare(view.published, words)}
                     </div>
                   )}
                 </li>

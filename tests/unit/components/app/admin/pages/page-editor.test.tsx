@@ -220,7 +220,8 @@ describe('PageEditor', () => {
           {
             ...entry,
             revision: 2,
-            snapshot: HOME,
+            // Restoring tidies it, and then it is what is published.
+            snapshot: { ...HOME, quote: ` ${HOME.quote} ` },
             changedFields: ['gone'],
             note: null,
             editorEmail: null,

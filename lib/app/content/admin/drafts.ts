@@ -68,6 +68,26 @@ export async function requireDraft(tx: Tx, item: DraftItem, read: DraftRef): Pro
   return draft;
 }
 
+/**
+ * The refusal for restoring words that are already published. Writing them
+ * would delete the draft, and whatever anyone had in it. A draft that has moved
+ * is still said first, as for every other write.
+ */
+export async function nothingToRestore(
+  tx: Tx,
+  item: DraftItem,
+  read: DraftRef | null,
+  revision: number
+): Promise<ConflictError> {
+  if (read !== null) await requireDraft(tx, item, read);
+  else if (await storedDraft(tx, item)) return draftMoved(item);
+  return new ConflictError(
+    `Version ${revision} of ${item.name} says the same as what is published now, so there is nothing to restore.` +
+      (read === null ? '' : ' Your draft is as it was.'),
+    { reason: 'nothing_to_restore' }
+  );
+}
+
 /** Delete the draft that was read, or refuse because it has moved. */
 export async function deleteDraft(tx: Tx, item: DraftItem, read: DraftRef): Promise<void> {
   const { count } = await tx.appContentDraft.deleteMany({

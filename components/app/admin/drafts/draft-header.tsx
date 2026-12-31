@@ -71,7 +71,7 @@ export function DraftHeader<W, V extends DraftView<W>>({
           <Button
             type="button"
             size="sm"
-            disabled={!hasDraft}
+            disabled={!hasDraft && !draft.correctable}
             onClick={(event) => void actions.open('review', event.currentTarget)}
           >
             Review and publish
@@ -82,7 +82,12 @@ export function DraftHeader<W, V extends DraftView<W>>({
       <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
         <Badge variant={hasDraft ? 'default' : 'outline'}>{hasDraft ? 'Draft' : 'Published'}</Badge>
         <span className="text-muted-foreground">
-          {said || (hasDraft ? STATUS[draft.status] : 'What you see is what everyone sees.')}
+          {said ||
+            (hasDraft
+              ? STATUS[draft.status]
+              : draft.correctable
+                ? 'What you see is what everyone sees. Publishing corrects how some of it is stored.'
+                : 'What you see is what everyone sees.')}
         </span>
       </div>
       {/* A save nobody pressed a button for: said, without taking the keyboard. */}

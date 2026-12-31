@@ -37,6 +37,7 @@ import {
   asksAgain,
   changedDocumentParts,
   documentProblems,
+  tidyDocumentWords,
   type DocumentWords,
 } from '@/lib/app/content/admin/document-draft';
 import type { DocumentEditorView } from '@/lib/app/content/admin/document-editor';
@@ -169,6 +170,7 @@ export function DocumentEditor({ initialView }: { initialView: DocumentEditorVie
           source={source}
           view={view}
           labelOf={labelOfPart}
+          restored={(then) => tidyDocumentWords(then, view)}
           differs={(now, then) => changedDocumentParts(now, then).length > 0}
           compare={(now, then) => (
             <DocumentChanges before={now} after={then} versionNow={view.version} />

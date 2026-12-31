@@ -46,8 +46,10 @@ import {
   exportDocumentsFile,
   applyDocumentsImport,
   getDocumentsAdminView,
+  reorderDocuments,
   restoreDocumentRevision,
   updateDocument,
+  updateDocumentCollection,
 } from '@/lib/app/content/admin/documents';
 import {
   getFoundationalDocument,
@@ -275,6 +277,117 @@ describe('a document’s draft', () => {
   });
 });
 
+describe('a document that moved, and whose words did not', () => {
+  /** Put it at the other end of the list, or give the collection another language. */
+  const moves: [string, () => Promise<unknown>][] = [
+    [
+      'the list was put in another order',
+      async () => {
+        const { documents } = await getDocumentsAdminView();
+        await reorderDocuments(
+          documents.map(({ id, revision }) => ({ id, revision })).reverse(),
+          'x'
+        );
+      },
+    ],
+    [
+      'the collection changed language',
+      async () => {
+        const { collection } = await getDocumentsAdminView();
+        const { title, version, updatedAt } = collection!;
+        await updateDocumentCollection({ title, version, locale: 'en-GB' }, updatedAt, 'x');
+      },
+    ],
+  ];
+  const DOCUMENT = 'the_heart_behind_lelanea';
+  const put = (words: DocumentWords, view: DocumentEditorView) =>
+    save(
+      req('PUT', `/${DOCUMENT}/draft`, {
+        words,
+        draft: refOf(view),
+        revisionRead: view.revision,
+      }),
+      of(DOCUMENT)
+    );
+  const publishFrom = (view: DocumentEditorView, revisionRead: number) =>
+    publish(
+      req('POST', `/${DOCUMENT}/publish`, { draft: refOf(view), revisionRead }),
+      of(DOCUMENT)
+    );
+
+  it.each(moves)('takes a save, warns of nothing and publishes: %s', async (_what, move) => {
+    const opened = await get(DOCUMENT);
+    await move();
+    expect((await get(DOCUMENT)).revision).toBeGreaterThan(opened.revision);
+
+    const saved = await answer<Answer>(await put({ ...opened.published, title: 'Mine' }, opened));
+    expect(saved.data.document.draft).toMatchObject({ behind: false, words: { title: 'Mine' } });
+
+    const view = await get(DOCUMENT);
+    expect(view.draft?.behind).toBe(false);
+    // Reviewed before it moved: what was reviewed is still what is there.
+    const published = await answer<Answer>(await publishFrom(view, opened.revision));
+    expect(published.data.document).toMatchObject({ published: { title: 'Mine' }, draft: null });
+  });
+
+  it('still refuses once its words have changed, wherever it was moved to', async () => {
+    const opened = await get(DOCUMENT);
+    await saveWords({ title: 'Mine' }, DOCUMENT);
+    await updateDocument(
+      DOCUMENT,
+      {
+        ...opened.published,
+        subtitle: 'Theirs',
+        renderStyle: null,
+        renderNote: null,
+        version: opened.version,
+      },
+      { revisionRead: opened.revision, askAgain: false, editorId: 'x' }
+    );
+    await moves[0][1]();
+
+    const view = await get(DOCUMENT);
+    expect(view.draft?.behind).toBe(true);
+    const refused = await answer(await publishFrom(view, opened.revision));
+    expect(refused.error?.details?.reason).toBe('revision_moved');
+
+    await discard(
+      req('DELETE', `/x/draft?draftId=${view.draft!.id}&draftVersion=${view.draft!.version}`),
+      of(DOCUMENT)
+    );
+    const late = await answer(await put({ ...opened.published, title: 'Late' }, opened));
+    expect(late.error?.details?.reason).toBe('revision_moved');
+    expect((await get(DOCUMENT)).draft).toBeNull();
+  });
+
+  it('takes a revision missing from the history for a change', async () => {
+    const opened = await get(DOCUMENT);
+    await change('appFoundationalDocument', { slug: DOCUMENT }, { revision: 2 });
+    const refused = await answer(await put({ ...opened.published, title: 'Mine' }, opened));
+    expect(refused.error?.details?.reason).toBe('revision_moved');
+  });
+});
+
+describe('the reader’s name, stored as text', () => {
+  it('is put right by publishing the document as it opens, and by any other save', async () => {
+    const { published } = await get();
+    const wrong = published.blocks.map((block, index) =>
+      index === 0 ? paragraph('Dear [first name], welcome.', block.section) : block
+    );
+    await change('appFoundationalDocument', { slug: MISSION }, { blocks: wrong });
+
+    const { data } = await saveWords({});
+    expect(data.document.draft?.words.blocks[0]).toMatchObject({
+      text: 'Dear {{first_name}}, welcome.',
+    });
+    await publishNow();
+    expect((await getFoundationalDocument(MISSION))?.blocks[0]).toMatchObject({
+      text: 'Dear {{first_name}}, welcome.',
+    });
+    expect((await getFoundationalDocument(MISSION))?.placeholders).toContain('{{first_name}}');
+  });
+});
+
 describe('publishing a document', () => {
   it('makes the draft what everyone reads, works out its values, and is audited', async () => {
     await saveWords({
@@ -434,6 +547,25 @@ describe('versions of a document', () => {
       mintedVersion: '1.3',
       document: { published: { title: original.title } },
     });
+  });
+
+  it('refuses to restore what is published already, and leaves the draft alone', async () => {
+    // Differs from what is published only by what tidying does.
+    const { blocks } = (await get()).published;
+    const [first, ...rest] = blocks;
+    if (first.type !== 'paragraph' || rest[0].type !== 'paragraph') throw new Error('paragraphs');
+    const joined = [{ ...first, text: `${first.text}\n\n${rest[0].text}` }, ...rest.slice(1)];
+    await change('appFoundationalDocumentRevision', { documentSlug: MISSION }, { blocks: joined });
+    expect((await restoreNow(1)).error).toMatchObject({
+      message: expect.stringMatching(/says the same as what is published now/),
+      details: { reason: 'nothing_to_restore' },
+    });
+
+    await saveWords({ title: 'Ours' });
+    const { draft } = await get();
+    expect((await restoreNow(1)).status).toBe(409);
+    expect((await get()).draft).toEqual(draft);
+    expect(audit.logAdminAction).not.toHaveBeenCalled();
   });
 
   it('answers 404 for a version, and a document, there never was', async () => {

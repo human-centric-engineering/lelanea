@@ -169,10 +169,50 @@ export function pageDefinition(id: string): PageDefinition | undefined {
   return PAGE_DEFINITIONS.find((page) => page.id === id);
 }
 
-/** A `text` field's paragraphs: a blank line starts a new one. */
+/**
+ * Words' paragraphs: a blank line starts a new one, and bold running across it
+ * goes on in the next.
+ */
 export function paragraphsOf(words: string): string[] {
-  return words
-    .split(/\n[^\S\n]*\n\s*/)
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph !== '');
+  return boldInEach(words.split(/\n[^\S\n]*\n\s*/).map((paragraph) => paragraph.trim())).filter(
+    (paragraph) => paragraph !== ''
+  );
+}
+
+/**
+ * Pieces of one text, each with its own `**` markers closed. Bold is drawn
+ * within one piece, so a pair split between two would show as asterisks.
+ *
+ * A piece with a marker left over opens bold, and the next with one left over
+ * closes it. One that nothing closes is only asterisks, and stays as typed.
+ */
+export function boldInEach(pieces: readonly string[]): string[] {
+  const next = [...pieces];
+  let open: number | null = null;
+  pieces.forEach((piece, index) => {
+    const markers = piece.split('**').length - 1;
+    if (markers % 2 === 0) {
+      // Bold of its own in between: the marker before was never an opening one.
+      if (markers > 0) open = null;
+    } else if (open === null) {
+      open = index;
+    } else {
+      for (let at = open; at <= index; at++) {
+        next[at] = bolded(next[at], at > open, at < index);
+      }
+      open = null;
+    }
+  });
+  return next;
+}
+
+/** `text` with bold opened at its start, closed at its end, or both, where there are words. */
+function bolded(text: string, opens: boolean, closes: boolean): string {
+  if (text.trim() === '') return text;
+  let marked = text;
+  // `**` with nothing after it would become `****`, which shows.
+  if (closes)
+    marked = /\*\*\s*$/.test(marked) && !opens ? marked.replace(/\s*\*\*\s*$/, '') : `${marked}**`;
+  if (opens) marked = /^\s*\*\*/.test(marked) ? marked.replace(/^\s*\*\*\s*/, '') : `**${marked}`;
+  return marked;
 }

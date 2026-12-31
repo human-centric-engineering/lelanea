@@ -182,10 +182,14 @@ export function sectionReadersOf(documentId: string): readonly SectionReader[] {
   return SECTION_READERS.filter((entry) => entry.document === documentId);
 }
 
+/** Whether a reader would see anything of this: a value left out for want of a name is not words. */
+const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text.replaceAll('{{first_name}}', ''));
+
 /**
- * Why these blocks would break a surface, or null. Checks every key code
- * selects by in this document is still present, and still has a heading where
- * the reader needs one.
+ * Why these blocks would break a surface, or null: what to put back in each
+ * section code selects by. Each must have words under it, since every reader
+ * shows them and `selectSectionText` throws without any, and a heading where
+ * the reader shows that too.
  */
 export function brokenSections(
   documentId: string,
@@ -193,21 +197,31 @@ export function brokenSections(
 ): string | null {
   const problems = sectionReadersOf(documentId).flatMap((entry) => {
     const inSection = blocks.filter((block) => block.section === entry.section);
+    const shownBy = `${entry.readers.join(', ')} ${entry.readers.length === 1 ? 'shows' : 'show'}`;
     if (inSection.length === 0) {
       return [
-        `section "${entry.section}" is gone, and ${entry.readers.join(', ')} select${entry.readers.length === 1 ? 's' : ''} it by that name`,
+        `The section "${entry.section}" is gone, and ${shownBy} it. Start a section with exactly that name at the words it should show.`,
       ];
     }
-    if (entry.needsHeading && !inSection.some((block) => block.type === 'heading')) {
-      return [
-        `section "${entry.section}" lost its heading, which ${entry.readers.join(', ')} shows`,
-      ];
+    const missing: string[] = [];
+    // The first one is the one shown.
+    const heading = inSection.find((block) => block.type === 'heading');
+    if (entry.needsHeading && !(heading && hasWords(heading.text))) {
+      missing.push(
+        `The section "${entry.section}" lost its heading, which ${shownBy}. Put a heading back in it.`
+      );
     }
-    return [];
+    const body = inSection.flatMap((block) =>
+      block.type === 'list' ? block.items : block.type === 'paragraph' ? [block.text] : []
+    );
+    if (!body.some(hasWords)) {
+      missing.push(
+        `The section "${entry.section}" has no words${heading ? ' under its heading' : ''}, and ${shownBy} them. Write at least one paragraph or list in it.`
+      );
+    }
+    return missing;
   });
-  return problems.length === 0
-    ? null
-    : `In "${documentId}", ${problems.join('; ')}. Keep those keys on the blocks you want those surfaces to show; renaming one needs the code that reads it to change in the same release.`;
+  return problems.length === 0 ? null : `In "${documentId}": ${problems.join(' ')}`;
 }
 
 /** What reads the journey's text: every tier and module row. */

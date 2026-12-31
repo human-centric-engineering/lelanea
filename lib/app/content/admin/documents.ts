@@ -79,7 +79,6 @@ import {
 import {
   changedFieldsOf,
   planKeyedImport,
-  stableJson,
   type KeyedPlan,
 } from '@/lib/app/content/admin/keyed-import';
 import {
@@ -108,9 +107,10 @@ import {
   toPlanSection,
   type Tx,
 } from '@/lib/app/content/admin/shared';
+import { blocksToKeep } from '@/lib/app/content/admin/document-draft';
 import { DOCUMENT_DRAFT } from '@/lib/app/content/admin/drafts';
 import type { DocumentEdit, DocumentCollectionEdit } from '@/lib/app/content/admin/validation';
-import { documentPlaceholders, tidyBlocks } from '@/lib/app/content/document-words';
+import { documentPlaceholders } from '@/lib/app/content/document-words';
 
 const categorySchema = z.enum(['onboarding', 'about', 'legal']);
 
@@ -195,10 +195,7 @@ function textChanged(before: DocumentFields, after: DocumentFields): boolean {
 
 /** The caller's next state, with everything worked out from its words. */
 function settled(before: DocumentFields, next: DocumentFields): DocumentFields {
-  // Words nobody changed stay exactly as stored, blank lines included.
-  const tidied = tidyBlocks(next.blocks);
-  const blocks =
-    stableJson(tidied) === stableJson(tidyBlocks(before.blocks)) ? before.blocks : tidied;
+  const blocks = blocksToKeep(next.blocks, before.blocks);
   return { ...next, blocks, placeholders: documentPlaceholders(blocks) };
 }
 

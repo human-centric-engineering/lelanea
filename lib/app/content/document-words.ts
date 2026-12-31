@@ -80,6 +80,15 @@ export function tidyBlocks(blocks: readonly Block[]): Block[] {
     : [{ type: 'paragraph', text: '', section: blocks[0]?.section ?? null }];
 }
 
+/**
+ * Whether stored words may be left as they are when tidying is all that would
+ * change them. A blank line may: every read splits it. The reader's name typed
+ * as text may not, because nothing fills it in until it is stored as the field.
+ */
+export function mayStayAsStored(blocks: readonly Block[]): boolean {
+  return blockTexts(blocks).every((text) => withMergeFields(text) === text);
+}
+
 /** The text of every block and list item, in order. */
 export function blockTexts(blocks: readonly Block[]): string[] {
   return blocks.flatMap((block) => (block.type === 'list' ? block.items : [block.text]));

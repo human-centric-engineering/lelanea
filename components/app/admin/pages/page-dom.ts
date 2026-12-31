@@ -11,7 +11,7 @@
  */
 
 import type { PageField } from '@/lib/app/content/page-definitions';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { boldInEach, paragraphsOf } from '@/lib/app/content/page-definitions';
 
 const FIELD = 'data-page-field';
 
@@ -119,7 +119,7 @@ export function readField(doc: Document, key: string): string {
 function fill(element: HTMLElement, words: string): void {
   const doc = element.ownerDocument;
   element.replaceChildren();
-  words.split('\n').forEach((line, index) => {
+  boldInEach(words.split('\n')).forEach((line, index) => {
     if (index > 0) element.append(doc.createElement('br'));
     for (const part of line.split(/(\*\*[^*]+\*\*)/)) {
       if (part === '') continue;

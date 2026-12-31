@@ -63,6 +63,11 @@ export interface DraftState<W, V extends DraftView<W>> {
   problem: string | null;
   /** The problem is that someone else's words are newer: saving again cannot help. */
   refused: boolean;
+  /**
+   * Nothing has been typed, yet what is stored would be put right by being
+   * published: `[first name]` as text, say, which nothing fills in.
+   */
+  correctable: boolean;
   /** Goes up each time `accept` replaces the words on screen. */
   accepted: number;
   change: (update: (words: W) => W) => void;
@@ -221,6 +226,7 @@ export function useDraft<W, V extends DraftView<W>>(
         words: wordsOf(next),
         problem: null,
         stopped: false,
+        used: false,
         generation: now.current.generation + 1,
       };
       setView(next);
@@ -259,7 +265,7 @@ export function useDraft<W, V extends DraftView<W>>(
   // Leaving with words not yet kept: the browser asks first.
   useEffect(() => {
     const ask = (event: BeforeUnloadEvent) => {
-      if (isDirty()) event.preventDefault();
+      if (now.current.used && isDirty()) event.preventDefault();
     };
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
@@ -285,8 +291,9 @@ export function useDraft<W, V extends DraftView<W>>(
 
   useEffect(
     () => () => {
-      const { problem: last, stopped } = now.current;
-      if (last?.refused || stopped || !isDirty()) return;
+      const { problem: last, stopped, used } = now.current;
+      // Looking at words that could be corrected is not changing them.
+      if (!used || last?.refused || stopped || !isDirty()) return;
       const kept = flush();
       leaving.add(kept);
       void kept.finally(() => leaving.delete(kept));
@@ -300,6 +307,7 @@ export function useDraft<W, V extends DraftView<W>>(
     status,
     problem: problem?.message ?? null,
     refused: problem?.refused ?? false,
+    correctable: status === 'saved' && view.draft === null && !isKept(words, view),
     accepted,
     change,
     flush,

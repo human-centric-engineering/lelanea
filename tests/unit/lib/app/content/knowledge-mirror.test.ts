@@ -299,6 +299,15 @@ describe('what is mirrored', () => {
     );
   });
 
+  it('leaves out a name with no comma before it', () => {
+    const text = renderMirrorText({
+      title: 'T',
+      subtitle: null,
+      blocks: [{ type: 'paragraph', text: 'Dear {{first_name}}, come in.', section: null }],
+    });
+    expect(text).toBe('# T\n\nDear come in.');
+  });
+
   it('leaves no merge field in any mirrored document of the real seed', () => {
     const initiation = seededDocumentRows().find((row) => row.slug === 'the_initiation');
     // The population carries the field, so its absence below is not free.

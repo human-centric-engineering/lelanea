@@ -36,6 +36,7 @@ import {
   deleteDraft,
   DOCUMENT_DRAFT,
   draftMoved,
+  nothingToRestore,
   requireDraft,
   storedDraft,
   writeDraft,
@@ -111,13 +112,40 @@ function draftWords(body: unknown, published: DocumentWords): DocumentWords {
   return documentWordsSchema.parse({ ...published, ...Object.fromEntries(parts) });
 }
 
+/** What a new reading order, or a new language for the collection, changes in a document. */
+const NOT_WORDS: readonly string[] = ['position', 'locale'];
+
+/**
+ * Whether a document has changed since `revision` in anything a draft holds.
+ * Moving it up the list counts as a revision too, and must not warn or refuse
+ * somebody who is writing. A gap in the history is taken as a change.
+ */
+async function changedSince(
+  client: Tx | typeof prisma,
+  row: AppFoundationalDocument,
+  revision: number
+): Promise<boolean> {
+  if (row.revision === revision) return false;
+  const since = await client.appFoundationalDocumentRevision.findMany({
+    where: { documentId: row.id, revision: { gt: revision } },
+    select: { changedFields: true },
+  });
+  return (
+    since.length !== row.revision - revision ||
+    since.some((past) => past.changedFields.some((field) => !NOT_WORDS.includes(field)))
+  );
+}
+
 async function toView(id: string): Promise<DocumentEditorView> {
   const row = await storedDocument(prisma, id);
   const [draft, nextVersion] = await Promise.all([
     storedDraft(prisma, draftOf(row)),
     row.requiresAcknowledgement ? nextDocumentVersion(prisma, row) : null,
   ]);
-  const emails = await editorEmails([draft?.editorId ?? null]);
+  const [emails, behind] = await Promise.all([
+    editorEmails([draft?.editorId ?? null]),
+    draft !== null && changedSince(prisma, row, draft.baseRevision),
+  ]);
   const published = wordsOf(row);
   return {
     id: row.slug,
@@ -129,7 +157,7 @@ async function toView(id: string): Promise<DocumentEditorView> {
       words: draftWords(draft.body, published),
       updatedAt: draft.updatedAt,
       editorEmail: draft.editorId === null ? null : (emails.get(draft.editorId) ?? null),
-      behind: draft.baseRevision !== row.revision,
+      behind,
     },
     version: row.version,
     requiresAcknowledgement: row.requiresAcknowledgement,
@@ -177,7 +205,7 @@ export async function saveDocumentDraft(
 ): Promise<DocumentEditorView> {
   await executeTransaction(async (tx) => {
     const row = await storedDocument(tx, id);
-    if (read.draft === null && row.revision !== read.revisionRead) {
+    if (read.draft === null && (await changedSince(tx, row, read.revisionRead))) {
       throw revisionMoved(`"${row.title}"`, row.revision, read.revisionRead);
     }
     await keepDraft(tx, row, words, read.draft, editorId);
@@ -221,7 +249,7 @@ export async function publishDocumentDraft(
 }> {
   const { changed, changes, mintedVersion } = await executeTransaction(async (tx) => {
     const row = await storedDocument(tx, id);
-    if (row.revision !== read.revisionRead) {
+    if (await changedSince(tx, row, read.revisionRead)) {
       throw revisionMoved(`"${row.title}"`, row.revision, read.revisionRead);
     }
     const draft = await requireDraft(tx, draftOf(row), read.draft);
@@ -251,7 +279,7 @@ export async function publishDocumentDraft(
         version: words.version || before.version,
         blocks: words.blocks,
       }),
-      { revisionRead: read.revisionRead, askAgain: read.askAgain, editorId }
+      { revisionRead: row.revision, askAgain: read.askAgain, editorId }
     );
     if (outcome.changed.length === 0) {
       throw new ConflictError(`"${row.title}" already says this. There is nothing to publish.`, {
@@ -276,7 +304,12 @@ export async function listDocumentVersions(id: string): Promise<DocumentVersionE
   return entries.map((entry) => ({ ...entry, version: labels.get(entry.revision) ?? '' }));
 }
 
-/** Put an old version's words into the draft, to be reviewed and published. */
+/**
+ * Put an old version's words into the draft, to be reviewed and published.
+ *
+ * @throws ConflictError when they are the published words: writing those would
+ *   delete the draft, and whatever anyone had in it.
+ */
 export async function restoreDocumentVersion(
   id: string,
   revision: number,
@@ -289,7 +322,13 @@ export async function restoreDocumentVersion(
       where: { documentId: row.id, revision },
     });
     if (!past) throw new NotFoundError(`"${row.title}" has no version ${revision}.`);
-    return keepDraft(tx, row, publishedDocumentWords(documentSnapshotOf(past)), read, editorId);
+    const words = publishedDocumentWords(documentSnapshotOf(past));
+    const published = wordsOf(row);
+    const kept = tidyDocumentWords(words, { published, version: row.version });
+    if (changedDocumentParts(published, kept).length === 0) {
+      throw await nothingToRestore(tx, draftOf(row), read, revision);
+    }
+    return keepDraft(tx, row, words, read, editorId);
   });
   return { view: await toView(id), changed };
 }

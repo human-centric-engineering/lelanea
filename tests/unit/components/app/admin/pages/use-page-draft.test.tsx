@@ -101,6 +101,31 @@ describe('saving while typing', () => {
   });
 });
 
+describe('words that publishing would put right', () => {
+  const stored = { ...view(null), published: { ...HOME, headline: 'Dear [first name]' } };
+
+  it('can be published as they are, and looking at them saves nothing', async () => {
+    const looked = start(stored);
+    expect(looked.result.current.correctable).toBe(true);
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(false);
+    looked.unmount();
+    await settle();
+    expect(put).not.toHaveBeenCalled();
+
+    const hook = start(stored);
+    put.mockResolvedValueOnce(ok({ ...view('Dear {{first_name}}'), published: stored.published }));
+    await act(async () => void (await hook.result.current.flush()));
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.correctable).toBe(false);
+  });
+
+  it('is not said of words that are right', () => {
+    expect(start().result.current.correctable).toBe(false);
+  });
+});
+
 describe('stopping, to show the latest words', () => {
   it('waits for the save in flight, and sends nothing typed after it', async () => {
     let answer!: (response: Response) => void;

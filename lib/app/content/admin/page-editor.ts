@@ -30,6 +30,7 @@ import { executeTransaction } from '@/lib/db/utils';
 import {
   deleteDraft,
   draftMoved,
+  nothingToRestore,
   PAGE_DRAFT,
   requireDraft,
   storedDraft,
@@ -321,7 +322,12 @@ export async function listPageHistory(id: string): Promise<PageRevisionEntry[]> 
   return entries.map((entry) => ({ ...entry, note: notes.get(entry.revision) ?? null }));
 }
 
-/** Put an old version's words into the draft, to be reviewed and published. */
+/**
+ * Put an old version's words into the draft, to be reviewed and published.
+ *
+ * @throws ConflictError when they are the published words: writing those would
+ *   delete the draft, and whatever anyone had in it.
+ */
 export async function restorePageVersion(
   id: string,
   revision: number,
@@ -333,9 +339,11 @@ export async function restorePageVersion(
     const stored = await storedPage(tx, page);
     const old = await tx.appPageRevision.findFirst({ where: { pageId: stored.id, revision } });
     if (!old) throw new NotFoundError(`${page.name} has no version ${revision}.`);
-    const words = onCurrentFields(page, old.words, stored.words);
+    const words = tidyPageWords(page, onCurrentFields(page, old.words, stored.words));
+    const changed = changedKeys(page, stored.words, words);
+    if (changed.length === 0) throw await nothingToRestore(tx, draftOf(page), read, revision);
     await keepDraft(tx, page, stored, words, read, editorId);
-    return changedKeys(page, stored.words, words);
+    return changed;
   });
   return { view: await toView(page), changed };
 }

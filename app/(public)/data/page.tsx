@@ -336,7 +336,7 @@ export default async function DataPage({ searchParams }: { searchParams?: PageSe
           <div>
             <Eyebrow as="p">coaching and therapy</Eyebrow>
             <h2 className="brand-display mt-[14px] text-[clamp(28px,3.1vw,38px)]">
-              {coachingHeading}
+              <InlineText text={applyFirstName(coachingHeading, null)} />
             </h2>
           </div>
           <AuthoredBlocks

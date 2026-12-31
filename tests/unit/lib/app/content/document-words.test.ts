@@ -105,6 +105,36 @@ describe('withParagraphs', () => {
   });
 });
 
+describe('bold that runs across a blank line', () => {
+  const p = (text: string): StoredDocumentBlock => ({ type: 'paragraph', text, section: null });
+  const split = (text: string) =>
+    withParagraphs([p(text)]).map((block) => (block.type === 'list' ? block.items : block.text));
+
+  it.each([
+    ['two paragraphs', 'It **is\n\nnot** so.', ['It **is**', '**not** so.']],
+    ['three', '**One\n\ntwo\n\nthree** four', ['**One**', '**two**', '**three** four']],
+    ['bold before and after', '**a** b **c\n\nd** e **f**', ['**a** b **c**', '**d** e **f**']],
+    ['nothing after the marker', 'One **\n\ntwo**', ['One', '**two**']],
+    ['nothing before the marker', '**One\n\n** two', ['**One**', 'two']],
+    ['a marker nothing closes', '5** rated\n\n**Really** good', ['5** rated', '**Really** good']],
+    ['one stray marker', 'One ** two\n\nthree', ['One ** two', 'three']],
+  ])('is bold in each: %s', (_what, text, pieces) => {
+    expect(split(text)).toEqual(pieces);
+    expect(blockTexts(tidyBlocks([p(text)]))).toEqual(pieces);
+  });
+
+  it('is bold in each part of a heading and of a list item', () => {
+    expect(
+      blockTexts(
+        withParagraphs([
+          { type: 'heading', level: 2, text: '**Care\n\nfirst** always', section: null },
+          { type: 'list', style: 'unordered', items: ['**One\n\ntwo**', 'x'], section: null },
+        ])
+      )
+    ).toEqual(['**Care**', '**first** always', '**One**', '**two**', 'x']);
+  });
+});
+
 describe('tidyBlocks', () => {
   it('stores [First Name] as the field that is filled in, in any block', () => {
     expect(

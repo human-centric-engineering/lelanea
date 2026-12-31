@@ -10,9 +10,9 @@ import { stableJson } from '@/lib/app/content/admin/keyed-import';
 import { brokenSections } from '@/lib/app/content/admin/readers';
 import { documentEditSchema } from '@/lib/app/content/admin/validation';
 import type { FoundationalDocumentDetail } from '@/lib/app/content/document-view';
-import { blockTexts, tidyBlocks } from '@/lib/app/content/document-words';
+import { blockTexts, mayStayAsStored, tidyBlocks } from '@/lib/app/content/document-words';
 import { withMergeFields } from '@/lib/app/content/page-words';
-import { storedDocumentBlockSchema } from '@/lib/app/content/schemas';
+import { storedDocumentBlockSchema, type StoredDocumentBlock } from '@/lib/app/content/schemas';
 
 const text = (max: number) => z.string().max(max);
 
@@ -84,10 +84,19 @@ export function tidyDocumentWords(
     next[key] = tidied === tidyLine(published[key]) ? published[key] : tidied;
   }
   if (next.version === version) next.version = '';
-  const blocks = tidyBlocks(words.blocks);
-  next.blocks =
-    stableJson(blocks) === stableJson(tidyBlocks(published.blocks)) ? published.blocks : blocks;
+  next.blocks = blocksToKeep(words.blocks, published.blocks);
   return next;
+}
+
+/** Typed blocks as they are stored: tidied, or as published if nobody changed them. */
+export function blocksToKeep(
+  typed: readonly StoredDocumentBlock[],
+  published: StoredDocumentBlock[]
+): StoredDocumentBlock[] {
+  const tidied = tidyBlocks(typed);
+  return mayStayAsStored(published) && stableJson(tidied) === stableJson(tidyBlocks(published))
+    ? published
+    : tidied;
 }
 
 /** The parts that differ, by key. Neither side is tidied here. */
@@ -130,6 +139,10 @@ export function documentProblems(id: string, words: DocumentWords): string[] {
   }
   if ([words.title, words.subtitle].some((value) => value.includes('{{'))) {
     problems.push('The title and subtitle cannot use a value that is filled in for each reader.');
+  }
+  // Pages print both as plain text, in tabs and links too.
+  if ([words.title, words.subtitle].some((value) => value.includes('**'))) {
+    problems.push('The title and subtitle cannot have bold in them. Take out the **.');
   }
   // Only the exact field is filled in, so `{{firstName}}` would be shown as typed.
   if (written.some((value) => value.replaceAll('{{first_name}}', '').includes('{{'))) {

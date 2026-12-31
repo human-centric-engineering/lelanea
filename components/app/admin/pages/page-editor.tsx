@@ -32,7 +32,12 @@ import { contentAdminPage } from '@/lib/app/content/admin/endpoint';
 import type { PageEditorView } from '@/lib/app/content/admin/page-editor';
 import { PAGES_ADMIN_PAGE } from '@/lib/app/content/admin/pages-endpoint';
 import type { PageDefinition, PageField } from '@/lib/app/content/page-definitions';
-import { MAX_FIELD_LENGTH, tidyWords, wordProblems } from '@/lib/app/content/page-words';
+import {
+  MAX_FIELD_LENGTH,
+  tidyPageWords,
+  tidyWords,
+  wordProblems,
+} from '@/lib/app/content/page-words';
 import { cn } from '@/lib/utils';
 
 export function PageEditor({
@@ -189,6 +194,7 @@ export function PageEditor({
           source={source}
           view={view}
           labelOf={(key) => page.fields.find((field) => field.key === key)?.label ?? key}
+          restored={(then) => tidyPageWords(page, then)}
           differs={(now, then) => changedFields(page, now, then).length > 0}
           compare={(now, then) => <Changes page={page} before={now} after={then} />}
           onClose={actions.close}

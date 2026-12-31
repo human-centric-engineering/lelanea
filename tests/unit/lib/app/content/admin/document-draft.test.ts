@@ -32,6 +32,15 @@ describe('tidyDocumentWords', () => {
     expect(tidied.blocks).toBe(published.blocks);
   });
 
+  it('corrects the reader’s name stored as text, however it was written', () => {
+    for (const token of ['[first name]', '[FIRST_NAME]', '[ First  Name ]']) {
+      const published = { ...mission, blocks: [paragraph(`Dear ${token}.`)] };
+      expect(tidyDocumentWords(published, { published, version: '1.1' }).blocks).toEqual([
+        paragraph('Dear {{first_name}}.'),
+      ]);
+    }
+  });
+
   it('splits blank lines and trims lines once something is changed', () => {
     const tidied = tidyDocumentWords(
       { ...mission, title: ' Ours ', blocks: [paragraph('Three.\n\nFour.')] },
@@ -83,6 +92,7 @@ describe('documentProblems', () => {
       /heading has no words/,
     ],
     ['a name in the title', { title: 'For {{first_name}}' }, /title and subtitle cannot/],
+    ['bold in the subtitle', { subtitle: 'A **bold** one' }, /cannot have bold/],
     ['a value nothing fills in', { blocks: [paragraph('{{firstName}}')] }, /nothing fills in/],
     [
       'a section in two places',
