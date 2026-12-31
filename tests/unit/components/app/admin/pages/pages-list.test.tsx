@@ -53,7 +53,8 @@ describe('PagesList', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'))
     ).toEqual(APP_SCREENS.map(({ id }) => `/admin/app/pages/${id}`));
-    expect(app.textContent).toMatch(/The pictures are sketches/);
+    // A picture each would use up the admin API's limit in a few visits.
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes('/app_'))).toEqual([]);
     expect(
       within(screen.getByRole('region', { name: 'Emails' })).getAllByRole('link')
     ).toHaveLength(2);

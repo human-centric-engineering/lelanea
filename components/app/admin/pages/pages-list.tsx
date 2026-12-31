@@ -27,7 +27,7 @@ const SURFACES: Record<PageSurface, { title: string; what: string; none: string 
   },
   app: {
     title: 'App',
-    what: 'Screens of the iPhone and Android App. They have their own words. The pictures are sketches.',
+    what: 'Screens of the iPhone and Android App. They have their own words.',
     none: 'No App screens yet. They appear here once the App has words of its own.',
   },
   email: { title: 'Emails', what: 'Messages sent to people.', none: 'No emails yet.' },
@@ -75,13 +75,18 @@ export function PagesList({ pages: initial }: { pages: readonly PageSummary[] })
                     key={page.id}
                     className="focus-within:ring-ring hover:border-foreground/40 relative overflow-hidden rounded-lg border focus-within:ring-2"
                   >
-                    <PageFrame
-                      page={page}
-                      screen={surface === 'app' ? 'phone' : 'computer'}
-                      title={`A picture of ${page.name}`}
-                      thumbnail
-                      className="h-52 border-b"
-                    />
+                    {/* No picture of an App screen: it would only be the editor's
+                        sketch, and each is a request against the admin API's
+                        limit, which a few visits to this list would use up. */}
+                    {surface !== 'app' && (
+                      <PageFrame
+                        page={page}
+                        screen="computer"
+                        title={`A picture of ${page.name}`}
+                        thumbnail
+                        className="h-52 border-b"
+                      />
+                    )}
                     <div className="space-y-1 p-4">
                       <div className="flex items-center justify-between gap-2">
                         <Link
