@@ -80,9 +80,10 @@ export function DocumentEditor({ initialView }: { initialView: DocumentEditorVie
         back={{ href: contentAdminPage('documents'), label: 'All documents' }}
         title={view.published.title}
         about={
-          view.requiresAcknowledgement
-            ? `Version ${view.version}. People agree to this before Lelanea opens for them.`
-            : `Version ${view.version}.`
+          <>
+            <code className="text-xs">{id}</code> · Version {view.version}.
+            {view.requiresAcknowledgement && ' People agree to this before Lelanea opens for them.'}
+          </>
         }
         draft={draft}
         actions={actions}

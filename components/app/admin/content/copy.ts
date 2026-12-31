@@ -22,7 +22,7 @@ export const COLLECTION_COPY: Readonly<
   documents: {
     title: 'Documents',
     description:
-      'The long pieces: the welcome, the mission, the disclaimer, the terms and the rest. Each is edited as a draft and published after a review.',
+      'The long pieces, such as the mission and the terms. Each is edited as a draft, and published after a review.',
     areas: [
       { name: 'The Initiation', description: 'The welcome statement, read at onboarding.' },
       { name: 'The Heart Behind Lelanea', description: 'The intent and mission.' },

@@ -549,6 +549,21 @@ _opens_ a sentence (the capital would be lost with the preceding word); no such
 line exists, and a third site would surface in the placeholder test above,
 which is the moment to revisit the function.
 
+**The list of them is worked out from the words, never typed** (t-201):
+`documentPlaceholders` on every admin save, and on every file read by the seed
+or an import, whose own `placeholders` are ignored. A list typed into a box and
+split at commas once stored `[Month Day, Year]` as two values. `[First Name]`
+typed in the words is stored as `{{first_name}}`, the only spelling that is
+filled in. `20261231100000_app_document_values_repair` put right the rows that
+had either fault.
+
+**A blank line inside a block starts a new paragraph.** Stored blocks that hold
+one are split when they are read (`withParagraphs`, in `toDocumentDetail`), so
+every page, the gate, the API and the knowledge mirror agree, and nobody's
+stored words are rewritten. The next time an admin changes the document's words,
+they are stored split. `toStoredDocument` is the row as it is, for the admin and
+the export.
+
 ## Rendering
 
 `components/app/content/authored-document.tsx` is the **only** place an authored
@@ -713,7 +728,8 @@ field by name, for the words that are not on the page and for a keyboard.
 | `app/api/v1/admin/app/pages/**`                | the routes, all `withAdminAuth`                                          |
 | `lib/app/content/page-preview.ts`              | whose words a page shows, and the marks the editor finds them by         |
 | `components/app/admin/pages/page-dom.ts`       | reading and writing words in the previewed page                          |
-| `components/app/admin/pages/use-page-draft.ts` | keeping the draft while someone types                                    |
+| `components/app/admin/drafts/use-draft.ts`     | keeping a draft while someone types, for a page and a document alike     |
+| `components/app/admin/pages/use-page-draft.ts` | a page's words as that hook keeps them                                   |
 
 - **Nothing goes live until Publish.** Typing and restoring write the draft. A
   draft that says what is published is deleted, so a draft always has changes.
@@ -748,6 +764,42 @@ field by name, for the words that are not on the page and for a keyboard.
 - **The preview runs no script, so it says so.** Its controls are out of the tab
   order, and `data-lit="false"` on the dotted lotus shows the flat flower.
 - Publish, restore and discard are in the audit log. A draft save is not.
+
+### Editing a long piece
+
+t-201. A foundational document opens at `/admin/app/content/documents/<id>`: its
+words first, "Shown in" beside them, its settings folded away. It has the same
+draft, review, publish, discard, versions and restore as a page, and every rule
+above about drafts holds for it.
+
+| Where                                      | What                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| `lib/app/content/admin/drafts.ts`          | the draft row and its lock, shared with pages                            |
+| `lib/app/content/admin/document-editor.ts` | draft, publish, discard, history, restore                                |
+| `lib/app/content/admin/document-draft.ts`  | what a draft holds, how typing is tidied, and why it cannot be published |
+| `app/api/v1/admin/app/documents/**`        | the routes, all `withAdminAuth`                                          |
+| `components/app/admin/drafts/`             | the header, review, versions and discard that pages and documents share  |
+| `components/app/admin/documents/`          | the document's screen, and its comparison, paragraph by paragraph        |
+
+- **Publishing goes through the documents service** (`writeDocumentIn`), so a
+  published draft keeps every rule a document write has.
+- **Changed words people agree to need a confirmation.** Publishing the
+  Disclaimer or the Terms is refused (409 `agreement_not_confirmed`) unless the
+  request says `askAgain`, which the review sends once its box is ticked. The
+  content API's own save and restore are held to it too. An import is not: its
+  file must carry a new version, and its preview is the confirmation.
+- **A draft never holds the published version label.** Empty means "the next one
+  if the words changed". A label the document has had before is refused
+  (`version_used`), and the next one skips past them, because whoever agreed to
+  that label would not be asked again. Restoring brings back words, not a label.
+- **Words nobody changed stay as stored.** Opening a document, or changing a
+  setting, does not split a stored blank line or tidy a title.
+- **"Shown in" is checked against the code.** `PLACES_BY_FILE` in `readers.ts`
+  lists which file shows which document;
+  `tests/unit/lib/app/content/admin/readers.test.ts` works the same out from the
+  loader calls and fails on any difference, on an address a file does not
+  answer, and on a call it cannot read. A page that shows part of a document
+  says so in its `borrows`.
 
 ## No authored sentence is typed into the public site
 
@@ -934,8 +986,8 @@ rewind), and each collection exports and imports as a file.
   (`SECTION_READERS`); renaming one is a code change to its reader. Any other key
   is free. `tests/unit/lib/app/content/admin/readers.test.ts` scans the code so a
   new reader cannot go unlisted.
-- **The Disclaimer and the Terms mint a new version when their words change.**
-  See [`gateway.md`](./gateway.md).
+- **The Disclaimer and the Terms mint a new version when their words change**,
+  once the admin confirms it ([above](#editing-a-long-piece)). See [`gateway.md`](./gateway.md).
 - **The journey is text only.** The roster owns structure, so nothing adds or
   removes a tier or module; clearing a module's subtitle is how its text is
   "removed". Every write re-registers the module definitions.
