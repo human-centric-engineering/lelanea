@@ -142,13 +142,20 @@ function pastTheHold(element: HTMLElement): HTMLInputElement {
 function slowFile(name: string) {
   const file = new File([''], name, { type: 'application/json' });
   let read: (text: string) => void = () => {};
+  let refuse: (reason: Error) => void = () => {};
   vi.spyOn(file, 'text').mockReturnValue(
-    new Promise<string>((resolve) => {
+    new Promise<string>((resolve, reject) => {
       read = resolve;
+      refuse = reject;
     })
   );
   return {
     file,
+    fail: () =>
+      act(async () => {
+        refuse(new Error('The file is gone.'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }),
     finish: (text: string) =>
       act(async () => {
         read(text);
@@ -515,10 +522,10 @@ describe('a preview that is overtaken', () => {
     await user.click(screen.getByRole('button', { name: 'Import content' }));
     expect(screen.queryByRole('checkbox', { name: 'Journey' })).toBeNull();
 
-    const bad = slowFile('bad.json');
-    await user.upload(screen.getByLabelText(FILE_INPUT), bad.file);
+    const gone = slowFile('gone.json');
+    await user.upload(screen.getByLabelText(FILE_INPUT), gone.file);
     await user.keyboard('{Escape}');
-    await bad.finish('{not json');
+    await gone.fail();
     await user.click(screen.getByRole('button', { name: 'Import content' }));
     expect(screen.queryByText(/That is not valid JSON/)).toBeNull();
   });

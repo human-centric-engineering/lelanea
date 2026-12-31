@@ -868,7 +868,18 @@ describe('ImportExportPanel', () => {
       expect(screen.getByRole('button', { name: 'Preview import' })).toBeEnabled();
     });
 
-    it('drops a preview when another file was chosen, and previews the new one', async () => {
+    it('drops a preview when another file was chosen', async () => {
+      const { user, answer } = await previewing();
+      await user.upload(
+        pastTheHold(screen.getByLabelText('Choose a file to import')),
+        jsonFile('{"documents":[1]}', 'other.json')
+      );
+      await answer(ok({ plan: CHANGE_PLAN }));
+      expectNoPlan();
+      expect(screen.getByRole('button', { name: 'Preview import' })).toBeEnabled();
+    });
+
+    it('keeps waiting for a newer preview when the first is refused late', async () => {
       const { user, answer } = await previewing();
       await user.upload(
         pastTheHold(screen.getByLabelText('Choose a file to import')),
