@@ -36,11 +36,7 @@ const STAGE_LOGO: React.ReactNode = null;
  * `hidden` would stop it sticking, and `clip-path` would leave the spare height
  * to scroll through.
  */
-export function StageScreen({
-  className,
-  children,
-  ...props
-}: React.ComponentPropsWithoutRef<'div'>) {
+export function StageScreen({ className, children, ...props }: React.ComponentProps<'div'>) {
   return (
     <div className={cn('relative isolate flex min-h-full flex-col', className)} {...props}>
       <div

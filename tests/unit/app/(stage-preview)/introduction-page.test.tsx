@@ -104,6 +104,29 @@ describe('the Invitation’s preview', () => {
   });
 });
 
+describe('the Heart page’s preview', () => {
+  const heart = pageDefinition('heart')!;
+
+  it('is at the address its page names, and draws the real stage from the draft', async () => {
+    expect(heart.previewPath).toBe('/app/introduction/heart');
+    draft.words = { mission_title: 'A drafted card' };
+    render(await open('heart'));
+    expect(screen.getByText('Stage 2 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /A drafted card/ })).toBeInTheDocument();
+  });
+
+  it('gives an admin somewhere to type each field that shows, even with all of them empty', async () => {
+    draft.words = Object.fromEntries(heart.fields.map(({ key }) => [key, '']));
+    render(await open('heart'));
+    expect(marked()).toEqual(heart.fields.filter((field) => !field.offPage).map(({ key }) => key));
+  });
+
+  it('is a 404 for anyone who is not an admin', async () => {
+    session.admin = false;
+    await expect(open('heart')).rejects.toThrow('404');
+  });
+});
+
 describe('Self-Inquiry’s preview', () => {
   const page = pageDefinition('self_inquiry')!;
 

@@ -309,7 +309,9 @@ in the database, so it runs after the journey's.
 copy, the AI's prompt and tool, docs and tests (owner ruling, 24 Sept 2026).
 `20261001100000_app_resource_kinds` renamed the earlier stored values on every
 existing database; `tests/unit/lib/app/resource-vocabulary.test.ts` fails the
-build if the old words come back.
+build if the old words come back. "Readings" is allowed in a sentence (owner
+ruling, 31 Dec 2026), as in the Heart page's line about Resources, and never as a
+kind.
 
 **Every served item carries its `revision`**, and every route's ETag covers the
 whole payload, so an edit to any row changes the ETag. A parity test per
@@ -780,7 +782,9 @@ field by name, for the words that are not on the page and for a keyboard.
 
 t-205. A stage of the introduction is a website page (`surface: 'desktop'`) that
 sits behind sign-in and shows once, so nothing public opens it. The Invitation is
-the first.
+the first, and the Heart Behind Lelanea (`heart`, t-206) the second. The Heart
+page's card titles also name the four pieces everywhere inside the app
+([`onboarding.md`](./onboarding.md#stage-2-the-heart-behind-lelanea-t-206)).
 
 - **Its definition has `previewPath`, not `path`.** The editor and the pages list
   fetch it there with `?words=draft`, as they fetch any page.

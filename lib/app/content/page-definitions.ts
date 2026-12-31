@@ -94,6 +94,26 @@ const drawn = (
   room: number
 ): PageField => ({ ...line(key, label, room), plain: true, sketch });
 
+/**
+ * A card on the Heart page. Its title is also the piece's name everywhere else
+ * inside the app (`lib/app/onboarding/heart.ts`), so the label says so.
+ */
+const card = <Key extends string>(key: Key, label: string) =>
+  [
+    {
+      key: `${key}_title`,
+      label: `${label}: title, and the piece’s name in Resources`,
+      shape: 'line',
+      room: 40,
+      plain: true,
+    },
+    { key: `${key}_line`, label: `${label}: line`, shape: 'line', room: 80, plain: true },
+  ] as const;
+
+/** A document a page opens whole. */
+const whole = (what: string, document: string) =>
+  ({ what, collection: 'documents', document, whole: true }) as const;
+
 const SEARCH = 'Shown by search engines and when the page is shared, not on the page.';
 
 export const PAGE_DEFINITIONS = [
@@ -193,6 +213,44 @@ export const PAGE_DEFINITIONS = [
         document: 'the_initiation',
         whole: true,
       },
+    ],
+  },
+  {
+    id: 'heart',
+    surface: 'desktop',
+    name: 'The Heart Behind Lelanea',
+    when: 'The second screen after joining. Each person sees it until they move on, then never again.',
+    previewPath: '/app/introduction/heart',
+    fields: [
+      { ...line('eyebrow', 'Small heading', 40), plain: true },
+      { ...line('headline', 'Headline', 50), plain: true },
+      { ...line('tagline', 'Line in italics', 90), plain: true },
+      { ...line('intro', 'Introduction', 160), plain: true },
+      ...card('intention', 'First card'),
+      ...card('mission', 'Second card'),
+      ...card('guide', 'Third card'),
+      ...card('lineage', 'Fourth card'),
+      { ...line('disclaimer_link', 'Link that opens the Disclaimer', 32), plain: true },
+      { ...line('terms_link', 'Link that opens the Terms', 32), plain: true },
+      { ...line('button', 'Button', 32), plain: true },
+      { ...line('resources_note', 'Line under the button', 100), plain: true },
+      {
+        ...line(
+          'close_piece',
+          'Button that closes a piece',
+          24,
+          'Shown at the top of a piece while it is open.'
+        ),
+        plain: true,
+      },
+    ],
+    borrows: [
+      whole('The piece the first card opens', 'the_heart_behind_lelanea'),
+      whole('The piece the second card opens', 'the_mission'),
+      whole('The piece the third card opens', 'about_the_creator'),
+      whole('The piece the fourth card opens', 'the_lineage_of_lelanea'),
+      whole('The Disclaimer', 'disclaimer'),
+      whole('The Terms of Use', 'terms_of_use'),
     ],
   },
   {

@@ -578,7 +578,12 @@ describe('versions of a document', () => {
 describe('what the editor is told', () => {
   it('is where the document is shown and which sections are locked', async () => {
     const view = await get('disclaimer');
-    expect(view.shownIn.map((place) => place.href)).toEqual(['/app/begin', '/disclaimer', '/data']);
+    expect(view.shownIn.map((place) => place.href)).toEqual([
+      null,
+      '/app/begin',
+      '/disclaimer',
+      '/data',
+    ]);
     expect(view.lockedSections.map((entry) => entry.section)).toContain('crisis');
     expect(view.requiresAcknowledgement).toBe(true);
     expect((await get()).nextVersion).toBeNull();

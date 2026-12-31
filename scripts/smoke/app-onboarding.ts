@@ -212,11 +212,7 @@ async function main(): Promise<void> {
     );
     check(
       (await recordFirstRunBeat(user.id, 'initiation')) === 'recorded',
-      'the Initiation is recorded'
-    );
-    check(
-      (await recordFirstRunBeat(user.id, 'read:the_mission')) === 'recorded',
-      'a skipped read is recorded'
+      'the Invitation is recorded'
     );
     check(
       (await recordFirstRunBeat(user.id, 'initiation')) === 'already',
@@ -225,12 +221,17 @@ async function main(): Promise<void> {
     const after = await getFirstRunProgress(user.id);
     check(
       after !== null &&
-        after.initiationShown &&
-        !pendingBeats(after).includes('initiation') &&
-        !pendingBeats(after).includes('read:the_mission') &&
-        pendingBeats(after).length === FIRST_RUN_BEATS.length - 2,
-      'a fresh read of the row resumes after them'
+        after.initiation &&
+        pendingBeats(after).length === FIRST_RUN_BEATS.length - 1 &&
+        !pendingBeats(after).includes('initiation'),
+      'a fresh read of the row resumes after it'
     );
+    check(
+      (await recordFirstRunBeat(user.id, 'heart')) === 'recorded',
+      'the Heart page is recorded'
+    );
+    const over = await getFirstRunProgress(user.id);
+    check(over !== null && pendingBeats(over).length === 0, 'nothing is left to show');
     const row = await prisma.userNodeState.findFirst({
       where: { journeyId, nodeKey: ONBOARDING_NODE_KEY },
     });
@@ -320,7 +321,7 @@ async function main(): Promise<void> {
       `a fresh read resumes at ${third.id}, with the revised answer`
     );
     check(
-      (await getFirstRunProgress(user.id))?.initiationShown === true,
+      (await getFirstRunProgress(user.id))?.initiation === true,
       'the first run’s beats survive the discovery beats on the same node'
     );
 

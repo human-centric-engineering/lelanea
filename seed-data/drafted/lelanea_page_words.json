@@ -1,7 +1,7 @@
 {
   "provenance": {
     "status": "mixed",
-    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build. The App screens’ words were drafted by the build, reusing the strapline and what the website already says in the same places. The Invitation’s words follow her layout of December 2026; its line for when the audio will not play, and the one that closes the statement, were drafted by the build."
+    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build. The App screens’ words were drafted by the build, reusing the strapline and what the website already says in the same places. The Invitation’s words follow her layout of December 2026; its line for when the audio will not play, and the one that closes the statement, were drafted by the build. The Heart page’s words follow her layout of December 2026; the names of its Disclaimer and Terms links, and of the button that closes a piece, were drafted by the build."
   },
   "pages": [
     {
@@ -48,6 +48,28 @@
         "player_failed": "The audio could not be played. Press play to try again, or read the welcome statement below.",
         "button": "Begin your exploration",
         "pace": "Move at your own pace."
+      }
+    },
+    {
+      "id": "heart",
+      "words": {
+        "eyebrow": "The Foundations",
+        "headline": "The Heart Behind Lelanea",
+        "tagline": "Every creation begins with an intention.",
+        "intro": "Explore the philosophy, people, and wisdom that have shaped this experience.",
+        "intention_title": "The Intention",
+        "intention_line": "The understanding from which Lelanea emerged.",
+        "mission_title": "The Mission",
+        "mission_line": "What we aspire to cultivate.",
+        "guide_title": "Meet Your Guide",
+        "guide_line": "The experiences and work behind Lelanea.",
+        "lineage_title": "The Lineage of Lelanea",
+        "lineage_line": "The wisdom that informs our exploration.",
+        "disclaimer_link": "Disclaimer",
+        "terms_link": "Terms of use",
+        "button": "Begin your self-exploration",
+        "resources_note": "These readings are always available to you in Resources.",
+        "close_piece": "Back"
       }
     },
     {

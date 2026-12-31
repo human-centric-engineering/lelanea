@@ -59,8 +59,8 @@ function documentsLoaded(file: string, text: string, argument: string): readonly
   if (kind) return [DOCUMENT_FOR_KIND[kind[1] as 'disclaimer' | 'terms']];
   const constant = new RegExp(`const ${argument} = '([a-z_]+)'`).exec(text);
   if (constant) return [constant[1]];
-  // An id from the address or the beat, which the file checks is one of the reads.
-  if (/^(id|readId)$/.test(argument) && text.includes('isOnboardingRead(id)')) {
+  // An id from the address, which the file checks is one of the reads.
+  if (argument === 'id' && text.includes('isOnboardingRead(id)')) {
     return ONBOARDING_READS;
   }
   throw new Error(`${file} loads a document by "${argument}": teach this test what that can be.`);
@@ -128,7 +128,7 @@ describe('where a document is shown', () => {
 
   it('opens a member’s own page at that document, and names a page that shows a part', () => {
     expect(documentPlaces('the_mission').map(({ name, href }) => [name, href])).toEqual([
-      ['The first visit after joining', null],
+      ['The Heart Behind Lelanea, the second screen after joining', null],
       ['The mission page', '/mission'],
       ['Its own page for members, opened from the resources drawer', '/app/read/the_mission'],
     ]);

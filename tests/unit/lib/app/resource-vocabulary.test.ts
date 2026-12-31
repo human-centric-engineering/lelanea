@@ -13,12 +13,14 @@
  * - **Everywhere we own** — code, copy, seed data, `content/`, our docs and our
  *   tests: the words for a moving picture, and "piece(s) of writing / reading".
  *   Neither has a legitimate use in this product.
- * - **In any file whose path names a resource**: "reading" as a kind — the
- *   plural, a quoted literal, or after an article or conjunction ("a reading",
- *   "and reading"). "Reading" as a verb and "reading time" are fine and stay.
- *   It is scoped because "readings" is the notes' own word for what the AI
- *   inferred (`notes-panel.tsx`), and the spend meter has a `'reading'` state;
- *   neither is a resource.
+ * - **In any file whose path names a resource**: "reading" as a kind — a quoted
+ *   literal, or after an article or conjunction ("a reading", "and reading").
+ *   "Reading" as a verb and "reading time" are fine and stay. It is scoped
+ *   because the spend meter has a `'reading'` state, which is not a resource.
+ *
+ * **"Readings" is allowed** (owner ruling, 31 December 2026): the Heart page
+ * says "These readings are always available to you in Resources." It is a word
+ * people read. It is still not a stored kind.
  *
  * ## What it leaves alone
  *
@@ -66,8 +68,7 @@ const EVERYWHERE: readonly RegExp[] = [/\bfilms?\b/i, /\bpieces? of (writing|rea
 
 /** Banned in a file whose path names a resource: "reading" used as the kind. */
 const IN_RESOURCE_FILES: readonly RegExp[] = [
-  /\breadings\b/i,
-  /['"`]reading['"`]/,
+  /['"`]readings?['"`]/,
   /\b(a|an|no|and|or|every|one|external)\s+reading\b(?!\s+(time|order|a\b|the\b|it\b))/i,
 ];
 
@@ -127,9 +128,13 @@ describe('the resource vocabulary', () => {
     expect(everywhere('Resources — films and reading')).toBe(true);
     expect(everywhere('one of her pieces of writing')).toBe(true);
     expect(inResource("kind: z.enum(['video', 'reading'])")).toBe(true);
-    expect(inResource('two videos and three readings')).toBe(true);
+    expect(inResource("kind: 'readings'")).toBe(true);
     expect(inResource('a reading is a document or a link')).toBe(true);
 
+    // The owner's line, and the word in a sentence anywhere.
+    expect(inResource('These readings are always available to you in Resources.')).toBe(false);
+    expect(inResource('two videos and three readings')).toBe(false);
+    expect(inResource('two films and three readings')).toBe(true);
     expect(inResource('its reading time as its length')).toBe(false);
     expect(inResource('reading a suggestion back')).toBe(false);
     expect(inResource('the documents in reading order')).toBe(false);
