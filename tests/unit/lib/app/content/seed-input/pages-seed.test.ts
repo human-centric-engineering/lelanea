@@ -89,11 +89,14 @@ describe('the Heart page’s words', () => {
   });
 });
 
+const BYPASS = "set_config('app.bypass_rls', 'on', true)\n";
+
 describe('the data migrations', () => {
   const sql = migration('20261230120100_app_page_words_data');
   const screensSql = migration('20261231110000_app_screen_words');
   const invitationSql = migration('20270101100000_app_invitation_words');
   const heartSql = migration('20270101110000_app_heart_words');
+  const selfInquirySql = migration('20270101120000_app_self_inquiry_name');
   const greetingSql = migration('20261230140000_app_welcome_email_greeting');
 
   it('leave an existing database with exactly what the seed writes', () => {
@@ -115,8 +118,11 @@ describe('the data migrations', () => {
     const heart = JSON.parse(quoted(heartSql, 't206')) as typeof embedded;
     expect(heart.map((page) => page.id)).toEqual(['heart']);
 
+    const selfInquiry = JSON.parse(quoted(selfInquirySql, 't207')) as typeof embedded;
+    expect(selfInquiry.map((page) => page.id)).toEqual(['self_inquiry']);
+
     const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
-    expect([...embedded, ...screens, ...invitation, ...heart].sort(byId)).toEqual(
+    expect([...embedded, ...screens, ...invitation, ...heart, ...selfInquiry].sort(byId)).toEqual(
       buildPagesSeed().sort(byId)
     );
   });
@@ -125,6 +131,8 @@ describe('the data migrations', () => {
     ['App screens', screensSql],
     ['the Invitation', invitationSql],
     ['the Heart page', heartSql],
+    // From its page insert on: what comes before it renames, and has its own test.
+    ['Self-Inquiry', `${BYPASS}${selfInquirySql.slice(selfInquirySql.indexOf('WITH "seed"'))}`],
   ])('add %s only where missing, and leave a fresh database to the seed', (_what, added) => {
     expect(added).toContain("set_config('app.bypass_rls', 'on', true)");
     // An org with no pages gets none: a row here would make the seed skip the rest.

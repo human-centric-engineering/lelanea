@@ -285,7 +285,7 @@ describe('what the edit routes accept', () => {
 
     expect((await getQuestionsAdminView()).module).toEqual({
       slug: 'onboarding',
-      name: 'Onboarding',
+      name: 'Self-Inquiry',
       coreSetOnly: true,
     });
     expect(readConfig).toHaveBeenCalledWith('onboarding');

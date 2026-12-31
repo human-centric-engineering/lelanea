@@ -1751,6 +1751,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         'tests/unit/lib/app/slots/taxonomy-store.test.ts',
         // The resource vocabulary guard (24 Sept 2026) — a tree scan.
         'tests/unit/lib/app/resource-vocabulary.test.ts',
+        // t-207 — members never meet "Onboarding", a tree scan.
+        'tests/unit/components/app/member-words.test.ts',
         // f-onboarding t-101 — definitions.ts stays out of the database, an
         // import-graph walk off disk.
         'tests/unit/lib/app/modules/client-safe.test.ts',
@@ -1816,6 +1818,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         'tests/unit/lib/app/voice/upload-scope.test.ts',
         'tests/unit/lib/app/slots/taxonomy-store.test.ts',
         'tests/unit/lib/app/resource-vocabulary.test.ts',
+        // t-207 — members never meet "Onboarding", a tree scan.
+        'tests/unit/components/app/member-words.test.ts',
         'tests/unit/lib/app/modules/client-safe.test.ts',
         'tests/unit/lib/app/org-id-check-roster.test.ts',
         'tests/unit/lib/app/memory/index-boundary.test.ts',

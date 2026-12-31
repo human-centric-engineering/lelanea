@@ -37,6 +37,11 @@ vi.mock('@/components/app/ui/consent-clearance', () => ({
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
+);
+vi.mock('@/lib/auth/utils', () => ({ hasRole: () => Promise.resolve(false) }));
+
 const loggerMock = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() }));
 vi.mock('@/lib/logging', () => ({ logger: loggerMock }));
 
@@ -46,11 +51,24 @@ import {
   DISCOVERY_ROUTE,
   Discovery,
   forgetDiscoveryPage,
-  type DiscoveryQuestionProps,
 } from '@/components/app/onboarding/discovery';
+import {
+  REFLECTION_COPY,
+  type DiscoveryQuestionProps,
+  type SelfInquiryContent,
+} from '@/components/app/onboarding/self-inquiry';
 import { DiscoveryView } from '@/components/app/onboarding/discovery-view';
 import { BEGIN_JOURNEY_COPY, BEGIN_JOURNEY_ROUTE } from '@/components/app/onboarding/begin-journey';
+import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
+
+const WORDS = await fakePageStore().getPageWords('self_inquiry');
+const CONTENT: SelfInquiryContent = {
+  words: WORDS,
+  marks: {},
+  privacy: paragraphsOf(WORDS.privacy),
+};
 
 const Q1: DiscoveryQuestionProps = {
   id: 'q1',
@@ -91,7 +109,8 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof Discovery>> = 
     skipped: [],
     partial: true,
     moduleHref: '/app/modules/onboarding',
-    moduleName: 'Onboarding',
+    moduleName: 'Self-Inquiry',
+    content: CONTENT,
     handedOff: false,
     ...overrides,
   };
@@ -105,13 +124,13 @@ beforeEach(() => {
 });
 
 describe('variant "first"', () => {
-  it('shows the preamble, the break-away line, and the first pending question, with its hint', () => {
+  it('shows the headings, the preamble, and the first pending question, with its hint', () => {
     render(<Discovery {...baseProps()} />);
 
     expect(
       screen.getByText('Before we go further, a few questions worth sitting with.')
     ).toBeInTheDocument();
-    expect(screen.getByText(DISCOVERY_COPY.breakAway('Onboarding'))).toBeInTheDocument();
+    expect(screen.getByText(WORDS.headline)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
     expect(screen.getByText(Q1.hint as string)).toBeInTheDocument();
   });
@@ -135,7 +154,7 @@ describe('variant "first"', () => {
       />
     );
     expect(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeInTheDocument();
-    expect(screen.getByText(BEGIN_JOURNEY_COPY.waiting('Onboarding'))).toBeInTheDocument();
+    expect(screen.getByText(BEGIN_JOURNEY_COPY.waiting('Self-Inquiry'))).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2, name: Q1.text })).toBeNull();
   });
 
@@ -157,7 +176,7 @@ describe('variant "first"', () => {
         })}
       />
     );
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.skip }));
+    await user.click(screen.getByRole('button', { name: WORDS.skip }));
     await user.click(await screen.findByRole('button', { name: BEGIN_JOURNEY_COPY.begin }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/app/modules/values'));
@@ -187,10 +206,10 @@ describe('variant "first"', () => {
       const user = userEvent.setup();
       render(<Discovery {...baseProps()} />);
 
-      const saveButton = screen.getByRole('button', { name: DISCOVERY_COPY.save });
+      const saveButton = screen.getByRole('button', { name: WORDS.button });
       expect(saveButton).toBeDisabled();
 
-      await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), '   ');
+      await user.type(screen.getByLabelText(WORDS.reflection_label), '   ');
       expect(saveButton).toBeDisabled();
     });
 
@@ -198,8 +217,8 @@ describe('variant "first"', () => {
       const user = userEvent.setup();
       render(<Discovery {...baseProps()} />);
 
-      await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'The mess got too big.');
-      await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+      await user.type(screen.getByLabelText(WORDS.reflection_label), 'The mess got too big.');
+      await user.click(screen.getByRole('button', { name: WORDS.button }));
 
       await waitFor(() =>
         expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument()
@@ -215,16 +234,16 @@ describe('variant "first"', () => {
       const user = userEvent.setup();
       render(<Discovery {...baseProps()} />);
 
-      await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'Kept on failure');
-      await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+      await user.type(screen.getByLabelText(WORDS.reflection_label), 'Kept on failure');
+      await user.click(screen.getByRole('button', { name: WORDS.button }));
 
       const banner = await screen.findByRole('alert');
-      expect(within(banner).getByText(DISCOVERY_COPY.notSaved)).toBeInTheDocument();
-      expect(within(banner).getByText(DISCOVERY_COPY.saveFailed)).toBeInTheDocument();
+      expect(within(banner).getByText(REFLECTION_COPY.notSaved)).toBeInTheDocument();
+      expect(within(banner).getByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
       // Still on the same question, with the words intact and re-enabled.
       expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
-      expect(screen.getByLabelText(DISCOVERY_COPY.answerLabel)).toHaveValue('Kept on failure');
-      expect(screen.getByRole('button', { name: DISCOVERY_COPY.save })).not.toBeDisabled();
+      expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('Kept on failure');
+      expect(screen.getByRole('button', { name: WORDS.button })).not.toBeDisabled();
     });
 
     it('shows the APIClientError message for a 400', async () => {
@@ -232,12 +251,12 @@ describe('variant "first"', () => {
       const user = userEvent.setup();
       render(<Discovery {...baseProps()} />);
 
-      await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'Anything');
-      await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+      await user.type(screen.getByLabelText(WORDS.reflection_label), 'Anything');
+      await user.click(screen.getByRole('button', { name: WORDS.button }));
 
       const banner = await screen.findByRole('alert');
       expect(within(banner).getByText('That answer is too long.')).toBeInTheDocument();
-      expect(within(banner).queryByText(DISCOVERY_COPY.saveFailed)).toBeNull();
+      expect(within(banner).queryByText(REFLECTION_COPY.saveFailed)).toBeNull();
     });
   });
 
@@ -245,18 +264,18 @@ describe('variant "first"', () => {
     it('shows no textarea until yes or no is chosen', () => {
       render(<Discovery {...baseProps({ questions: [Q3] })} />);
       expect(screen.queryByRole('textbox')).toBeNull();
-      expect(screen.getByRole('radio', { name: DISCOVERY_COPY.yes })).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: DISCOVERY_COPY.no })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: REFLECTION_COPY.yes })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: REFLECTION_COPY.no })).toBeInTheDocument();
     });
 
     it('choosing Yes prompts the yes follow-up and posts branch "yes"', async () => {
       const user = userEvent.setup();
       render(<Discovery {...baseProps({ questions: [Q3] })} />);
 
-      await user.click(screen.getByRole('radio', { name: DISCOVERY_COPY.yes }));
+      await user.click(screen.getByRole('radio', { name: REFLECTION_COPY.yes }));
       const box = screen.getByLabelText(Q3.followUp!.ifYes);
       await user.type(box, 'It went badly.');
-      await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+      await user.click(screen.getByRole('button', { name: WORDS.button }));
 
       await waitFor(() => expect(post).toHaveBeenCalled());
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
@@ -273,10 +292,10 @@ describe('variant "first"', () => {
       const user = userEvent.setup();
       render(<Discovery {...baseProps({ questions: [Q3] })} />);
 
-      await user.click(screen.getByRole('radio', { name: DISCOVERY_COPY.no }));
+      await user.click(screen.getByRole('radio', { name: REFLECTION_COPY.no }));
       const box = screen.getByLabelText(Q3.followUp!.ifNo);
       await user.type(box, 'Never got around to it.');
-      await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+      await user.click(screen.getByRole('button', { name: WORDS.button }));
 
       await waitFor(() => expect(post).toHaveBeenCalled());
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
@@ -295,7 +314,7 @@ describe('variant "first"', () => {
       const user = userEvent.setup();
       render(<Discovery {...baseProps({ questions: [Q1, Q2] })} />);
 
-      await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.skip }));
+      await user.click(screen.getByRole('button', { name: WORDS.skip }));
 
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
         body: { action: 'skip', questionId: 'q1' },
@@ -305,7 +324,7 @@ describe('variant "first"', () => {
 
     it('is not offered on a core question', () => {
       render(<Discovery {...baseProps({ questions: [Q4] })} />);
-      expect(screen.queryByRole('button', { name: DISCOVERY_COPY.skip })).toBeNull();
+      expect(screen.queryByRole('button', { name: WORDS.skip })).toBeNull();
     });
   });
 
@@ -314,7 +333,7 @@ describe('variant "first"', () => {
       const user = userEvent.setup();
       const first = render(<Discovery {...baseProps()} />);
 
-      await user.click(first.getByRole('button', { name: DISCOVERY_COPY.leave }));
+      await user.click(first.getByRole('button', { name: WORDS.return_later }));
 
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, { body: { action: 'leave' } });
       expect(first.container.firstChild).toBeNull();
@@ -328,18 +347,17 @@ describe('variant "first"', () => {
 });
 
 describe('a set that does not allow partial completion', () => {
-  it('offers no Skip, no Leave, and no break-away line', () => {
+  it('offers no Skip and no way to leave', () => {
     render(<Discovery {...baseProps({ partial: false })} />);
     expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: DISCOVERY_COPY.skip })).toBeNull();
-    expect(screen.queryByRole('button', { name: DISCOVERY_COPY.leave })).toBeNull();
-    expect(screen.queryByText(DISCOVERY_COPY.breakAway('Onboarding'))).toBeNull();
+    expect(screen.queryByRole('button', { name: WORDS.skip })).toBeNull();
+    expect(screen.queryByRole('button', { name: WORDS.return_later })).toBeNull();
   });
 
   it('offers no Skip in the module area either', () => {
     render(<Discovery {...baseProps({ variant: 'module', partial: false })} />);
     expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: DISCOVERY_COPY.skip })).toBeNull();
+    expect(screen.queryByRole('button', { name: WORDS.skip })).toBeNull();
   });
 });
 
@@ -348,9 +366,9 @@ describe('the answer box', () => {
     const user = userEvent.setup();
     render(<Discovery {...baseProps({ moduleName: 'Beginnings' })} />);
 
-    expect(screen.getByLabelText(DISCOVERY_COPY.answerLabel)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.answerHelpLabel }));
-    expect(await screen.findByText(DISCOVERY_COPY.answerHelp('Beginnings'))).toBeInTheDocument();
+    expect(screen.getByLabelText(WORDS.reflection_label)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: REFLECTION_COPY.helpLabel }));
+    expect(await screen.findByText(REFLECTION_COPY.help('Beginnings'))).toBeInTheDocument();
   });
 });
 
@@ -374,7 +392,7 @@ describe('variant "offer"', () => {
     await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt }));
 
     expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
-    expect(screen.getByLabelText(DISCOVERY_COPY.answerLabel)).toBeInTheDocument();
+    expect(screen.getByLabelText(WORDS.reflection_label)).toBeInTheDocument();
   });
 
   it('links to the module the set names, by its name', () => {
@@ -439,11 +457,11 @@ describe('variant "module"', () => {
 
       expect(screen.queryByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeNull();
       await user.click(screen.getByRole('button', { name: new RegExp(Q2.text) }));
-      const box = screen.getByLabelText(DISCOVERY_COPY.answerLabel);
+      const box = screen.getByLabelText(WORDS.reflection_label);
       expect(box).toHaveValue('Slow mornings.');
       await user.clear(box);
       await user.type(box, 'Slow mornings, and the walk after.');
-      await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.saveRevision }));
+      await user.click(screen.getByRole('button', { name: REFLECTION_COPY.saveRevision }));
 
       await waitFor(() =>
         expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
@@ -479,13 +497,13 @@ describe('variant "module"', () => {
 
     await user.click(screen.getByRole('button', { name: new RegExp(Q1.text) }));
 
-    const box = screen.getByLabelText(DISCOVERY_COPY.answerLabel);
+    const box = screen.getByLabelText(WORDS.reflection_label);
     expect(box).toHaveValue('because');
     // A revision uses "Save", not "Save and continue".
-    const saveButton = screen.getByRole('button', { name: DISCOVERY_COPY.saveRevision });
-    expect(screen.queryByRole('button', { name: DISCOVERY_COPY.save })).toBeNull();
+    const saveButton = screen.getByRole('button', { name: REFLECTION_COPY.saveRevision });
+    expect(screen.queryByRole('button', { name: WORDS.button })).toBeNull();
     // No skip button on an already-answered question.
-    expect(screen.queryByRole('button', { name: DISCOVERY_COPY.skip })).toBeNull();
+    expect(screen.queryByRole('button', { name: WORDS.skip })).toBeNull();
 
     await user.clear(box);
     await user.type(box, 'because, revised');
@@ -506,7 +524,7 @@ describe('variant "module"', () => {
 
     await user.click(screen.getByRole('button', { name: new RegExp(Q3.text) }));
 
-    expect(screen.getByRole('radio', { name: DISCOVERY_COPY.yes })).toBeChecked();
+    expect(screen.getByRole('radio', { name: REFLECTION_COPY.yes })).toBeChecked();
     expect(screen.getByLabelText(Q3.followUp!.ifYes)).toHaveValue('it went badly');
   });
 
@@ -521,7 +539,7 @@ describe('variant "module"', () => {
     );
 
     expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: DISCOVERY_COPY.skip })).toBeNull();
+    expect(screen.queryByRole('button', { name: WORDS.skip })).toBeNull();
     expect(screen.queryByText(DISCOVERY_COPY.allBehind)).toBeNull();
     expect(screen.getByText(DISCOVERY_COPY.skippedWaiting)).toBeInTheDocument();
   });
@@ -537,8 +555,8 @@ describe('variant "module"', () => {
       />
     );
 
-    await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'Quiet mornings.');
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'Quiet mornings.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
 
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 2, name: Q4.text })).toBeInTheDocument()
@@ -568,8 +586,8 @@ describe('variant "module"', () => {
     post.mockResolvedValueOnce({ version: 1 });
     const first = render(<Discovery {...moduleProps()} />);
 
-    await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'Written here.');
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'Written here.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
     await waitFor(() => expect(post).toHaveBeenCalled());
     first.unmount();
 
@@ -583,7 +601,7 @@ describe('variant "module"', () => {
       />
     );
     await user.click(screen.getByRole('button', { name: new RegExp(Q1.text) }));
-    expect(screen.getByLabelText(DISCOVERY_COPY.answerLabel)).toHaveValue('Revised on the phone.');
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('Revised on the phone.');
   });
 
   it('keeps its own save over the server props it was rendered from', async () => {
@@ -594,10 +612,10 @@ describe('variant "module"', () => {
     );
 
     await user.click(screen.getByRole('button', { name: new RegExp(Q1.text) }));
-    const box = screen.getByLabelText(DISCOVERY_COPY.answerLabel);
+    const box = screen.getByLabelText(WORDS.reflection_label);
     await user.clear(box);
     await user.type(box, 'New.');
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.saveRevision }));
+    await user.click(screen.getByRole('button', { name: REFLECTION_COPY.saveRevision }));
     await waitFor(() => expect(post).toHaveBeenCalled());
     first.unmount();
 
@@ -606,15 +624,15 @@ describe('variant "module"', () => {
       <Discovery {...moduleProps({ answers: { q1: { words: 'Old.' } }, versions: { q1: 1 } })} />
     );
     await user.click(screen.getByRole('button', { name: new RegExp(Q1.text) }));
-    expect(screen.getByLabelText(DISCOVERY_COPY.answerLabel)).toHaveValue('New.');
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('New.');
   });
 
   it('does not ask an answered question again on a remount, even with stale server props', async () => {
     const user = userEvent.setup();
     const first = render(<Discovery {...moduleProps()} />);
 
-    await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'because');
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'because');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument()
     );
@@ -627,6 +645,271 @@ describe('variant "module"', () => {
     expect(screen.queryByRole('heading', { level: 2, name: Q1.text })).toBeNull();
     const q1Row = screen.getByRole('button', { name: new RegExp(Q1.text) });
     expect(within(q1Row).getByText(DISCOVERY_COPY.answered)).toBeInTheDocument();
+  });
+});
+
+describe('Back', () => {
+  const box = () => screen.getByLabelText(WORDS.reflection_label);
+  const press = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+    user.click(screen.getByRole('button', { name }));
+
+  it('opens the question before with its saved answer, and is not on the first', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ answers: { q1: { words: 'What I saved.' } } })} />);
+    await press(user, WORDS.back);
+
+    expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toHaveFocus();
+    expect(box()).toHaveValue('What I saved.');
+    expect(screen.queryByRole('button', { name: WORDS.back })).toBeNull();
+    // An answered question is changed, not skipped.
+    expect(screen.queryByRole('button', { name: WORDS.skip })).toBeNull();
+  });
+
+  it('goes on from a saved change to the question that was next', async () => {
+    const user = userEvent.setup();
+    render(
+      <Discovery
+        {...baseProps({
+          answers: { q1: { words: 'One.' }, q2: { words: 'Two.' } },
+          versions: { q1: 1, q2: 1 },
+        })}
+      />
+    );
+    await press(user, WORDS.back);
+    await press(user, WORDS.back);
+    await user.type(box(), ' And more.');
+    await press(user, WORDS.button);
+
+    expect(await screen.findByRole('heading', { level: 2, name: Q3.text })).toBeInTheDocument();
+    expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, {
+      body: { action: 'answer', questionId: 'q1', answer: 'One. And more.' },
+    });
+  });
+
+  it('keeps what was typed and not saved, says so, and sends none of it', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
+    await user.type(box(), 'Half a thought');
+    await press(user, WORDS.back);
+    expect(box()).toHaveValue('One.');
+    expect(screen.queryByText(REFLECTION_COPY.restored)).toBeNull();
+
+    await press(user, REFLECTION_COPY.returnToPlace);
+    expect(box()).toHaveValue('Half a thought');
+    expect(screen.getByText(REFLECTION_COPY.restored)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+
+    // Saved, it is no longer something unsaved to bring back.
+    await press(user, WORDS.button);
+    await screen.findByRole('heading', { level: 2, name: Q3.text });
+    await press(user, WORDS.back);
+    expect(box()).toHaveValue('Half a thought');
+    expect(screen.queryByText(REFLECTION_COPY.restored)).toBeNull();
+  });
+
+  it('never brings one person’s unsaved words back to another', async () => {
+    const user = userEvent.setup();
+    const first = render(<Discovery {...baseProps()} />);
+    await user.type(box(), 'Mine');
+    first.unmount();
+    render(<Discovery {...baseProps({ userId: 'user_2' })} />);
+    expect(box()).toHaveValue('');
+  });
+
+  it('gives a way on from a question skipped before it became core', async () => {
+    const user = userEvent.setup();
+    render(
+      <Discovery {...baseProps({ questions: [{ ...Q1, core: true }, Q2], skipped: ['q1'] })} />
+    );
+    await press(user, WORDS.back);
+    expect(screen.queryByRole('button', { name: WORDS.skip })).toBeNull();
+    await press(user, REFLECTION_COPY.returnToPlace);
+    expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+  });
+});
+
+describe('the headings, the preamble and the privacy statement', () => {
+  const privacy = () => screen.queryByRole('region', { name: /answers are kept and used/ });
+
+  it('show before the first question, and the headings never again', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps()} />);
+    expect(screen.getByText('Stage 3 of 3')).toBeInTheDocument();
+    expect(privacy()).toHaveTextContent(CONTENT.privacy[0]);
+
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'First.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
+    await screen.findByRole('heading', { level: 2, name: Q2.text });
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(
+      screen.queryByText('Before we go further, a few questions worth sitting with.')
+    ).toBeNull();
+    expect(privacy()).toBeNull();
+  });
+
+  it('keep the statement up until something is answered, however the person got there', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Discovery {...baseProps()} />);
+    await user.click(screen.getByRole('button', { name: WORDS.skip }));
+    expect(privacy()).toBeInTheDocument();
+    unmount();
+
+    render(<Discovery {...baseProps({ variant: 'offer', skipped: ['q1'] })} />);
+    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt }));
+    expect(privacy()).toBeInTheDocument();
+  });
+
+  it('always have the statement in the module’s own area', () => {
+    const { unmount } = render(<Discovery {...baseProps({ variant: 'module' })} />);
+    const question = screen.getByRole('heading', { level: 2, name: Q1.text });
+    expect(privacy()!.compareDocumentPosition(question)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    unmount();
+    render(<Discovery {...baseProps({ variant: 'module', answers: { q1: { words: 'a' } } })} />);
+    expect(privacy()).toBeInTheDocument();
+  });
+});
+
+describe('the place in the set, and the words written', () => {
+  it('is worked out from the set, apart from the question’s own number', () => {
+    render(<Discovery {...baseProps({ questions: [Q2, Q4], answers: { q2: { words: 'a' } } })} />);
+    expect(screen.getByText('Question 04')).toBeInTheDocument();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    expect(screen.getByTestId('discovery-progress')).toHaveStyle({ width: '100%' });
+  });
+
+  it('counts words as they are typed', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps()} />);
+    expect(screen.getByText('0 words')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'one');
+    expect(screen.getByText('1 word')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(WORDS.reflection_label), ' more ');
+    expect(screen.getByText('2 words')).toBeInTheDocument();
+  });
+
+  it('holds a long question and a short one with a hint', () => {
+    const long = `${'A long first paragraph. '.repeat(8)}\n\nAnd a second.`;
+    const { unmount } = render(
+      <Discovery {...baseProps({ questions: [{ ...Q2, text: long }] })} />
+    );
+    const size = () => screen.getByRole('heading', { level: 2 }).className;
+    const longSize = size();
+    expect(longSize).toContain('whitespace-pre-line');
+    unmount();
+    render(<Discovery {...baseProps({ questions: [Q1] })} />);
+    expect(size()).not.toBe(longSize);
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveAccessibleDescription(
+      `${Q1.hint} ${WORDS.no_length}`
+    );
+  });
+});
+
+describe('save and return later', () => {
+  it('saves what is typed, then leaves', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Discovery {...baseProps()} />);
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'So far.');
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await waitFor(() => expect(container.firstChild).toBeNull());
+    expect(post.mock.calls.map(([, init]) => init.body)).toEqual([
+      { action: 'answer', questionId: 'q1', answer: 'So far.' },
+      { action: 'leave' },
+    ]);
+  });
+
+  it('stays, with the words, when they do not save', async () => {
+    post.mockRejectedValue(new Error('offline'));
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps()} />);
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'So far.');
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('So far.');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves even when what it saved was the last answer, and offers the journey next time', async () => {
+    const user = userEvent.setup();
+    const props = baseProps({ questions: [Q1] });
+    const { container, unmount } = render(<Discovery {...props} />);
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'The last one.');
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await waitFor(() => expect(container.firstChild).toBeNull());
+    unmount();
+
+    render(<Discovery {...props} />);
+    expect(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeInTheDocument();
+  });
+
+  it('saves what was typed on another question too, and stays when that fails', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />
+    );
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'Left on two.');
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+
+    post.mockRejectedValueOnce(new Error('offline'));
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await waitFor(() => expect(container.firstChild).toBeNull());
+    expect(post.mock.calls.slice(1).map(([, init]) => init.body)).toEqual([
+      { action: 'answer', questionId: 'q2', answer: 'Left on two.' },
+      { action: 'leave' },
+    ]);
+  });
+
+  it('does not leave as though a saved answer had gone when its box is emptied', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    await user.clear(screen.getByLabelText(WORDS.reflection_label));
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    expect(screen.getByText(REFLECTION_COPY.emptied)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('says so on the question the person is on when another one’s words fail', async () => {
+    // Both have something to save: the failure comes before this one moves on.
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ variant: 'offer', skipped: ['q1'] })} />);
+    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt }));
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'On one.');
+    await user.click(screen.getByRole('button', { name: REFLECTION_COPY.returnToPlace }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'On two.');
+    post.mockRejectedValueOnce(new Error('offline'));
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+
+    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('On two.');
+  });
+
+  it('takes no more words while a save is on its way, so none are lost', async () => {
+    let land: (value: unknown) => void = () => undefined;
+    post.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps()} />);
+    const box = screen.getByLabelText(WORDS.reflection_label);
+    await user.type(box, 'Sent.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
+    await user.type(box, ' Too late.');
+    expect(box).toHaveValue('Sent.');
+    land({ version: 1 });
+    expect(await screen.findByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+  });
+
+  it('writes no new version of an answer nobody changed', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, { body: { action: 'leave' } });
   });
 });
 
@@ -660,90 +943,106 @@ describe('DiscoveryView', () => {
     };
   }
 
-  it('offers the step into the journey on /app when the position is finished', () => {
+  it('offers the step into the journey on /app when the position is finished', async () => {
     render(
-      <DiscoveryView
-        userId="user_1"
-        where="app"
-        state={stateFor({
+      await DiscoveryView({
+        userId: 'user_1',
+        where: 'app',
+        state: stateFor({
           answers: { q1: { words: 'a' }, q2: { words: 'b' }, q3: { words: 'c', branch: 'no' } },
           position: { next: null, skipped: ['q4'], finished: true },
           started: true,
-        })}
-      />
+        }),
+      })
     );
     expect(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeInTheDocument();
   });
 
-  it('renders nothing on /app once the journey has begun', () => {
+  it('renders nothing on /app once the journey has begun', async () => {
     const { container } = render(
-      <DiscoveryView
-        userId="user_1"
-        where="app"
-        state={stateFor({
+      await DiscoveryView({
+        userId: 'user_1',
+        where: 'app',
+        state: stateFor({
           position: { next: null, skipped: [], finished: true },
           started: true,
           handedOff: true,
-        })}
-      />
+        }),
+      })
     );
     expect(container.firstChild).toBeNull();
   });
 
-  it('is the "first" variant on /app before the first sitting', () => {
-    render(<DiscoveryView userId="user_1" where="app" state={stateFor({ started: false })} />);
-    // "first" shows the preamble and the break-away line, and no offer card.
-    expect(screen.getByText(DISCOVERY_COPY.breakAway('Onboarding'))).toBeInTheDocument();
+  it('is the "first" variant on /app before the first sitting', async () => {
+    render(
+      await DiscoveryView({ userId: 'user_1', where: 'app', state: stateFor({ started: false }) })
+    );
+    // "first" shows the headings, and no offer card.
+    expect(screen.getByText(WORDS.headline)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: DISCOVERY_COPY.answerIt })).toBeNull();
   });
 
-  it('is the "offer" variant on /app after the first sitting', () => {
-    render(<DiscoveryView userId="user_1" where="app" state={stateFor({ started: true })} />);
+  it('is the "offer" variant on /app after the first sitting', async () => {
+    render(
+      await DiscoveryView({ userId: 'user_1', where: 'app', state: stateFor({ started: true }) })
+    );
     expect(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt })).toBeInTheDocument();
-    expect(screen.queryByText(DISCOVERY_COPY.breakAway('Onboarding'))).toBeNull();
+    expect(screen.queryByText(WORDS.headline)).toBeNull();
   });
 
-  it('is the "module" variant in Onboarding\'s own area, regardless of position', () => {
+  it('is the "module" variant in Onboarding\'s own area, regardless of position', async () => {
     render(
-      <DiscoveryView
-        userId="user_1"
-        where="module"
-        state={stateFor({
+      await DiscoveryView({
+        userId: 'user_1',
+        where: 'module',
+        state: stateFor({
           answers: { q1: { words: 'a' }, q3: { words: 'b', branch: 'yes' } },
           position: { next: null, skipped: ['q2', 'q4'], finished: true },
           started: true,
-        })}
-      />
+        }),
+      })
     );
     expect(screen.getByTestId('discovery-module')).toBeInTheDocument();
     // Nothing unasked is left, so the first skipped question is open.
     expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
   });
 
-  it('asks again on a return, without the preamble, when partial completion is off', () => {
+  it('asks again on a return, without the preamble, when partial completion is off', async () => {
     const state = stateFor({ started: true });
     state.set.pacing.allowPartialCompletion = false;
-    render(<DiscoveryView userId="user_1" where="app" state={state} />);
+    render(await DiscoveryView({ userId: 'user_1', where: 'app', state: state }));
 
     expect(screen.queryByRole('button', { name: DISCOVERY_COPY.answerIt })).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
     expect(screen.queryByText(state.set.preamble.text)).toBeNull();
-    expect(screen.queryByRole('button', { name: DISCOVERY_COPY.leave })).toBeNull();
+    expect(screen.queryByRole('button', { name: WORDS.return_later })).toBeNull();
   });
 
-  it('links to the area of the module the set names', () => {
+  it('links to the area of the module the set names', async () => {
     const state = stateFor({ started: true });
     state.set.moduleSlug = 'curiosity-of-self';
-    render(<DiscoveryView userId="user_1" where="app" state={state} />);
+    render(await DiscoveryView({ userId: 'user_1', where: 'app', state: state }));
 
     const link = screen.getByRole('link', { name: DISCOVERY_COPY.goTo('Curiosity of self') });
     expect(link).toHaveAttribute('href', '/app/modules/curiosity-of-self');
   });
 
-  it('renders nothing for a set with no questions', () => {
+  it('renders nothing, and says so in the log, when the screen’s words cannot be read', async () => {
+    vi.spyOn(fakePageStore(), 'getPageWords').mockRejectedValueOnce(new Error('no row'));
+    expect(await DiscoveryView({ userId: 'user_1', where: 'app', state: stateFor() })).toBeNull();
+    expect(loggerMock.error).toHaveBeenCalledOnce();
+
+    vi.spyOn(fakePageStore(), 'getPageWords').mockRejectedValueOnce(new Error('no row'));
+    render(await DiscoveryView({ userId: 'user_1', where: 'module', state: stateFor() }));
+    expect(screen.getByText(/could not be shown just now/)).toBeInTheDocument();
+  });
+
+  it('renders nothing for a set with no questions', async () => {
     const state = stateFor();
     state.set.questions = [];
-    const { container } = render(<DiscoveryView userId="user_1" where="module" state={state} />);
+    const { container } = render(
+      await DiscoveryView({ userId: 'user_1', where: 'module', state: state })
+    );
     expect(container.firstChild).toBeNull();
   });
 });

@@ -102,7 +102,6 @@ import {
   runFacilitationTurn,
   type FacilitationTurnExtras,
 } from '@/lib/framework/facilitation/agents/turn-hook';
-import { getRegisteredModule } from '@/lib/framework/modules/registry';
 import { JOURNEY_EVENT_TYPE } from '@/lib/framework/facilitation/journey/vocabulary';
 import { readJourneyNodeStates } from '@/lib/app/onboarding/first-run-store';
 import { handedOffFrom } from '@/lib/app/onboarding/hand-off-state';
@@ -129,7 +128,7 @@ import { REPLY_NOT_LINKED } from '@/lib/app/agent/turn-record';
 import { markAgentOpened } from '@/lib/app/agent/turn-intake';
 import { getNotes } from '@/lib/app/slots/notes';
 import { readKeptSynopsisOfSession, type KeptSynopsisText } from '@/lib/app/journey-record/record';
-import { fallbackModuleName } from '@/lib/app/modules/definitions';
+import { moduleNameFor } from '@/lib/app/modules/name';
 
 /**
  * What the AI is asked, as the person's side of the recap turn. Written here,
@@ -441,11 +440,6 @@ async function readNotes(userId: string, prior: PriorSession): Promise<NoteLine[
     }));
 }
 
-/** A module's name for a step: the registered one, or one spelled from its slug. */
-function moduleName(slug: string): string {
-  return getRegisteredModule(slug)?.name ?? fallbackModuleName(slug);
-}
-
 /**
  * The journey's steps since the session began, oldest first, as sentences:
  * entering a module and moving on from one. "Moved on from" rather than
@@ -467,7 +461,7 @@ async function readJourneySteps(userId: string, prior: PriorSession): Promise<st
   return events.reverse().flatMap((event) => {
     const slug = event.moduleSlug ?? event.nodeKey;
     if (!slug) return [];
-    const name = moduleName(slug);
+    const name = moduleNameFor(slug);
     return [
       event.type === JOURNEY_EVENT_TYPE.nodeEntered ? `began ${name}` : `moved on from ${name}`,
     ];

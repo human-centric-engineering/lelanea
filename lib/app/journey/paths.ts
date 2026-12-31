@@ -27,8 +27,11 @@ export const LAST_MODULE_STORAGE_KEY = 'lelanea.workspace.lastModule';
  *
  * Per browser, like everything else about where a reader has been, because
  * there is no per-user journey yet to hold it.
+ *
+ * `.v2` since t-207: an entry stores its label, so a list kept under the old key
+ * would go on saying "Onboarding" until that module was opened again.
  */
-export const RECENTS_STORAGE_KEY = 'lelanea.workspace.recents';
+export const RECENTS_STORAGE_KEY = 'lelanea.workspace.recents.v2';
 
 /** How many the strip keeps. The design shows a handful and scrolls the rest. */
 export const RECENTS_MAX = 5;

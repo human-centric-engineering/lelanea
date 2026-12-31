@@ -338,7 +338,7 @@ async function main(): Promise<void> {
         contextType: FACILITATION_CONTEXT_TYPE,
         contextId: CONVERSATION_SEAT,
         message:
-          'In the onboarding questions I wrote something about where I feel most like myself. What did I write? Quote my own words back to me.',
+          'In the Self-Inquiry questions I wrote something about where I feel most like myself. What did I write? Quote my own words back to me.',
       })
     );
     if (turn.errorCode) {

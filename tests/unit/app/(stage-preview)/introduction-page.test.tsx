@@ -6,7 +6,7 @@
  * every field that shows on it.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ admin: true }));
@@ -30,6 +30,25 @@ vi.mock('@/lib/app/content/admin/page-editor', () => ({
   }),
 }));
 
+const HER_QUESTIONS = [
+  { id: 'q1', number: 1, text: 'Her question?', core: true },
+  { id: 'q2', number: 2, text: 'Another?', core: true },
+];
+const asked = vi.hoisted(() => ({ questions: [] as unknown[] }));
+const apiPost = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api/client')>();
+  return { ...actual, apiClient: { ...actual.apiClient, post: apiPost } };
+});
+vi.mock('@/lib/app/onboarding/discovery-slots', () => ({
+  getDiscoverySet: () =>
+    Promise.resolve({
+      moduleSlug: 'onboarding',
+      preamble: { style: 'italic', text: 'Her preamble.' },
+      questions: asked.questions,
+    }),
+}));
+
 import StagePreviewPage from '@/app/(stage-preview)/app/introduction/[stage]/page';
 import { pageDefinition, type PageId } from '@/lib/app/content/page-definitions';
 import { fakePageStore } from '@/tests/helpers/app/content-stores';
@@ -45,6 +64,7 @@ const marked = () =>
 
 beforeEach(() => {
   session.admin = true;
+  asked.questions = HER_QUESTIONS;
   draft.words = {};
   fakePageStore().reset();
 });
@@ -104,5 +124,48 @@ describe('the Heart page’s preview', () => {
   it('is a 404 for anyone who is not an admin', async () => {
     session.admin = false;
     await expect(open('heart')).rejects.toThrow('404');
+  });
+});
+
+describe('Self-Inquiry’s preview', () => {
+  const page = pageDefinition('self_inquiry')!;
+
+  it('is at the address its page names, on the third stage, with Lelañea’s words marked', async () => {
+    expect(page.previewPath).toBe('/app/introduction/self_inquiry');
+    render(await open('self_inquiry'));
+    expect(screen.getByText('Stage 3 of 3')).toBeInTheDocument();
+    // Edited with the questions, so the editor says where and does not offer to type.
+    for (const words of ['Her preamble.', 'Her question?']) {
+      expect(screen.getByText(words)).toHaveAttribute('data-page-borrowed', 'questions');
+    }
+  });
+
+  it('gives an admin somewhere to type each field that shows, even with all of them empty', async () => {
+    draft.words = Object.fromEntries(page.fields.map(({ key }) => [key, '']));
+    render(await open('self_inquiry'));
+    expect(marked()).toEqual(page.fields.filter((field) => !field.offPage).map(({ key }) => key));
+  });
+
+  it('still shows the headings when there are no questions to show', async () => {
+    asked.questions = [];
+    render(await open('self_inquiry'));
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('saves nothing', async () => {
+    render(await open('self_inquiry'));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Tried out.' } });
+    for (const button of ['Save and continue', 'Save and return later', 'Skip for now', 'Back']) {
+      const control = screen.getByRole('button', { name: button });
+      await waitFor(() => expect(control).toBeEnabled());
+      fireEvent.click(control);
+    }
+    expect(apiPost).not.toHaveBeenCalled();
+  });
+
+  it('is a 404 for a member', async () => {
+    session.admin = false;
+    await expect(open('self_inquiry')).rejects.toThrow('404');
   });
 });

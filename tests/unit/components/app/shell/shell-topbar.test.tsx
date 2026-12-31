@@ -89,7 +89,7 @@ describe('ShellTopbar — what it must not invent', () => {
 
   it('shows a pill per module this browser actually opened, most recent first', () => {
     window.localStorage.setItem(
-      'lelanea.workspace.recents',
+      'lelanea.workspace.recents.v2',
       JSON.stringify([
         { slug: 'boundaries', label: '02 · Boundaries', tier: 'foundations' },
         { slug: 'values', label: '01 · Values', tier: 'foundations' },

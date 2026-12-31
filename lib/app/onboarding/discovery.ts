@@ -140,6 +140,11 @@ export function readAnswer(value: string, branches: boolean): DiscoveryAnswer {
   return { words: value };
 }
 
+/** How many words `text` holds, for the count under the answer. */
+export function wordCount(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
 // ============================================================================
 // Position
 // ============================================================================
@@ -175,6 +180,27 @@ export function discoveryPosition(
     next,
     skipped: questions.filter((q) => skipped.has(q.id) && !answered.has(q.id)).map((q) => q.id),
     finished: next === null,
+  };
+}
+
+/**
+ * Where `questionId` stands in `questions`, the current set in order: its place
+ * from 1, how many there are, and the question before it. A place in the set and
+ * nothing else: not how many are answered. `null` for one not in the set.
+ *
+ * The place is not the question's number, which is the whole set's own and keeps
+ * its gaps when only the Core Set is asked.
+ */
+export function placeInSet(
+  questions: readonly PositionQuestion[],
+  questionId: string
+): { place: number; of: number; previous: string | null } | null {
+  const index = questions.findIndex((q) => q.id === questionId);
+  if (index === -1) return null;
+  return {
+    place: index + 1,
+    of: questions.length,
+    previous: questions[index - 1]?.id ?? null,
   };
 }
 

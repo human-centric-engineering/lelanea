@@ -192,6 +192,14 @@ export const leafAlwaysRunTests: AppAlwaysRunTest[] = [
       'through no module graph.',
   },
   {
+    path: 'tests/unit/components/app/member-words.test.ts',
+    reason:
+      'fails when a string a member could be shown says "Onboarding": they meet ' +
+      '"Self-Inquiry" (f-introduction t-207). It reads the components, pages and ' +
+      'emails off disk and imports none of them, so a new component with the old ' +
+      'word on it is invisible to a scoped run.',
+  },
+  {
     path: 'tests/unit/lib/app/modules/client-safe.test.ts',
     reason:
       'fails when lib/app/modules/definitions.ts, which client components ' +

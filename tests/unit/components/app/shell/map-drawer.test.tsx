@@ -115,15 +115,15 @@ describe('MapDrawerBody — what the map holds', () => {
     const panel = mapPanel();
     const tiers = within(panel).getAllByRole('heading', { level: 3 });
     expect(tiers.map((h) => h.textContent?.trim())).toEqual([
-      'Onboarding',
+      'Self-Inquiry',
       'Foundations',
       'Inner Authority',
       'Embodied Relationship',
       'Integration & Expansion',
     ]);
     expect(rows()).toHaveLength(17);
-    // Onboarding sits in its own tier, first.
-    const onboarding = within(panel).getByRole('region', { name: 'Onboarding' });
+    // Self-Inquiry sits in its own tier, first.
+    const onboarding = within(panel).getByRole('region', { name: 'Self-Inquiry' });
     expect(within(onboarding).getAllByRole('link')).toHaveLength(1);
   });
 
@@ -197,7 +197,7 @@ describe('MapDrawerBody — what the map holds', () => {
       <>
         <ShellRail />
         <Drawers />
-        <BeginJourney waiting={false} moduleName="Onboarding" />
+        <BeginJourney waiting={false} moduleName="Self-Inquiry" />
       </>
     );
     await openMap();
@@ -235,7 +235,7 @@ describe('MapDrawerBody — what the map holds', () => {
       <>
         <ShellRail />
         <Drawers />
-        <BeginJourney waiting={false} moduleName="Onboarding" />
+        <BeginJourney waiting={false} moduleName="Self-Inquiry" />
       </>
     );
     // The map is open and still loading when the journey is begun.
@@ -265,7 +265,7 @@ describe('MapDrawerBody — what the map holds', () => {
     // orange arc must be named in something else.
     expect(TIER_INKS.embodied_relationship).not.toBe('var(--color-accent-ink)');
 
-    const heading = within(mapPanel()).getByRole('heading', { name: /onboarding/i });
+    const heading = within(mapPanel()).getByRole('heading', { name: /self-inquiry/i });
     expect(heading.className).toContain('lowercase');
     expect(heading.getAttribute('style')).toContain('--color-status-green-ink');
 

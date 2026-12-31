@@ -49,6 +49,7 @@ describe('PagesList', () => {
       '/admin/app/pages/data',
       '/admin/app/pages/invitation',
       '/admin/app/pages/heart',
+      '/admin/app/pages/self_inquiry',
     ]);
     expect(within(web).getByText('Draft')).toBeInTheDocument();
     expect(within(web).getByText(/by admin@example\.com/)).toBeInTheDocument();

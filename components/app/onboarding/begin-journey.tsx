@@ -23,7 +23,7 @@ const begunSchema = z.object({ next: z.string().startsWith('/app/') });
  * what is not there. No counts.
  */
 export const BEGIN_JOURNEY_COPY = {
-  eyebrow: 'onboarding',
+  eyebrow: 'self-inquiry',
   heading: 'Begin the journey',
   done: 'That is the last of the discovery questions. Thank you for what you wrote.',
   waiting: (module: string) =>
@@ -49,6 +49,7 @@ export const BEGIN_JOURNEY_COPY = {
 export function BeginJourney({
   waiting,
   moduleName,
+  block = false,
   beforeBegin,
   onBegun,
 }: {
@@ -56,6 +57,8 @@ export function BeginJourney({
   waiting: boolean;
   /** The module that holds the questions, by name. */
   moduleName: string;
+  /** The button is a stage's main one: the panel's full width. */
+  block?: boolean;
   /** Awaited before the post: whatever the server must have first. */
   beforeBegin?: () => Promise<void>;
   /** Called once the journey has begun, before navigating. */
@@ -104,7 +107,7 @@ export function BeginJourney({
         </Banner>
       ) : null}
       <div>
-        <Button type="button" size="lg" disabled={busy} onClick={() => void begin()}>
+        <Button type="button" size="lg" block={block} disabled={busy} onClick={() => void begin()}>
           {BEGIN_JOURNEY_COPY.begin}
         </Button>
       </div>
