@@ -1,5 +1,10 @@
 # Onboarding: the first-run sequence
 
+**Members meet it as "Self-Inquiry"** (t-207): the module, its stage on the map,
+the questions and the emails never say "Onboarding", and neither does the AI. The
+code keeps `onboarding` for the slug, the seat, the routes and these docs. See
+[the name](#the-name-self-inquiry-t-207).
+
 Description §3.9: the app welcomes, orients, gates and listens, then hands the
 person into the journey. §15 builds it one piece at a time, and this doc grows
 with it. What exists so far:
@@ -19,6 +24,7 @@ with it. What exists so far:
 | What has been shown, per person       | `lib/app/onboarding/first-run*.ts`                                                  | t-103 |
 | The reads in the shell                | `app/(lelanea)/app/read/[id]/page.tsx`                                              | t-103 |
 | The questions, asked and resumable    | `components/app/onboarding/discovery*.tsx`                                          | t-104 |
+| Stage 3: Self-Inquiry, its parts      | `components/app/onboarding/self-inquiry*.tsx`, `use-reflection.ts`                  | t-207 |
 | Answers, skips, where a person is     | `lib/app/onboarding/discovery*.ts`                                                  | t-104 |
 | The write route                       | `app/api/v1/app/onboarding/discovery`                                               | t-104 |
 | The answers in the conversation       | `lib/app/onboarding/answers-context.ts`                                             | t-105 |
@@ -115,6 +121,60 @@ It is the first beat, still recorded as `initiation_shown_at`.
 When Lelañea's logo is ready, set `STAGE_LOGO` in `stage.tsx` and all three
 stages show it. Do not draw a stand-in.
 
+## Stage 3: the Beginning of Self-Inquiry (t-207)
+
+The discovery questions, on the stage's panel at `/app`. The same question, without
+the panel, is in the module's own area. `discovery.tsx` decides which question is
+asked and what saving does; `self-inquiry.tsx` draws it.
+
+- **The screen's words are a page's**, `self_inquiry`. The questions and the
+  preamble are Lelañea's and are edited with the questions, which the page editor
+  says when they are clicked.
+- **The headings and the preamble show once**, before the first question.
+- **The place in the set** ("3 of 30") is worked out by `placeInSet` from the set
+  being asked. It is not the question's number, which keeps its gaps under the
+  Core Set, and it says nothing about how many are answered.
+- **Back** opens the question before with its saved answer. Saving there, or "Go to
+  where I left off", returns to the first question still ahead. An answered question
+  is changed, never skipped.
+- **Text typed and not saved** is kept in the page's memory by `useReflection` when
+  someone goes back, skips or opens another question, and shown again with a line
+  saying it is not saved. A reload loses it. t-208 is what will save it.
+- **Save and return later** saves what is typed as the answer, then leaves. If it
+  does not save, the person stays, with their words.
+- **A question's shape is hers.** A long one is set smaller, and a line break in
+  the question, its hint or the preamble is kept.
+
+### What it says about answers
+
+The statement is on the screen until something has been answered, wherever that
+happens, and always in the module's area. **Every claim must be true of the code.**
+Changing one of these means changing the words, in the page editor:
+
+| It says                                           | Because                                                                                                                             |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Lelanea, the AI, reads your answers               | `answers-context.ts` puts them in every turn                                                                                        |
+| Kept until you remove them or delete your account | no job deletes a slot value; `deleteNote` (`lib/app/slots/delete-note.ts`) wipes every version; the foreign key cascades on erasure |
+| You can change one, and earlier versions are kept | `answerDiscoveryQuestion` appends a version and never overwrites                                                                    |
+| An administrator can reveal them, on record       | the slot browser masks `sensitive` values, and revealing writes `framework.slot_values.reveal` to the audit log                     |
+
+## The name: Self-Inquiry (t-207)
+
+- **The module's row owns it**, and the stage's label is its own row, both edited in
+  the admin. `20270101120000_app_self_inquiry_name` moved each only where it still
+  said "Onboarding".
+- **A sentence that names the module uses `moduleNameFor(slug)`**
+  (`lib/app/modules/name.ts`): the row's name, or `fallbackModuleName` when it could
+  not be read, which knows this one slug does not spell its name.
+- **The AI is told** to say the module's name and never the key, on every seat of
+  the voice agent (`questionsNameNote` in `lib/app/voice/context-contributor.ts`),
+  because the journey tools return map keys.
+- **The address stays `/app/modules/onboarding`.** It is the slug that journeys,
+  answers, the map and the journey filter are keyed by, and the shell reads the open
+  module out of it, so a second address would need translating in each of those.
+- `tests/unit/components/app/member-words.test.ts` fails on the old word in any
+  string a member could be shown.
+
 ## The discovery questions: asked, then offered, and always in Onboarding (t-104)
 
 The source asks that the questions not be rushed (`pacing.rushDiscouraged`,
@@ -122,9 +182,8 @@ The source asks that the questions not be rushed (`pacing.rushDiscouraged`,
 person wants. Owner ruling, 30 Sept 2026, on where they live:
 
 - **The first sitting is on `/app`**, straight after the last read: the
-  preamble, a line saying they can break away any time and come back through
-  Onboarding on the map, then each question in turn. **Leave for now** hands
-  back the conversation.
+  headings and the preamble, then each question in turn. **Save and return
+  later** hands back the conversation.
 - **A return to `/app` offers the next question; it does not ask it.** A
   card shows the question with **Answer it** and **Not now**. Not now leaves
   the conversation until the app is next loaded (a reload, or a new visit),
@@ -141,7 +200,7 @@ person wants. Owner ruling, 30 Sept 2026, on where they live:
   Skipped questions wait in Onboarding's area; they are not pushed again.
 - **When the set does not allow partial completion**
   (`pacing.allowPartialCompletion` off in the admin's Questions panel), there
-  is no Skip, no Leave and no break-away line, and the route refuses a skip
+  is no Skip and no way to leave, and the route refuses a skip
   or a leave. A return to `/app` asks the next question again rather than
   offering it, without the preamble.
 - **The answer box** has a `<FieldHelp>`: there is no right length or right

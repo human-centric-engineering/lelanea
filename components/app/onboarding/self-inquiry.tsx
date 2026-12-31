@@ -184,8 +184,7 @@ export function Reflection({
   moduleName: string;
   /** Said on the button in place of the page's own, where saving does not go on. */
   saveLabel?: string;
-  /** `leaving`: saved on the way out, so nothing should open after it. */
-  onSave: (answer: DiscoveryAnswer, leaving: boolean) => Promise<void>;
+  onSave: (answer: DiscoveryAnswer) => Promise<void>;
   onBack?: () => void;
   onSkip?: () => void;
   onLeave?: () => void;
@@ -205,11 +204,11 @@ export function Reflection({
   const ready = words.trim().length > 0 && (!followUp || branch !== undefined);
 
   /** Whether the words landed. */
-  const save = async (leaving: boolean): Promise<boolean> => {
+  const save = async (): Promise<boolean> => {
     setSaving(true);
     setRefusal(null);
     try {
-      await onSave({ words: words.trim(), ...(followUp && branch ? { branch } : {}) }, leaving);
+      await onSave({ words: words.trim(), ...(followUp && branch ? { branch } : {}) });
       reflection.settle();
       return true;
     } catch (caught) {
@@ -230,7 +229,7 @@ export function Reflection({
 
   /** Save and return later: what is typed is saved first, and a failure keeps them here. */
   const leave = async (): Promise<void> => {
-    if (ready && reflection.changed && !(await save(true))) return;
+    if (ready && reflection.changed && !(await save())) return;
     onLeave?.();
   };
 
@@ -242,7 +241,7 @@ export function Reflection({
       data-testid={`discovery-question-${question.id}`}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !saving) void save(false);
+        if (ready && !saving) void save();
       }}
     >
       <header className="flex flex-col gap-3">
@@ -254,7 +253,10 @@ export function Reflection({
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="h-px flex-1 overflow-hidden bg-[var(--color-border)]">
+          <span
+            aria-hidden="true"
+            className="h-0.5 flex-1 overflow-hidden rounded-full bg-[var(--color-border)]"
+          >
             <span
               data-testid="discovery-progress"
               className="block h-full bg-[var(--color-accent-ink)]"
@@ -269,9 +271,9 @@ export function Reflection({
           ref={headingRef}
           tabIndex={-1}
           className={cn(
-            'brand-display mt-3 leading-[1.3] whitespace-pre-line text-[var(--color-heading)] outline-none',
+            'brand-display mt-3 scroll-mt-28 leading-[1.3] whitespace-pre-line text-[var(--color-heading)] outline-none',
             question.text.length > LONG_QUESTION
-              ? 'text-2xl'
+              ? 'text-2xl sm:text-[1.75rem]'
               : 'text-3xl sm:text-4xl sm:leading-[1.25]'
           )}
           {...questionProps}
@@ -298,6 +300,7 @@ export function Reflection({
               <label key={option} className="flex min-h-11 items-center gap-2 text-base">
                 <input
                   type="radio"
+                  className="accent-[var(--color-primary)]"
                   name={`${baseId}-branch`}
                   value={option}
                   checked={branch === option}

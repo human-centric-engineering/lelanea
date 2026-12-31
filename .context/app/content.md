@@ -795,6 +795,8 @@ the first.
   field, as `loadInvitation` does.
 - **A button holding a field is drawn as a plain box in the editor**
   (`prepareHtml`), because words cannot be typed inside a real one.
+- **A field whose words are an attribute**, such as the prompt inside an empty box,
+  has nowhere to be typed. Give it `offPage`, and it is edited from the list.
 - **`whole: true` on a `borrows` entry** says the page shows the whole document.
   The file that shows it is then what "Shown in" lists, so it is not named twice.
 - **Export and import treat it like any page.** A file made before the page

@@ -65,10 +65,13 @@ const migration = (name: string) =>
 const quoted = (sql: string, tag: string) =>
   new RegExp(`\\$${tag}\\$([\\s\\S]*)\\$${tag}\\$`).exec(sql)?.[1] ?? '';
 
+const BYPASS = "set_config('app.bypass_rls', 'on', true)\n";
+
 describe('the data migrations', () => {
   const sql = migration('20261230120100_app_page_words_data');
   const screensSql = migration('20261231110000_app_screen_words');
   const invitationSql = migration('20270101100000_app_invitation_words');
+  const selfInquirySql = migration('20270101120000_app_self_inquiry_name');
   const greetingSql = migration('20261230140000_app_welcome_email_greeting');
 
   it('leave an existing database with exactly what the seed writes', () => {
@@ -87,8 +90,11 @@ describe('the data migrations', () => {
     const invitation = JSON.parse(quoted(invitationSql, 't205')) as typeof embedded;
     expect(invitation.map((page) => page.id)).toEqual(['invitation']);
 
+    const selfInquiry = JSON.parse(quoted(selfInquirySql, 't207')) as typeof embedded;
+    expect(selfInquiry.map((page) => page.id)).toEqual(['self_inquiry']);
+
     const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
-    expect([...embedded, ...screens, ...invitation].sort(byId)).toEqual(
+    expect([...embedded, ...screens, ...invitation, ...selfInquiry].sort(byId)).toEqual(
       buildPagesSeed().sort(byId)
     );
   });
@@ -96,6 +102,8 @@ describe('the data migrations', () => {
   it.each([
     ['App screens', screensSql],
     ['the Invitation', invitationSql],
+    // From its page insert on: what comes before it renames, and has its own test.
+    ['Self-Inquiry', `${BYPASS}${selfInquirySql.slice(selfInquirySql.indexOf('WITH "seed"'))}`],
   ])('add %s only where missing, and leave a fresh database to the seed', (_what, added) => {
     expect(added).toContain("set_config('app.bypass_rls', 'on', true)");
     // An org with no pages gets none: a row here would make the seed skip the rest.

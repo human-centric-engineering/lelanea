@@ -8,6 +8,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  placeInSet,
+  wordCount,
   asksIn,
   DISCOVERY_STARTED_KEY,
   MAX_ANSWER_LENGTH,
@@ -135,5 +137,30 @@ describe('asksIn', () => {
 
   it('is false when the set has no questions, even in its own module', () => {
     expect(asksIn({ ...set, questions: [] }, 'onboarding')).toBe(false);
+  });
+});
+
+describe('placeInSet', () => {
+  const set = [{ id: 'q02' }, { id: 'q05' }, { id: 'q09' }];
+
+  it('gives the place in the set being asked, and the question before', () => {
+    expect(placeInSet(set, 'q02')).toEqual({ place: 1, of: 3, previous: null });
+    expect(placeInSet(set, 'q09')).toEqual({ place: 3, of: 3, previous: 'q05' });
+  });
+
+  it('has no place for a question outside it', () => {
+    expect(placeInSet(set, 'q01')).toBeNull();
+  });
+});
+
+describe('wordCount', () => {
+  it.each([
+    ['', 0],
+    ['  \n ', 0],
+    ['one', 1],
+    [' two\nwords ', 2],
+    ['it’s self-inquiry', 2],
+  ])('counts %j as %i', (text, count) => {
+    expect(wordCount(text)).toBe(count);
   });
 });

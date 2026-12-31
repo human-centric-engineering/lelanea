@@ -220,11 +220,7 @@ export function Discovery({
     setChosen(id);
   };
 
-  const save = async (
-    question: DiscoveryQuestionProps,
-    answer: DiscoveryAnswer,
-    leaving: boolean
-  ): Promise<void> => {
+  const save = async (question: DiscoveryQuestionProps, answer: DiscoveryAnswer): Promise<void> => {
     const saved = await apiClient.post<unknown>(DISCOVERY_ROUTE, {
       body: {
         action: 'answer',
@@ -240,8 +236,6 @@ export function Discovery({
       version: parsed.success ? parsed.data.version : 0,
     };
     setAnswers((prev) => ({ ...prev, [question.id]: answer }));
-    // With the answer, so the next question does not show on the way out.
-    if (leaving) goAway();
     open(null);
   };
 
@@ -315,7 +309,7 @@ export function Discovery({
         headingRef={heading}
         moduleName={moduleName}
         saveLabel={variant === 'module' && answered ? REFLECTION_COPY.saveRevision : undefined}
-        onSave={(answer, leaving) => save(current, answer, leaving)}
+        onSave={(answer) => save(current, answer)}
         onBack={previous === null ? undefined : () => open(previous)}
         onSkip={
           !partial || current.core || answered || skipped.has(current.id)
