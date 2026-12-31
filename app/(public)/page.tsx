@@ -11,7 +11,7 @@ import { ClosingBand } from '@/components/app/site/closing-band';
 import { Ripples } from '@/components/app/site/ripples';
 import { WaitlistForm } from '@/components/app/site/waitlist-form';
 import { getJourneyStructure } from '@/lib/app/content/journey-store';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { getShownWords, type PageSearchParams } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import { CREATOR_PORTRAIT, FLOWER_OF_LIFE, REFLECTION } from '@/lib/site/config';
 import styles from '@/app/(public)/home.module.css';
@@ -68,10 +68,10 @@ const CHAPTERS = [
  * in, not part of the path being described. It is excluded by id rather than by
  * ordinal — see the filter.
  */
-export default async function HomePage() {
-  const [{ collection: journey, tiers, modules }, words] = await Promise.all([
+export default async function HomePage({ searchParams }: { searchParams?: PageSearchParams } = {}) {
+  const [{ collection: journey, tiers, modules }, { words, marks }] = await Promise.all([
     getJourneyStructure(),
-    getPageWords('home'),
+    getShownWords('home', searchParams),
   ]);
 
   const moduleTitle = new Map(modules.map((m) => [m.id, m.title]));
@@ -94,11 +94,11 @@ export default async function HomePage() {
             <Eyebrow as="p" className="sr-only">
               {words.strapline}
             </Eyebrow>
-            <h1 className="brand-display">
+            <h1 className="brand-display" {...marks.field('headline')}>
               <InlineText text={words.headline} />
             </h1>
-            {paragraphsOf(words.intro).map((paragraph, index) => (
-              <p key={index} className={styles.lede}>
+            {marks.paragraphs(words.intro).map((paragraph, index) => (
+              <p key={index} className={styles.lede} {...marks.field('intro')}>
                 <PageText text={paragraph} />
               </p>
             ))}
@@ -148,7 +148,7 @@ export default async function HomePage() {
         <section className={styles.band} style={{ marginTop: 'clamp(56px,7vw,88px)' }}>
           {/* The lotus's water, spreading out beneath her words (t-171). */}
           <Ripples className={styles.bandRipples} />
-          <p className="brand-quote">
+          <p className="brand-quote" {...marks.field('quote')}>
             <InlineText text={words.quote} />
           </p>
           <Eyebrow as="p" className="mt-5">
@@ -189,14 +189,17 @@ export default async function HomePage() {
                   <span className={styles.chapterNumber} aria-hidden="true">
                     {chapter.numeral}
                   </span>
-                  <h3 className="brand-display text-[clamp(30px,3.2vw,42px)] text-[var(--color-heading)]">
+                  <h3
+                    className="brand-display text-[clamp(30px,3.2vw,42px)] text-[var(--color-heading)]"
+                    {...marks.field(chapter.title)}
+                  >
                     <InlineText text={words[chapter.title]} />
                   </h3>
                   <div className={styles.chapterBody}>
-                    {paragraphsOf(words[chapter.body]).map((beat, index) => (
+                    {marks.paragraphs(words[chapter.body]).map((beat, index) => (
                       // One `<p>` per beat: her short turns are set in the quote
                       // face, as they are on the longer pages.
-                      <p key={index}>
+                      <p key={index} {...marks.field(chapter.body)}>
                         <PageText text={beat} />
                       </p>
                     ))}
@@ -209,6 +212,7 @@ export default async function HomePage() {
 
         <section
           className={`${styles.section} ${bandStyles.band} ${bandStyles.blush} ${styles.journey}`}
+          {...marks.borrowed('journey')}
         >
           <Eyebrow as="p">the journey</Eyebrow>
           <h2 className="brand-display my-[14px] mb-[26px] max-w-[20ch] text-[clamp(32px,3.4vw,40px)]">

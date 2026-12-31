@@ -1430,6 +1430,41 @@ model AppPageRevision {
   @@map("app_page_revision")
 }
 
+/// Words being worked on and not yet published (f-page-editor t-200): one draft
+/// per page or long piece, shared by every admin. Nothing but the editor and an
+/// admin's preview reads it. Publishing or discarding deletes the row, so a
+/// draft that exists always differs from what is published.
+///
+/// `itemSlug` names the page or document rather than pointing at its row, because
+/// `kind` decides which table that is. `editorId` has a hand-written foreign
+/// key to `user`, `ON DELETE SET NULL`, like the revisions'.
+model AppContentDraft {
+  id           String   @id @default(cuid())
+  /// `page`, or (t-201) `document`. A CHECK holds the list.
+  kind         String
+  itemSlug     String
+  /// The whole item as it would be published, not a diff.
+  body         Json
+  /// The published revision this draft was started from.
+  baseRevision Int
+  /// Bumped on every save: what a save must have read to be accepted.
+  version      Int      @default(1)
+  /// The admin who last saved it. Null once that admin's account is erased.
+  /// owner-classification: user-id
+  editorId     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  /// The org this row belongs to (Sunrise §107); the tenancy client stamps it.
+  orgId String?
+  org   Org?    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, itemSlug])
+  @@index([orgId])
+  @@index([editorId])
+  @@map("app_content_draft")
+}
+
 // ============================================================================
 // The journey's text, the discovery questions and the resource library
 // (f-content-seeds t-87)

@@ -3,7 +3,7 @@ import { Text } from '@react-email/components';
 
 import { LelaneaEmail, styles } from '@/components/app/emails/lelanea-email';
 import { PageText } from '@/components/app/content/page-text';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { NO_MARKS, type ShownWords } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import { BRAND } from '@/lib/brand';
 
@@ -57,6 +57,8 @@ export interface WaitlistConfirmationEmailProps {
   email: string;
   /** The app's origin, e.g. `https://lelanea.com`. */
   baseUrl: string;
+  /** An admin's draft, marked for the page editor (t-200). Never set when sending. */
+  draft?: ShownWords<'waitlist_email'>;
 }
 
 /**
@@ -81,13 +83,18 @@ export function firstNameOf(name: string | null | undefined): string | null {
   return first && FIRST_NAME.test(first) ? first : null;
 }
 
-async function WaitlistWords(): Promise<React.ReactElement> {
-  const words = await getPageWords('waitlist_email');
-  const next = paragraphsOf(words.what_next);
+async function WaitlistWords({
+  draft,
+}: Pick<WaitlistConfirmationEmailProps, 'draft'>): Promise<React.ReactElement> {
+  const { words, marks } = draft ?? {
+    words: await getPageWords('waitlist_email'),
+    marks: NO_MARKS,
+  };
+  const next = marks.paragraphs(words.what_next);
   return (
     <>
-      {paragraphsOf(words.message).map((beat, i) => (
-        <Text key={i} style={styles.beat} className="lelanea-heading">
+      {marks.paragraphs(words.message).map((beat, i) => (
+        <Text key={i} style={styles.beat} className="lelanea-heading" {...marks.field('message')}>
           <PageText text={beat} />
         </Text>
       ))}
@@ -100,6 +107,7 @@ async function WaitlistWords(): Promise<React.ReactElement> {
             ...(i === next.length - 1 ? { marginBottom: 0 } : {}),
           }}
           className="lelanea-text"
+          {...marks.field('what_next')}
         >
           <PageText text={paragraph} />
         </Text>
@@ -112,6 +120,7 @@ export default function WaitlistConfirmationEmail({
   name,
   email,
   baseUrl,
+  draft,
 }: WaitlistConfirmationEmailProps): React.ReactElement {
   const firstName = firstNameOf(name);
 
@@ -125,7 +134,7 @@ export default function WaitlistConfirmationEmail({
         {firstName ? `${firstName}, you are on the list.` : 'You are on the list.'}
       </Text>
 
-      <WaitlistWords />
+      <WaitlistWords draft={draft} />
     </LelaneaEmail>
   );
 }

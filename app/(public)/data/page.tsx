@@ -5,7 +5,7 @@ import { AuthoredBlocks, InlineText } from '@/components/app/content/authored-do
 import { PageText } from '@/components/app/content/page-text';
 import { DataPromises } from '@/components/app/site/data-promises';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { getShownWords, type PageSearchParams } from '@/lib/app/content/page-preview';
 import { getPageWords } from '@/lib/app/content/page-store';
 import {
   requireDocument,
@@ -156,10 +156,10 @@ function CrossIcon() {
  * @see .context/app/content.md — the pipeline, and why nothing here is retyped
  * @see .context/app/planning/design/lelanea.html — `#pg-data`
  */
-export default async function DataPage() {
-  const [disclaimer, words] = await Promise.all([
+export default async function DataPage({ searchParams }: { searchParams?: PageSearchParams } = {}) {
+  const [disclaimer, { words, marks }] = await Promise.all([
     requireDocument('disclaimer'),
-    getPageWords('data'),
+    getShownWords('data', searchParams),
   ]);
 
   // "The Purpose of Lelanea" closes on a NEGATION — "Lelanea is not intended to
@@ -189,11 +189,18 @@ export default async function DataPage() {
     <div className={styles.page}>
       <section className={`${styles.opening} ${styles.closing}`}>
         <Eyebrow as="p">your data</Eyebrow>
-        <h1 className="brand-display mt-[18px] mb-6 max-w-[20ch] text-[clamp(36px,4.2vw,58px)]">
+        <h1
+          className="brand-display mt-[18px] mb-6 max-w-[20ch] text-[clamp(36px,4.2vw,58px)]"
+          {...marks.field('headline')}
+        >
           <InlineText text={words.headline} />
         </h1>
-        {paragraphsOf(words.intro).map((paragraph, index) => (
-          <p key={index} className={`${styles.measure} text-[18px] leading-[1.72] not-last:mb-4`}>
+        {marks.paragraphs(words.intro).map((paragraph, index) => (
+          <p
+            key={index}
+            className={`${styles.measure} text-[18px] leading-[1.72] not-last:mb-4`}
+            {...marks.field('intro')}
+          >
             <PageText text={paragraph} />
           </p>
         ))}
@@ -203,7 +210,9 @@ export default async function DataPage() {
             glyph: right.glyph,
             title: words[right.title],
             body: words[right.body],
+            fields: { title: right.title, body: right.body },
           }))}
+          marks={marks}
         />
 
         {/* An `h2`, a peer of the three promises' own `h2`s (t-171). As a
@@ -222,7 +231,10 @@ export default async function DataPage() {
         </div>
       </section>
 
-      <section className={`${styles.section} ${bandStyles.band} ${bandStyles.cool}`}>
+      <section
+        className={`${styles.section} ${bandStyles.band} ${bandStyles.cool}`}
+        {...marks.borrowed('documents')}
+      >
         <Eyebrow as="h2">what it is, what it is not</Eyebrow>
 
         <div className={`${styles.split} mt-8`}>

@@ -38,7 +38,6 @@ describe('buildPagesSeed', () => {
     expect(paragraphsOf(home.card1_body)).toEqual(passage('the_initiation', 7, 9));
     expect(paragraphsOf(home.card2_body)).toEqual(passage('the_initiation', 51, 59));
     expect(paragraphsOf(home.card3_body)).toEqual(passage('disclaimer', 65, 66));
-    expect(paragraphsOf(words('welcome_email').greeting)).toEqual(passage('the_initiation', 0, 6));
     expect(paragraphsOf(words('waitlist_email').message)).toEqual(passage('the_initiation', 7, 9));
   });
 
@@ -59,15 +58,43 @@ describe('buildPagesSeed', () => {
   });
 });
 
-describe('the data migration', () => {
-  const sql = readFileSync(
-    path.join(process.cwd(), 'prisma/migrations/20261230120100_app_page_words_data/migration.sql'),
-    'utf8'
-  );
+const migration = (name: string) =>
+  readFileSync(path.join(process.cwd(), 'prisma/migrations', name, 'migration.sql'), 'utf8');
 
-  it('embeds exactly what the seed writes', () => {
-    const embedded = /\$t199\$([\s\S]*)\$t199\$/.exec(sql)?.[1];
-    expect(JSON.parse(embedded ?? 'null')).toEqual(buildPagesSeed());
+/** What a migration quotes between `$tag$` and `$tag$`. */
+const quoted = (sql: string, tag: string) =>
+  new RegExp(`\\$${tag}\\$([\\s\\S]*)\\$${tag}\\$`).exec(sql)?.[1] ?? '';
+
+describe('the data migrations', () => {
+  const sql = migration('20261230120100_app_page_words_data');
+  const greetingSql = migration('20261230140000_app_welcome_email_greeting');
+
+  it('leave an existing database with exactly what the seed writes', () => {
+    const embedded = JSON.parse(quoted(sql, 't199')) as {
+      id: string;
+      words: Record<string, string>;
+    }[];
+    const welcome = embedded.find((page) => page.id === 'welcome_email')!;
+    // The second only moves a row that still says exactly this.
+    expect(quoted(greetingSql, 'before')).toBe(welcome.words.greeting);
+    welcome.words.greeting = quoted(greetingSql, 'after');
+
+    expect(embedded).toEqual(buildPagesSeed());
+  });
+
+  it('greet people in the rewritten welcome statement, leaving an edited row alone', () => {
+    const greeting = paragraphsOf(words('welcome_email').greeting);
+    expect(greeting[0]).toBe('Welcome, {{first_name}}.');
+    expect(greeting.at(-1)).toBe('Welcome to a deeper exploration of Self.');
+
+    expect(greetingSql).toContain('"p"."revision" = 1');
+    expect(greetingSql).toContain(`"p"."words"->>'greeting' = "greeting"."before"`);
+    expect(greetingSql).toContain("set_config('app.bypass_rls', 'on', true)");
+    // One row of one table changes, and a history row records it.
+    expect(greetingSql.match(/^\s*(UPDATE|INSERT INTO|DELETE FROM|ALTER|DROP).*/gm)).toEqual([
+      '  UPDATE "app_page" AS "p"',
+      'INSERT INTO "app_page_revision" (',
+    ]);
   });
 
   it('writes only where the documents are and the pages are not, and names each org', () => {

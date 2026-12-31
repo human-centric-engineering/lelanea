@@ -78,6 +78,11 @@ const MODELS: Record<string, ModelSpec> = {
     ...revision('pageId'),
     defaults: () => ({ changedAt: new Date(), note: null }),
   },
+  appContentDraft: {
+    key: 'id',
+    unique: [['orgId', 'kind', 'itemSlug']],
+    defaults: () => ({ ...stamped(), version: 1 }),
+  },
   appJourney: { key: 'id', ...named, defaults: stamped },
   appJourneyTier: {
     key: 'id',
@@ -447,9 +452,18 @@ export function createContentDbFake() {
         }
         return structuredClone(row);
       },
-      createMany: async (args: { data: Row[] }) => {
-        insertMany(args.data);
-        return { count: args.data.length };
+      createMany: async (args: { data: Row[]; skipDuplicates?: boolean }) => {
+        if (!args.skipDuplicates) return { count: insertMany(args.data).length };
+        let count = 0;
+        for (const row of args.data) {
+          try {
+            insertMany([row]);
+            count += 1;
+          } catch (error) {
+            if (!String(error).includes('Unique constraint')) throw error;
+          }
+        }
+        return { count };
       },
       // Whole rows back, whatever `select` asked for: callers read `id` and the name.
       createManyAndReturn: async (args: { data: Row[] }) =>

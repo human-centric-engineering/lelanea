@@ -1,7 +1,7 @@
 {
   "provenance": {
     "status": "mixed",
-    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them. The titles, the data page and the lines about what happens next were drafted by the build."
+    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build."
   },
   "pages": [
     {
@@ -38,7 +38,7 @@
     {
       "id": "welcome_email",
       "words": {
-        "greeting": "Welcome, {{first_name}}.\n\nI am so incredibly grateful you’re here.\n\nWhether you realize it or not, something within you has called you to this moment.\n\nPerhaps it arrived as curiosity, a longing for something more, a desire for a great shift to occur, or even from frustration that this human experience isn’t in alignment with what you internally know is possible. We all know that little whisper inside of us that says, “this can’t possibly be it. There has to be more to this life.”\n\nWhatever it is that brought you here, you listened.\n\nAnd that matters.\n\nWelcome to Lelanea.",
+        "greeting": "Welcome, {{first_name}}.\n\nI am so incredibly grateful you’re here. Whether you realize it or not, something within you has called you to this moment.\n\nPerhaps it arrived as curiosity, a longing for something more, a desire for a great shift to occur, or even from frustration that this human experience isn’t in alignment with what you internally know is possible.\n\nWe all know that little whisper inside of us that says, “This can’t possibly be it. There has to be more to this life.”\n\nWhatever it is that brought you here, you listened. And that matters.\n\nWelcome to a deeper exploration of Self.",
         "next_steps": "Your account is ready. The first time you open Lelanea you will be asked to read what it is and what it is not, and to agree to the terms — and then the conversation begins.",
         "button": "Begin"
       }

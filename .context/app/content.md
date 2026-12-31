@@ -691,11 +691,63 @@ sized for three lines, and into the waitlist email.
   refused.
 - **Bold markers are dropped from a `plain` field**, such as a search description
   or a button, where they would show as asterisks.
+- **The welcome email's greeting is Lelañea's rewritten welcome statement** of 9
+  December 2026 (`20261230140000_app_welcome_email_greeting`), copied once. The
+  home cards and the waitlist email keep their original short text.
 - **Still shared, on purpose:** long pieces shown whole, the Disclaimer passages
   on `/data`, and the journey's names on the home page (`borrows`).
 - **Adding a field** takes four things: the definition, the page that reads it,
   its first words in the seed file, and a migration that adds it to stored rows.
   A row missing a field fails to read rather than rendering a hole.
+
+### Editing a page's words
+
+t-200. `/admin/app/pages` lists the pages by surface; opening one shows the real
+page, whose own words are typed where they stand. A list beside it holds every
+field by name, for the words that are not on the page and for a keyboard.
+
+| Where                                          | What                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| `app_content_draft`                            | one draft per page, shared by every admin; deleted on publish or discard |
+| `lib/app/content/admin/page-editor.ts`         | draft, publish, discard, history, restore, and the two locks             |
+| `app/api/v1/admin/app/pages/**`                | the routes, all `withAdminAuth`                                          |
+| `lib/app/content/page-preview.ts`              | whose words a page shows, and the marks the editor finds them by         |
+| `components/app/admin/pages/page-dom.ts`       | reading and writing words in the previewed page                          |
+| `components/app/admin/pages/use-page-draft.ts` | keeping the draft while someone types                                    |
+
+- **Nothing goes live until Publish.** Typing and restoring write the draft. A
+  draft that says what is published is deleted, so a draft always has changes.
+- **`?words=draft` shows an admin the draft on the real page.** The session is
+  checked on the server before the draft is read. For anyone else the flag does
+  nothing: published words, no marks.
+- **The page is fetched into the frame, not framed.** The site sends
+  `frame-ancestors 'none'`, so the editor fetches the HTML, removes its scripts
+  and sets it as `srcdoc`. Not a `sandbox`: Safari does not deliver a parent's
+  listeners into a sandboxed frame.
+- **A save, publish, restore or discard names the draft it read, by `id` and
+  `version`.** Both, because a page's next draft starts at version 1 again. A
+  save and a publish also name the published `revisionRead`: a save that would
+  start a draft from older words is refused, since every field is saved whole
+  and it would undo what was published since. Any of these having moved is a 409
+  (`draft_moved` or `revision_moved`), which the editor treats alike: it stops
+  saving, keeps what was typed on screen, and offers the latest words.
+- **A save that fails by itself never takes the keyboard.** It is the hook's
+  `problem`, shown until a save works. `<SaveError>` is for a button that was
+  pressed.
+- **Leaving keeps the words.** They are saved on the way out, and the admin is
+  asked first only when the last save failed or was refused. The list and the
+  editor each read once more when they open, after any such save
+  (`draftsKept`), because Back shows a page as the browser first had it.
+- **A draft may overflow its place; publishing it is refused**, naming the field.
+- **To make a page editable**, spread `marks.field('<key>')` on each element that
+  holds a paragraph of the field, and `marks.borrowed('<collection>')` on a part
+  whose words are edited elsewhere. The element must hold that paragraph and
+  nothing else. Map a `text` field with `marks.paragraphs(words)`, not
+  `paragraphsOf`: while a field is empty it gives the editor one empty paragraph
+  to type in, and a visitor none.
+- **The preview runs no script, so it says so.** Its controls are out of the tab
+  order, and `data-lit="false"` on the dotted lotus shows the flat flower.
+- Publish, restore and discard are in the audit log. A draft save is not.
 
 ## No authored sentence is typed into the public site
 
