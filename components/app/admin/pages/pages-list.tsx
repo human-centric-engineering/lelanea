@@ -27,7 +27,7 @@ const SURFACES: Record<PageSurface, { title: string; what: string; none: string 
   },
   app: {
     title: 'App',
-    what: 'Screens of the iPhone and Android App. They have their own words.',
+    what: 'Screens of the iPhone and Android App. They have their own words. The pictures are sketches.',
     none: 'No App screens yet. They appear here once the App has words of its own.',
   },
   email: { title: 'Emails', what: 'Messages sent to people.', none: 'No emails yet.' },
@@ -77,7 +77,7 @@ export function PagesList({ pages: initial }: { pages: readonly PageSummary[] })
                   >
                     <PageFrame
                       page={page}
-                      screen="computer"
+                      screen={surface === 'app' ? 'phone' : 'computer'}
                       title={`A picture of ${page.name}`}
                       thumbnail
                       className="h-52 border-b"

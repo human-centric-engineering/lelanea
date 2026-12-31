@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { paragraphsOf } from '@/lib/app/content/page-definitions';
+import { APP_SCREENS, paragraphsOf } from '@/lib/app/content/page-definitions';
 import { buildFoundationalSeed } from '@/lib/app/content/seed-input/foundational-seed';
 import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
 import raw from '@/seed-data/drafted/lelanea_page_words.json';
@@ -48,7 +48,7 @@ describe('buildPagesSeed', () => {
 
     const short = copy();
     short.pages.pop();
-    expect(() => buildPagesSeed(short)).toThrow(/no words for "waitlist_email"/);
+    expect(() => buildPagesSeed(short)).toThrow(/no words for "app_resources"/);
   });
 
   it('refuses words that do not fit', () => {
@@ -67,6 +67,7 @@ const quoted = (sql: string, tag: string) =>
 
 describe('the data migrations', () => {
   const sql = migration('20261230120100_app_page_words_data');
+  const screensSql = migration('20261231110000_app_screen_words');
   const greetingSql = migration('20261230140000_app_welcome_email_greeting');
 
   it('leave an existing database with exactly what the seed writes', () => {
@@ -79,7 +80,26 @@ describe('the data migrations', () => {
     expect(quoted(greetingSql, 'before')).toBe(welcome.words.greeting);
     welcome.words.greeting = quoted(greetingSql, 'after');
 
-    expect(embedded).toEqual(buildPagesSeed());
+    const screens = JSON.parse(quoted(screensSql, 't202')) as typeof embedded;
+    expect(screens.map((page) => page.id)).toEqual(APP_SCREENS.map((screen) => screen.id));
+
+    expect([...embedded, ...screens]).toEqual(buildPagesSeed());
+  });
+
+  it('add App screens only where one is missing, and leave a fresh database to the seed', () => {
+    expect(screensSql).toContain("set_config('app.bypass_rls', 'on', true)");
+    // An org with no pages gets none: a row here would make the seed skip the rest.
+    expect(screensSql).toContain('SELECT DISTINCT "orgId" FROM "app_page"');
+    expect(screensSql).toMatch(
+      /NOT EXISTS \(\s*SELECT 1 FROM "app_page" AS "p"\s*WHERE "p"."orgId" = "holder"."orgId" AND "p"."slug" = "seed"."slug"/
+    );
+    // Nothing that is there is changed or removed.
+    expect(
+      screensSql.match(/^\s*(UPDATE|INSERT INTO|DELETE FROM|ALTER|DROP|TRUNCATE).*/gm)
+    ).toEqual([
+      '  INSERT INTO "app_page" ("id", "slug", "words", "revision", "createdAt", "updatedAt", "orgId")',
+      'INSERT INTO "app_page_revision" (',
+    ]);
   });
 
   it('greet people in the rewritten welcome statement, leaving an edited row alone', () => {

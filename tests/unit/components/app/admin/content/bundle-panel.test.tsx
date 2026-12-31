@@ -141,7 +141,7 @@ describe('export', () => {
 
     for (const name of [
       'Data-slot taxonomy',
-      'Pages and emails',
+      'Pages, App screens and emails',
       'Discovery questions',
       'Resources',
       'Voice overlays',

@@ -36,6 +36,7 @@ const EXEMPT: Record<string, string> = {
   'content/documents GET': 'Public: the site and the gate page render the documents unsigned.',
   'content/documents/[id] GET': 'Public: the site and the gate page render the documents unsigned.',
   'content/journey-structure GET': 'Public: the landing page renders the journey unsigned.',
+  'content/screens GET': 'Public: the App shows Welcome and Sign in before anyone signs in.',
   'waitlist POST': 'Public: the waitlist form is for people with no account at all.',
   'cron/knowledge-mirror GET': 'Machine-called with CRON_SECRET; no person, so no gate to pass.',
   'journey-record/export GET':

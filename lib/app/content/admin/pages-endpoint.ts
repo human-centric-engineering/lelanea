@@ -45,7 +45,7 @@ export function pageRestoreEndpoint(id: string): string {
   return `${pageEndpoint(id)}/restore`;
 }
 
-/** An email with its draft words, as HTML. `GET`. A web page is previewed at its own address. */
+/** An email or App screen with its draft words, as HTML. `GET`. A web page is previewed at its own address. */
 export function pagePreviewEndpoint(id: string): string {
   return `${pageEndpoint(id)}/preview`;
 }

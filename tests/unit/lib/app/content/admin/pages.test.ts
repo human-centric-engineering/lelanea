@@ -91,15 +91,23 @@ describe('writePagesImport', () => {
     });
   });
 
+  it('takes an App screen’s words like a page’s', async () => {
+    const file = await exportPagesFile();
+    file.pages.find((page) => page.id === 'app_welcome')!.words.headline = 'Imported.';
+
+    expect((await write(file)).sections[0].updates).toEqual([
+      { key: 'app_welcome', changedFields: ['headline'] },
+    ]);
+    expect(row('app_welcome')).toMatchObject({ revision: 2, words: { headline: 'Imported.' } });
+  });
+
   it('keeps a page the file leaves out, and refuses to remove one', async () => {
     const file = await exportPagesFile();
     file.pages = file.pages.slice(0, 1);
 
-    expect((await write(file)).sections[0].kept).toEqual([
-      'data',
-      'welcome_email',
-      'waitlist_email',
-    ]);
+    expect((await write(file)).sections[0].kept).toEqual(
+      PAGE_DEFINITIONS.map((page) => page.id).filter((id) => id !== 'home')
+    );
     expect((await write(file, true)).refusals).toEqual([
       expect.stringContaining('Pages cannot be removed'),
     ]);

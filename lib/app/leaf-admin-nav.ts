@@ -169,7 +169,7 @@ export function initLeafAdminNav(): void {
         href: PAGES_ADMIN_PAGE,
         label: 'Pages',
         icon: PanelsTopLeft,
-        description: 'The words on each page and in each email, edited where they appear',
+        description: 'The words on each page, App screen and email, edited where they appear',
       },
       {
         href: CONTENT_ADMIN_PAGE,

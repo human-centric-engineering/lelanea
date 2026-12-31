@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PageFrame, previewUrl } from '@/components/app/admin/pages/page-frame';
 import { PagesList } from '@/components/app/admin/pages/pages-list';
-import { PAGE_DEFINITIONS } from '@/lib/app/content/page-definitions';
+import { APP_SCREENS, PAGE_DEFINITIONS } from '@/lib/app/content/page-definitions';
 
 let fetchMock: ReturnType<typeof vi.fn<(url: string) => Promise<Response>>>;
 
@@ -47,10 +47,23 @@ describe('PagesList', () => {
     ).toEqual(['/admin/app/pages/home', '/admin/app/pages/data']);
     expect(within(web).getByText('Draft')).toBeInTheDocument();
     expect(within(web).getByText(/by admin@example\.com/)).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'App' }).textContent).toMatch(/No App screens yet/);
+    const app = screen.getByRole('region', { name: 'App' });
+    expect(
+      within(app)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'))
+    ).toEqual(APP_SCREENS.map(({ id }) => `/admin/app/pages/${id}`));
+    expect(app.textContent).toMatch(/The pictures are sketches/);
     expect(
       within(screen.getByRole('region', { name: 'Emails' })).getAllByRole('link')
     ).toHaveLength(2);
+  });
+});
+
+describe('PagesList, before the App’s words are in the database', () => {
+  it('says there are no App screens yet', () => {
+    render(<PagesList pages={[summary('home')]} />);
+    expect(screen.getByRole('region', { name: 'App' }).textContent).toMatch(/No App screens yet/);
   });
 });
 

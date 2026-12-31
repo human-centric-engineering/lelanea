@@ -436,12 +436,13 @@ bundle at all.
 | `GET /api/v1/app/content/documents`           | public     | index, no prose                                                  |
 | `GET /api/v1/app/content/documents/[id]`      | public     | blocks; 404 on unknown id                                        |
 | `GET /api/v1/app/content/journey-structure`   | public     | tiers, modules, phases                                           |
+| `GET /api/v1/app/content/screens`             | public     | the [App's own words](#the-apps-own-words), by screen and field  |
 | `GET /api/v1/app/content/discovery-questions` | `withAuth` | the questions a member gets                                      |
 | `GET /api/v1/app/content/resources`           | `withAuth` | the library: videos, audio, articles, her words per key          |
 | `GET /api/v1/app/content/resources/[key]`     | `withAuth` | what the drawer shows for one open thing; `?pin=` puts one first |
 
-All six carry a weak `ETag` and answer `304` to a matching `If-None-Match`, and
-all six keep the platform's `private, no-cache` default.
+Each carries a weak `ETag` and answers `304` to a matching `If-None-Match`, and
+each keeps the platform's `private, no-cache` default.
 
 Each `withAuth` route declares `ownership: { decidedBy: 'nothing' }` (Sunrise
 0.12.0's authorization seam — `.context/auth/authorization.md`): it serves
@@ -453,12 +454,12 @@ The ETag is recomputed per request and deliberately not memoised, even though
 the payloads are constant for the life of the process. `computeETag` lives in
 `lib/api/etag.ts`, which imports `node:crypto`; caching it inside
 `lib/app/content` would pull a Node built-in into the tier that must stay
-framework- and runtime-agnostic, and caching it in each route means six copies
-of a mutable module-level variable. The saving is a SHA-256 over a few tens of
+framework- and runtime-agnostic, and caching it in each route means a copy
+per route of a mutable module-level variable. The saving is a SHA-256 over a few tens of
 kilobytes — well under a millisecond, against request overhead orders of
 magnitude larger. Not worth either price.
 
-**Do not mark these `public`** — an earlier draft did, reasoning that the three
+**Do not mark these `public`** — an earlier draft did, reasoning that the
 unauthenticated payloads are identical for every caller and a CDN could hold
 them. Two things make that wrong. `checkConditional` hard-codes the private
 default on its 304 (`lib/api/etag.ts`, Sunrise-owned, so not ours to change), and
@@ -681,8 +682,8 @@ row.
 
 ## Words a page owns
 
-t-199, owner ruling 30 December 2026: **each page and email owns its own
-words.** Editing one changes one place. The home page and both emails used to be
+t-199, owner ruling 30 December 2026: **each page, App screen and email owns its
+own words.** Editing one changes one place. The home page and both emails used to be
 cut from her documents by section key, and it went wrong the first time she
 rewrote one: a new welcome statement put five paragraphs in a home page card
 sized for three lines, and into the waitlist email.
@@ -712,6 +713,11 @@ sized for three lines, and into the waitlist email.
   home cards and the waitlist email keep their original short text.
 - **Still shared, on purpose:** long pieces shown whole, the Disclaimer passages
   on `/data`, and the journey's names on the home page (`borrows`).
+- **Adding a page or an App screen** takes its definition, its first words in the
+  seed file, and a migration that inserts its row and first revision where it is
+  missing. `20261231110000_app_screen_words` is the example. It fills only an org
+  that already has page words: a row added to a fresh database would make the
+  seed, which writes only while there are none, skip every other page.
 - **Adding a field** takes four things: the definition, the page that reads it,
   its first words in the seed file, and a migration that adds it to stored rows.
   A row missing a field fails to read rather than rendering a hole.
@@ -765,6 +771,10 @@ field by name, for the words that are not on the page and for a keyboard.
 - **The preview runs no script, so it says so.** Its controls are out of the tab
   order, and `data-lit="false"` on the dotted lotus shows the flat flower.
 - Publish, restore and discard are in the audit log. A draft save is not.
+- **An App screen is edited the same way, on a sketch.** The real screen is not in
+  this repo, so the preview route draws the fields on a plain phone
+  (`components/app/admin/pages/app-screen-sketch.tsx`), labelled as a sketch. A
+  field's `sketch` says whether it is drawn as a title, a button or a link.
 
 ### Editing a long piece
 
@@ -808,6 +818,62 @@ above about drafts holds for it.
   loader calls and fails on any difference, on an address a file does not
   answer, and on a call it cannot read. A page that shows part of a document
   says so in its `borrows`.
+
+### The App's own words
+
+t-202. For whoever builds the iPhone and Android App. Its screens are entries in
+`page-definitions.ts` with `surface: 'app'`, edited and published like any page.
+
+**The list is provisional.** The owner has not confirmed it. To change it before
+the App ships, edit the definitions and the seed file, and ship a migration. The
+screens are Welcome (sign in, or use an invitation: the App has no waitlist),
+Sign in, and what the conversation, the journey, Lelanea's notes and the
+resources say before there is anything in them.
+
+`GET /api/v1/app/content/screens` needs no session and returns every screen:
+
+```json
+{
+  "success": true,
+  "data": {
+    "screens": [
+      {
+        "id": "app_sign_in",
+        "revision": 1,
+        "words": { "headline": "Welcome back", "button": "Sign in" }
+      }
+    ]
+  }
+}
+```
+
+(Shortened: a real answer has every screen and all of its fields.)
+
+- **Only published words.** No request, an admin's included, gets a draft from it.
+- **Find a screen by `id` and a phrase by its key in `words`**, never by position
+  or by what it says. Both are in `page-definitions.ts`.
+- **An id or a field key never changes once the App has shipped**, and neither is
+  removed while a version of the App that reads it is in use. People keep old
+  versions for months. To replace a phrase with a different one, add a field.
+- **Ship the App with a copy of the words.** Show that copy when there is no
+  connection, when the request fails, and for any screen or field the answer does
+  not have. Ignore any the App does not know: a new one reaches old versions too.
+- **Every field is sent, and none is empty.** A stored screen that is missing or
+  lacks a field makes the whole request a 500, never an answer with a gap in it.
+- **Keep the `ETag` and send it back as `If-None-Match`.** A 304 means nothing has
+  changed. Asking when the App opens is enough. `revision` goes up each time a
+  screen is published.
+- **How words are written.** A blank line (`\n\n`) starts a paragraph, a single
+  `\n` is a line break, and `**words**` is bold. A field marked `plain` or drawn
+  as a title, button or link has no bold, and a `line` field has no breaks.
+- **`room` is the most characters a field can hold.** Design for that length, not
+  for today's words.
+- **The reader's name is not used.** The answer is the same for everyone, so
+  nothing on the server could fill it in, and publishing `{{first_name}}` in one of
+  these fields is refused. If a screen shown after signing in ever needs it, mark
+  the field `firstName`: the App is then sent `{{first_name}}` as written and fills
+  it in itself, or drops it and the comma before it when there is no name, as
+  `applyFirstName` does here. Ship the App version that can do that first.
 
 ## No authored sentence is typed into the public site
 

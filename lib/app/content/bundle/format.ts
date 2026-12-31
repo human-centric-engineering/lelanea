@@ -67,8 +67,8 @@ export const CONTENT_BUNDLE_SECTION_COPY: Readonly<
     help: 'Her foundational documents, including the Disclaimer and the Terms, with their section keys and versions.',
   },
   pages: {
-    label: 'Pages and emails',
-    help: 'The words the home page, the data page and the emails own. Which pages there are is fixed in code, so an import changes words only.',
+    label: 'Pages, App screens and emails',
+    help: 'The words that belong to one page of the website, one App screen or one email. Which there are is fixed in code, so an import changes words only.',
   },
   journey: {
     label: 'Journey',
