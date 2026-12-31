@@ -227,6 +227,15 @@ describe('a piece', () => {
     await closed();
   });
 
+  it('says it covers the shell, whose menu would fold on a press in the text', async () => {
+    const user = userEvent.setup();
+    await renderHeart();
+    await user.click(control(/^The Mission/));
+    const view = await screen.findByRole('dialog');
+    const text = view.querySelector('article p')!;
+    expect(text.closest(`[${SHELL_OVERLAY_ATTR}]`)).toBe(view);
+  });
+
   it('ignores an address that names nothing here', async () => {
     window.history.replaceState(null, '', '/app#the_initiation');
     await renderHeart();
