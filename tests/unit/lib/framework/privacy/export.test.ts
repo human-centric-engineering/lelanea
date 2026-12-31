@@ -79,6 +79,7 @@ const findMany = {
   appSafetyEvent: vi.fn(),
   appMemoryEmbedding: vi.fn(),
   appJourneyEntry: vi.fn(),
+  appDiscoveryDraft: vi.fn(),
 };
 
 vi.mock('@/lib/db/client', () => ({
@@ -108,6 +109,7 @@ vi.mock('@/lib/db/client', () => ({
     appSafetyEvent: { findMany: (...a: unknown[]) => findMany.appSafetyEvent(...a) },
     appMemoryEmbedding: { findMany: (...a: unknown[]) => findMany.appMemoryEmbedding(...a) },
     appJourneyEntry: { findMany: (...a: unknown[]) => findMany.appJourneyEntry(...a) },
+    appDiscoveryDraft: { findMany: (...a: unknown[]) => findMany.appDiscoveryDraft(...a) },
   },
 }));
 
@@ -126,6 +128,7 @@ const LEAF_SECTIONS = [
   'safety',
   'memory',
   'journeyRecord',
+  'unfinishedReflections',
 ];
 const LEAF_MODELS = [
   'AppWaitlistEntry',
@@ -135,6 +138,7 @@ const LEAF_MODELS = [
   'AppSafetyEvent',
   'AppMemoryEmbedding',
   'AppJourneyEntry',
+  'AppDiscoveryDraft',
 ];
 /** LELANEA — leaf tables declared to the registry as excluded rather than exported. */
 const LEAF_EXCLUDED_MODELS = [
@@ -200,6 +204,7 @@ beforeEach(() => {
   findMany.appSafetyEvent.mockResolvedValue([]);
   findMany.appMemoryEmbedding.mockResolvedValue([]);
   findMany.appJourneyEntry.mockResolvedValue([]);
+  findMany.appDiscoveryDraft.mockResolvedValue([]);
 
   // Personal-data sources return rows verbatim.
   findMany.userJourney.mockResolvedValue([{ id: 'j1', graphSlug: 'onboarding' }]);

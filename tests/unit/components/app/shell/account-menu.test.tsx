@@ -23,6 +23,8 @@ const mockLoggerError = vi.hoisted(() => vi.fn());
 const mockPathname = vi.hoisted(() => ({ current: '/app' }));
 
 vi.mock('@/lib/auth/client', () => ({ authClient: { signOut: mockSignOut } }));
+const mockKeep = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
+vi.mock('@/components/app/onboarding/use-reflection', () => ({ keepBeforeSignOut: mockKeep }));
 vi.mock('@/lib/analytics', () => ({
   useAnalytics: () => ({ track: mockTrack, reset: mockReset }),
   EVENTS: { USER_LOGGED_OUT: 'user_logged_out' },
@@ -329,6 +331,17 @@ describe('AccountMenu — sign out', () => {
     // Radix's roving focus entirely.
     expect(item.getAttribute('aria-describedby')).toBe(alert.id);
     expect(alert.id).toBeTruthy();
+  });
+
+  it('saves what is being written first, and stays signed in when they say so (t-208)', async () => {
+    const ui = userEvent.setup();
+    mockKeep.mockResolvedValueOnce(false);
+    renderMenu();
+    await openMenu(ui);
+    await ui.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    await waitFor(() => expect(mockKeep).toHaveBeenCalledOnce());
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(await screen.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
   });
 
   it('tells the reader, and logs, when sign-out throws', async () => {

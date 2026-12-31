@@ -17,8 +17,8 @@ import {
 import { StageButton, StagePanel, StageScreen } from '@/components/app/onboarding/stage';
 import {
   forgetReflections,
-  settleReflection,
-  unsavedReflection,
+  keepReflections,
+  useUnfinished,
 } from '@/components/app/onboarding/use-reflection';
 import { useOnboardingFinished } from '@/components/app/shell/use-shell-layout';
 import { useConsentBannerClearance } from '@/components/app/ui/consent-clearance';
@@ -28,6 +28,8 @@ import {
   discoveryPosition,
   placeInSet,
   type DiscoveryAnswer,
+  type ReflectionDraft,
+  type SaveReflectionDraft,
 } from '@/lib/app/onboarding/discovery';
 import { logger } from '@/lib/logging';
 import { cn } from '@/lib/utils';
@@ -50,6 +52,8 @@ export const DISCOVERY_COPY = {
   answered: 'answered',
   skipped: 'skipped',
   notYet: 'not yet',
+  unfinished: 'unfinished',
+  changing: 'answered, change unfinished',
   allBehind:
     'Every question has been answered. You can go back to any of them to change what you wrote.',
   skippedWaiting: 'Some questions are waiting for you, whenever you want to come back to them.',
@@ -81,6 +85,8 @@ export interface DiscoveryProps {
   answers: Readonly<Record<string, DiscoveryAnswer>>;
   /** The slot version of each answer in `answers`, by question id. */
   versions: Readonly<Record<string, number>>;
+  /** What the person has written and not finished, by question id (t-208). */
+  drafts: Readonly<Record<string, ReflectionDraft>>;
   skipped: readonly string[];
   /** The set allows partial completion: a question can be skipped, the set left. */
   partial: boolean;
@@ -148,8 +154,14 @@ export function forgetDiscoveryPage(): void {
  *
  * Back opens the question before in the set, with what is saved for it. Saving
  * there, or "Go to where I left off", returns to the first question still ahead.
- * What was typed and not saved is kept for as long as the page is
- * (`use-reflection.ts`), so going back loses nothing.
+ * What was typed and not finished is kept on the server as it is written
+ * (`use-reflection.ts`), so neither going back nor closing the page loses it.
+ *
+ * ## Unfinished words are not an answer
+ *
+ * They change nothing here: not the place, not what is next, not what is said to
+ * be answered. "Save and return later" leaves them as they are, so the question
+ * is still the one offered on the return.
  *
  * ## Focus follows the question
  *
@@ -164,6 +176,7 @@ export function Discovery({
   questions,
   answers: fromServer,
   versions,
+  drafts,
   skipped: skippedOnServer,
   partial,
   moduleHref,
@@ -192,6 +205,7 @@ export function Discovery({
   const [movedOn, setMovedOn] = React.useState(false);
   const heading = React.useRef<HTMLHeadingElement>(null);
   const moved = React.useRef(false);
+  const unfinished = useUnfinished(userId, questions, drafts);
   const clearance = useConsentBannerClearance();
 
   const position = discoveryPosition(questions, new Set(Object.keys(answers)), skipped);
@@ -226,13 +240,19 @@ export function Discovery({
     setChosen(id);
   };
 
-  const save = async (question: DiscoveryQuestionProps, answer: DiscoveryAnswer): Promise<void> => {
+  const save = async (
+    question: DiscoveryQuestionProps,
+    answer: DiscoveryAnswer,
+    read: SaveReflectionDraft['read']
+  ): Promise<void> => {
     const saved = await apiClient.post<unknown>(DISCOVERY_ROUTE, {
       body: {
         action: 'answer',
         questionId: question.id,
         answer: answer.words,
         ...(answer.branch ? { branch: answer.branch } : {}),
+        userId,
+        read,
       },
     });
     // A response without a version still saved: 0 lets the server's copy win.
@@ -289,21 +309,23 @@ export function Discovery({
     ) : null;
 
   // "Save and return later" is a promise about everything typed here, not only
-  // the question on screen: Back may have left words waiting on another. Rejects
-  // when one does not land. Before the question on screen, because saving that one
-  // moves on from it, and a failure must be said where the person still is.
-  const saveOthers = async (): Promise<void> => {
-    for (const question of questions) {
-      if (question.id === currentId) continue;
-      const waiting = unsavedReflection(userId, question.id);
-      const words = waiting?.words.trim();
-      if (!waiting || !words || (question.followUp && !waiting.branch)) continue;
-      await save(question, {
-        words,
-        ...(question.followUp && waiting.branch ? { branch: waiting.branch } : {}),
-      });
-      settleReflection(userId, question.id);
+  // the question on screen: Back may have left words waiting on another. They are
+  // kept as they are, unfinished, and none becomes an answer.
+  const keepAll = async (): Promise<string | null> => {
+    const notKept = await keepReflections(
+      userId,
+      questions.map((q) => q.id)
+    );
+    const question = questions.find((q) => q.id === notKept?.questionId);
+    if (!notKept || !question) return null;
+    if (notKept.why === 'moved') {
+      // The choice is on its own question, so that is where they are taken.
+      if (question.id !== currentId) open(question.id);
+      return REFLECTION_COPY.chooseFirst;
     }
+    return notKept.why === 'failed'
+      ? REFLECTION_COPY.notLeft(question.number)
+      : REFLECTION_COPY[notKept.why];
   };
 
   const onLeave = (): void => {
@@ -328,12 +350,14 @@ export function Discovery({
         userId={userId}
         question={current}
         saved={answers[current.id]}
+        stored={drafts[current.id]}
+        keeps
         place={place}
         content={content}
         headingRef={heading}
         moduleName={moduleName}
         saveLabel={variant === 'module' && answered ? REFLECTION_COPY.saveRevision : undefined}
-        onSave={(answer) => save(current, answer)}
+        onSave={(answer, read) => save(current, answer, read)}
         onSaved={() => open(null)}
         onBack={previous === null ? undefined : () => open(previous)}
         onSkip={
@@ -341,7 +365,7 @@ export function Discovery({
             ? undefined
             : () => onSkip(current)
         }
-        onBeforeLeave={saveOthers}
+        onBeforeLeave={keepAll}
         onLeave={partial && variant !== 'module' ? onLeave : undefined}
         onReturnToPlace={
           resumeId !== null && resumeId !== current.id ? () => open(null) : undefined
@@ -363,6 +387,7 @@ export function Discovery({
           questions={questions}
           answers={answers}
           skipped={skipped}
+          unfinished={unfinished}
           currentId={currentId}
           onChoose={open}
         />
@@ -436,12 +461,14 @@ function QuestionList({
   questions,
   answers,
   skipped,
+  unfinished,
   currentId,
   onChoose,
 }: {
   questions: readonly DiscoveryQuestionProps[];
   answers: Readonly<Record<string, DiscoveryAnswer>>;
   skipped: ReadonlySet<string>;
+  unfinished: ReadonlySet<string>;
   currentId: string | null;
   onChoose: (id: string) => void;
 }) {
@@ -455,10 +482,14 @@ function QuestionList({
       <ol className="m-0 flex list-none flex-col gap-1 p-0" aria-label={DISCOVERY_COPY.listLabel}>
         {questions.map((q) => {
           const status = answers[q.id]
-            ? DISCOVERY_COPY.answered
-            : skipped.has(q.id)
-              ? DISCOVERY_COPY.skipped
-              : DISCOVERY_COPY.notYet;
+            ? unfinished.has(q.id)
+              ? DISCOVERY_COPY.changing
+              : DISCOVERY_COPY.answered
+            : unfinished.has(q.id)
+              ? DISCOVERY_COPY.unfinished
+              : skipped.has(q.id)
+                ? DISCOVERY_COPY.skipped
+                : DISCOVERY_COPY.notYet;
           return (
             <li key={q.id}>
               <button

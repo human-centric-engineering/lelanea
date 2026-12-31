@@ -25,6 +25,11 @@
  *   (`pacing.allowPartialCompletion` off in the admin), a skip and a leave
  *   are both refused: every question is answered.
  *
+ * An answer may name the unfinished saves it finishes (`read`), which are then
+ * removed (t-208), and whose page it came from (`userId`), which is refused when
+ * someone else is signed in by now. Unfinished reflections have their own route,
+ * `draft/route.ts`, and are not in the GET.
+ *
  * An answer's response carries the slot `version` that now holds it, which
  * the surface uses to tell its own save from a newer one made elsewhere.
  *
@@ -54,12 +59,14 @@ import { validateRequestBody } from '@/lib/api/validation';
 import { getRouteLogger } from '@/lib/api/context';
 import { discoveryActionSchema } from '@/lib/app/onboarding/discovery';
 import { getDiscoverySet } from '@/lib/app/onboarding/discovery-slots';
+import { finishReflectionDraft } from '@/lib/app/onboarding/reflection-draft-store';
 import {
   answerDiscoveryQuestion,
   getDiscoveryState,
   leaveDiscovery,
   skipDiscoveryQuestion,
 } from '@/lib/app/onboarding/discovery-store';
+import { withoutWords } from '@/lib/app/onboarding/words-free-error';
 
 const OWNERSHIP: WithAuthOptions = {
   ownership: {
@@ -129,6 +136,9 @@ export const POST = withGatedAuth(async (request: NextRequest, session: AuthSess
       });
     }
 
+    if (body.userId !== undefined && body.userId !== userId) {
+      throw new ForbiddenError('Someone else is signed in now, so nothing was saved.');
+    }
     const branches = question.conditionalFollowUp !== undefined;
     if (branches && body.branch === undefined) {
       throw new ValidationError('Answer yes or no first.', {
@@ -144,10 +154,14 @@ export const POST = withGatedAuth(async (request: NextRequest, session: AuthSess
       words: body.answer,
       ...(body.branch !== undefined && { branch: body.branch }),
     });
+    // After the answer, never before: a failure between the two can only leave a
+    // draft behind, never lose words. It says what the answer says, so it is
+    // not shown again and goes on the next read.
+    if (body.read) await finishReflectionDraft(userId, question.id, body.read);
     // The words themselves are never logged.
     log.info('Discovery question answered', { userId, questionId: question.id, outcome });
     return successResponse({ action: body.action, questionId: question.id, outcome, version });
   } catch (error) {
-    return handleAPIError(error);
+    return handleAPIError(withoutWords(error));
   }
 }, OWNERSHIP);

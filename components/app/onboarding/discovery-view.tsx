@@ -14,7 +14,10 @@ import {
 import { modulePath } from '@/lib/app/journey/paths';
 import { moduleNameFor } from '@/lib/app/modules/name';
 import { getDiscoverySet, type DiscoveryQuestionToAsk } from '@/lib/app/onboarding/discovery-slots';
+import type { ReflectionDraft } from '@/lib/app/onboarding/discovery';
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
+import { getReflectionDrafts } from '@/lib/app/onboarding/reflection-draft-store';
+import { errorName } from '@/lib/app/onboarding/words-free-error';
 import { logger } from '@/lib/logging';
 
 /** Said in the module's own area, which would otherwise be blank. */
@@ -83,6 +86,19 @@ export async function DiscoveryView({
     return where === 'app' ? null : <p className="text-muted-foreground">{UNREADABLE}</p>;
   }
 
+  // What they have not finished is read here and nowhere the AI's half of this
+  // module reads from. Without it the questions still work: a save over words
+  // that could not be read is refused, and both are shown.
+  let drafts: Record<string, ReflectionDraft> = {};
+  try {
+    drafts = await getReflectionDrafts(userId, state);
+  } catch (error) {
+    logger.error('Unfinished reflections could not be read', undefined, {
+      userId,
+      error: errorName(error),
+    });
+  }
+
   const partial = state.set.pacing.allowPartialCompletion;
 
   return (
@@ -94,6 +110,7 @@ export async function DiscoveryView({
       questions={state.set.questions.map(asProps)}
       answers={state.answers}
       versions={state.versions}
+      drafts={drafts}
       skipped={state.position.skipped}
       partial={partial}
       moduleHref={modulePath(state.set.moduleSlug)}

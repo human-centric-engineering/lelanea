@@ -30,6 +30,7 @@ export const APP_ORG_OWNED_TABLES = [
   'app_content_draft',
   'app_crisis_copy',
   'app_crisis_region',
+  'app_discovery_draft',
   'app_discovery_question',
   'app_discovery_question_revision',
   'app_document_collection',
@@ -315,6 +316,15 @@ export function registerLeafDriftProbes(): void {
     kind: 'HNSW index',
     table: 'app_memory_embedding',
     probe: indexExists('idx_app_memory_embedding', 'hnsw'),
+  });
+
+  registerAppDriftProbe({
+    name: 'app_discovery_draft_userId_fkey (hand-written FK → user)',
+    kind: 'FK constraint',
+    table: 'app_discovery_draft',
+    // `ON DELETE CASCADE` is the whole Art. 17 disposition for unfinished
+    // reflections, as for the journey record below (t-208).
+    probe: constraintExists('app_discovery_draft_userId_fkey', 'ON DELETE CASCADE'),
   });
 
   // f-journey-record t-145. The record's two hand-written FKs and its shape.

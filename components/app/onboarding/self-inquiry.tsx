@@ -5,12 +5,20 @@ import * as React from 'react';
 
 import { PageText } from '@/components/app/content/page-text';
 import { StageButton } from '@/components/app/onboarding/stage';
-import { useReflection } from '@/components/app/onboarding/use-reflection';
+import { useReflection, type UseReflection } from '@/components/app/onboarding/use-reflection';
 import { Banner } from '@/components/app/ui/banner';
 import { FieldHelp } from '@/components/ui/field-help';
 import { APIClientError } from '@/lib/api/client';
+import { GATE_FALLBACK_LOCATION } from '@/lib/app/gateway/gate-codes';
 import type { PageWords } from '@/lib/app/content/page-definitions';
-import { MAX_ANSWER_LENGTH, wordCount, type DiscoveryAnswer } from '@/lib/app/onboarding/discovery';
+import {
+  BRANCH_LABEL,
+  MAX_ANSWER_LENGTH,
+  wordCount,
+  type DiscoveryAnswer,
+  type ReflectionDraft,
+  type SaveReflectionDraft,
+} from '@/lib/app/onboarding/discovery';
 import { logger } from '@/lib/logging';
 import { cn } from '@/lib/utils';
 
@@ -48,7 +56,25 @@ export const REFLECTION_COPY = {
   saveFailed: 'Your answer did not save. It is still here, so you can try again.',
   emptied:
     'An answer cannot be saved empty, so the one you wrote before is still kept. You can remove it in Lelanea’s notes.',
-  restored: 'You wrote this earlier and have not saved it yet.',
+  restored: 'You wrote this earlier and have not finished it yet.',
+  keeping: 'Saving…',
+  kept: 'Saved, to finish whenever you like.',
+  notKept: 'Not saved yet. Your words are still here, and saving will be tried again.',
+  refused:
+    'Not saved, and trying again will not help. Copy your words somewhere safe, then reload this page.',
+  terms: 'Not saved yet: there are new terms to agree to first.',
+  openTerms: 'Open them in a new tab',
+  termsAfter: 'Your words here are saved once you have.',
+  chooseFirst: 'Choose which words to go on with first.',
+  /** Said once to a screen reader, not at every pause. */
+  keptAsYouWrite: 'Your words are being saved as you write.',
+  notLeft: (question: number) =>
+    `What you wrote for question ${String(question).padStart(2, '0')} is not saved yet, so you have not left. Your words are still here. Try again in a moment.`,
+  moved:
+    'You have written here since, on another device or in another tab. Nothing has been written over. Choose which to go on with.',
+  movedLabel: 'What you wrote there',
+  keepHere: 'Keep what is here',
+  takeOther: 'Use what is there',
   returnToPlace: 'Go to where I left off',
   question: (number: number) => `Question ${String(number).padStart(2, '0')}`,
   place: (place: number, of: number) => `${place} of ${of}`,
@@ -147,6 +173,94 @@ export interface DiscoveryQuestionProps {
   core: boolean;
 }
 
+/**
+ * How the words on screen stand with the server, in one quiet line. "Saved" is
+ * only ever said when the server has them. A screen reader hears that saving has
+ * begun, and when it stops working or starts again, never each pause.
+ */
+function KeepLine({
+  reflection: { status, restored, unfinished, kept },
+}: {
+  reflection: UseReflection;
+}) {
+  const problem =
+    status === 'failed'
+      ? REFLECTION_COPY.notKept
+      : status === 'refused' || status === 'terms'
+        ? REFLECTION_COPY[status]
+        : null;
+  const line =
+    problem !== null
+      ? problem
+      : status === 'saving'
+        ? REFLECTION_COPY.keeping
+        : status === 'saved'
+          ? REFLECTION_COPY.kept
+          : restored && unfinished && status === 'idle'
+            ? REFLECTION_COPY.restored
+            : null;
+  const spoken = problem ?? (kept ? REFLECTION_COPY.keptAsYouWrite : null);
+  return (
+    <>
+      <p
+        className="text-muted-foreground min-h-5 text-sm"
+        // The restored line is read in place. The rest are spoken below.
+        aria-hidden={line === REFLECTION_COPY.restored ? undefined : true}
+        data-testid="reflection-kept"
+      >
+        {line}
+      </p>
+      <p role="status" className="sr-only">
+        {spoken}
+      </p>
+      {status === 'terms' ? (
+        <p className="text-muted-foreground text-sm">
+          <a href={GATE_FALLBACK_LOCATION} target="_blank" rel="noreferrer" className={QUIET_LINK}>
+            {REFLECTION_COPY.openTerms}
+          </a>{' '}
+          {REFLECTION_COPY.termsAfter}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Another device saved since: both versions, and the person's choice of them. */
+function MovedElsewhere({
+  other,
+  disabled,
+  onChoose,
+}: {
+  other: ReflectionDraft;
+  /** An answer is on its way: it carries what is here, so it is too late to choose. */
+  disabled: boolean;
+  onChoose: UseReflection['choose'];
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Banner tone="warning">{REFLECTION_COPY.moved}</Banner>
+      <section
+        aria-label={REFLECTION_COPY.movedLabel}
+        className="flex flex-col gap-2 rounded-lg border border-[var(--color-card-border)] p-4"
+      >
+        <h3 className="text-foreground text-[15px] font-medium">{REFLECTION_COPY.movedLabel}</h3>
+        <p className="leading-[1.7] whitespace-pre-line">
+          {other.branch ? `${BRANCH_LABEL[other.branch]}. ` : null}
+          {other.words}
+        </p>
+      </section>
+      <div className="flex flex-wrap gap-x-6">
+        <QuietButton disabled={disabled} onClick={() => onChoose('here')}>
+          {REFLECTION_COPY.keepHere}
+        </QuietButton>
+        <QuietButton disabled={disabled} onClick={() => onChoose('there')}>
+          {REFLECTION_COPY.takeOther}
+        </QuietButton>
+      </div>
+    </div>
+  );
+}
+
 /** Past this many characters a question is set smaller, so it still reads as one thing. */
 const LONG_QUESTION = 90;
 
@@ -154,15 +268,18 @@ const LONG_QUESTION = 90;
  * One question, asked: its number and place in the set, its words and hint, the
  * yes or no where it branches, and the reflection.
  *
- * `onSave` rejects when the answer did not land. The words are the person's, so
- * they stay in the box and the refusal is said. Each way on is offered only when
- * the caller gives it one.
+ * The words are kept unfinished as they are written (`use-reflection.ts`), and
+ * become the answer only on the main button. `onSave` rejects when that did not
+ * land. The words are the person's, so they stay in the box and the refusal is
+ * said. Each way on is offered only when the caller gives it one.
  */
 export function Reflection({
   userId,
   question,
   questionProps,
   saved,
+  stored,
+  keeps,
   place,
   content: { words: copy, marks },
   headingRef,
@@ -182,23 +299,31 @@ export function Reflection({
   questionProps?: React.HTMLAttributes<HTMLElement>;
   /** The answer as it is saved now. */
   saved: DiscoveryAnswer | undefined;
+  /** What was left unfinished, as the page was drawn. */
+  stored?: ReflectionDraft;
+  /** Keep the words as they are written. Off in the page editor's preview. */
+  keeps: boolean;
   place: { place: number; of: number };
   content: SelfInquiryContent;
   headingRef?: React.RefObject<HTMLHeadingElement | null>;
   moduleName: string;
   /** Said on the button in place of the page's own, where saving does not go on. */
   saveLabel?: string;
-  onSave: (answer: DiscoveryAnswer) => Promise<void>;
+  /** `read`: the unfinished saves this answer finishes. */
+  onSave: (answer: DiscoveryAnswer, read: SaveReflectionDraft['read']) => Promise<void>;
   /** The answer landed and the person is going on, not leaving. */
   onSaved?: () => void;
   onBack?: () => void;
   onSkip?: () => void;
-  /** Rejects when something typed on another question did not save: the person stays. */
-  onBeforeLeave?: () => Promise<void>;
+  /**
+   * Keep everything typed, on any question, before leaving. Resolves to why the
+   * person cannot leave yet, or `null` when they can.
+   */
+  onBeforeLeave?: () => Promise<string | null>;
   onLeave?: () => void;
   onReturnToPlace?: () => void;
 }) {
-  const reflection = useReflection(userId, question.id, saved);
+  const reflection = useReflection({ userId, questionId: question.id, saved, stored, keeps });
   const { words, branch } = reflection;
   const [saving, setSaving] = React.useState(false);
   const [refusal, setRefusal] = React.useState<string | null>(null);
@@ -212,26 +337,34 @@ export function Reflection({
   const ready = words.trim().length > 0 && (!followUp || branch !== undefined);
 
   /**
-   * Save what is here, then go on or leave. A failure at either is said, and
-   * keeps the person here with their words.
+   * Leave with the words kept as they are, unfinished: they do not become an
+   * answer. Only once the server has them, on this question and any other.
    */
-  const saveThen = async (leaving: boolean): Promise<void> => {
+  const leave = async (): Promise<void> => {
     // Emptying a saved answer is asking for it to go. Leaving would keep it silently.
-    if (leaving && saved && words.trim() === '') {
+    if (saved && words.trim() === '') {
       setRefusal(REFLECTION_COPY.emptied);
       return;
     }
-    const needed = !leaving || (ready && reflection.changed);
+    setSaving(true);
+    setRefusal(null);
+    const notYet = (await onBeforeLeave?.()) ?? null;
+    setSaving(false);
+    if (notYet === null) onLeave?.();
+    else setRefusal(notYet);
+  };
+
+  /** Make this the answer, then go on. A failure is said, and the words stay. */
+  const save = async (): Promise<void> => {
+    const answer = { words: words.trim(), ...(followUp && branch ? { branch } : {}) };
     setSaving(true);
     setRefusal(null);
     try {
-      if (leaving) await onBeforeLeave?.();
-      if (needed) {
-        await onSave({ words: words.trim(), ...(followUp && branch ? { branch } : {}) });
-        reflection.settle();
-      }
-      (leaving ? onLeave : onSaved)?.();
+      await onSave(answer, await reflection.hold());
+      reflection.release(answer);
+      onSaved?.();
     } catch (caught) {
+      reflection.release();
       logger.warn('Discovery answer did not save', {
         questionId: question.id,
         error: String(caught),
@@ -254,7 +387,7 @@ export function Reflection({
       data-testid={`discovery-question-${question.id}`}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !saving) void saveThen(false);
+        if (ready && !saving) void save();
       }}
     >
       <header className="flex flex-col gap-3">
@@ -359,11 +492,14 @@ export function Reflection({
             </p>
             <p className="tabular-nums">{REFLECTION_COPY.words(wordCount(words))}</p>
           </div>
-          {reflection.restored ? (
-            <p className="text-muted-foreground text-sm">{REFLECTION_COPY.restored}</p>
-          ) : null}
         </div>
       ) : null}
+
+      {reflection.other ? (
+        <MovedElsewhere other={reflection.other} disabled={saving} onChoose={reflection.choose} />
+      ) : (
+        <KeepLine reflection={reflection} />
+      )}
 
       {refusal ? (
         <Banner tone="error" lead={REFLECTION_COPY.notSaved}>
@@ -377,11 +513,7 @@ export function Reflection({
           <ArrowRight aria-hidden="true" />
         </StageButton>
         {onLeave ? (
-          <QuietButton
-            className="self-center"
-            disabled={saving}
-            onClick={() => void saveThen(true)}
-          >
+          <QuietButton className="self-center" disabled={saving} onClick={() => void leave()}>
             <Bookmark size={16} strokeWidth={1.6} aria-hidden="true" className="flex-none" />
             <span {...marks.return_later}>{copy.return_later}</span>
           </QuietButton>

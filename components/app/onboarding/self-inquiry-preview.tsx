@@ -45,6 +45,7 @@ export function SelfInquiryPreview({
           question={question}
           questionProps={borrowed}
           saved={undefined}
+          keeps={false}
           place={{ place: 1, of }}
           content={content}
           moduleName={moduleName}

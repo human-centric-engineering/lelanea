@@ -67,6 +67,10 @@
  * still being answered refuses the removal with the deletion's own 409. Which
  * recaps is `readRecapsGivenNote` in `recap-lookback.ts`.
  *
+ * **An unfinished change to a Self-Inquiry answer** (t-208). It usually begins from
+ * the answer's own words, so removing the answer removes it too, in the same
+ * transaction. Otherwise the next visit would show those words again.
+ *
  * @see lib/app/slots/removed.ts — the placeholder
  * @see lib/app/slots/wipe.ts — the write, shared with deleting an exchange
  * @see .context/app/slots.md — "Removing a note"
@@ -79,6 +83,7 @@ import { readRecapsGivenNote } from '@/lib/app/conversation/recap-lookback';
 import { applyTurnDeletion, planTurnDeletion } from '@/lib/app/memory/delete-turns';
 import { forgetWipedNotes } from '@/lib/app/memory/memory-index';
 import { clearStoredSearchResults } from '@/lib/app/memory/stored-results';
+import { removeDraftOfAnswer } from '@/lib/app/onboarding/reflection-draft-store';
 import { readSlotVerdict } from '@/lib/app/slots/notes';
 import {
   NOT_YET_REMOVED,
@@ -162,6 +167,8 @@ export async function deleteNote(input: NoteRemoval): Promise<RemovedNote> {
       });
     }
     await forgetWipedNotes(tx, { userId: input.userId });
+    // An unfinished change to a Self-Inquiry answer is mostly that answer (t-208).
+    await removeDraftOfAnswer(tx, input);
     // A memory search may hold a copy of the note in a conversation (t-130).
     await clearStoredSearchResults(tx, { userId: input.userId });
     if (plan) await applyTurnDeletion(tx, plan, removedAt);

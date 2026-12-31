@@ -15,7 +15,8 @@ import styles from '@/components/app/ui/prism-ground.module.css';
  *
  * Once per consumer frame, at the top of it: `app/(public)/layout.tsx` and
  * `app/(gate)/app/begin/page.tsx` as `site`, the shell's
- * `app/(lelanea)/app/layout.tsx` as `app`. Never under `/admin`, which keeps
+ * `app/(lelanea)/app/layout.tsx` as `app`. The introduction's three stages lay
+ * their own over the shell, `components/app/onboarding/stage.tsx`, as `site`. Never under `/admin`, which keeps
  * Sunrise's flat palette. A frame mounts it rather than the root layout because
  * the two variants differ, and because each frame is also where the page's own
  * ground stops being opaque so the light can show.

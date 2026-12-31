@@ -629,6 +629,8 @@ export const prismaFake = {
         }));
     }),
   },
+  /** Unfinished reflections (t-208): removed with their answer. */
+  appDiscoveryDraft: { deleteMany: vi.fn(async () => ({ count: 0 })) },
   appJourneyEntry: {
     findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
       const row = world.entries.find((candidate) => entryMatches(candidate, where));

@@ -35,6 +35,7 @@
 
 import { getRegisteredModule } from '@/lib/framework/modules/registry';
 import { fallbackModuleName, moduleSlugFromId } from '@/lib/app/modules/definitions';
+import { questionIdsBegun, type BegunReader } from '@/lib/app/onboarding/reflection-draft-store';
 import { readDiscoveryConfig } from '@/lib/app/onboarding/discovery-config-store';
 import type {
   AppDiscoveryQuestion,
@@ -443,7 +444,8 @@ async function applyNumbers(
 
 /**
  * The ids of removed questions: those with no row but a discovery slot, or
- * answers filed under one. Either way the id is not free (file header).
+ * answers filed under one, or unfinished words (t-208). Either way the id is not
+ * free (file header).
  *
  * **Both, not just the slot.** The slot is the usual tombstone, but it exists
  * only once a sync has projected it. A question added while the sync was
@@ -452,10 +454,10 @@ async function applyNumbers(
  * keeps that id from being handed out.
  */
 async function retiredQuestionIds(
-  client: Pick<Tx, 'slotDefinition' | 'slotValue'>,
+  client: Pick<Tx, 'slotDefinition' | 'slotValue'> & BegunReader,
   liveIds: ReadonlySet<string>
 ): Promise<Set<string>> {
-  const [slots, answered] = await Promise.all([
+  const [slots, answered, begun] = await Promise.all([
     client.slotDefinition.findMany({
       where: { slug: { startsWith: DISCOVERY_SLOT_PREFIX } },
       select: { slug: true },
@@ -472,11 +474,13 @@ async function retiredQuestionIds(
       by: ['slotSlug'],
       where: { slotSlug: { startsWith: DISCOVERY_SLOT_PREFIX } },
     }),
+    questionIdsBegun(client),
   ]);
+  const filed = [...slots.map((slot) => slot.slug), ...answered.map((value) => value.slotSlug)];
   return new Set(
-    [...slots.map((slot) => slot.slug), ...answered.map((value) => value.slotSlug)]
-      .map((slug) => slug.slice(DISCOVERY_SLOT_PREFIX.length))
-      .filter((id) => !liveIds.has(id))
+    [...filed.map((slug) => slug.slice(DISCOVERY_SLOT_PREFIX.length)), ...begun].filter(
+      (id) => !liveIds.has(id)
+    )
   );
 }
 
@@ -758,7 +762,8 @@ async function readStored(
   client: Pick<
     typeof prisma,
     'appQuestionSet' | 'appDiscoveryQuestion' | 'appJourneyModule' | 'slotDefinition' | 'slotValue'
-  >
+  > &
+    BegunReader
 ): Promise<StoredQuestions> {
   const [set, modules] = await Promise.all([
     client.appQuestionSet.findFirst({ where: { slug: DISCOVERY_QUESTION_SET_ID } }),
