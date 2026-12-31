@@ -13,7 +13,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -67,6 +67,52 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+/** A request whose answer the test sends when it chooses to. */
+function delayed() {
+  let answer: (response: Response) => void = () => {};
+  fetchMock.mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      answer = resolve;
+    })
+  );
+  return async (response: Response) => {
+    await act(async () => {
+      answer(response);
+      // Past the fetch, the body read and the parse, so a late answer has landed.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+}
+
+/**
+ * Change an input that is held, as if it were not. A user's click on a held
+ * input does nothing, so a test using one would pass with no guard at all.
+ */
+function pastTheHold(element: HTMLElement): HTMLInputElement {
+  if (!(element instanceof HTMLInputElement)) throw new Error('not an input');
+  element.disabled = false;
+  return element;
+}
+
+/** A file whose text arrives when the test says so. */
+function slowFile(name: string) {
+  const file = new File([''], name, { type: 'application/json' });
+  let read: (text: string) => void = () => {};
+  vi.spyOn(file, 'text').mockReturnValue(
+    new Promise<string>((resolve) => {
+      read = resolve;
+    })
+  );
+  return {
+    file,
+    finish: (text: string) =>
+      act(async () => {
+        read(text);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }),
+  };
+}
 
 // ─── FieldRow ───────────────────────────────────────────────────────────────
 
@@ -757,5 +803,115 @@ describe('ImportExportPanel', () => {
     await user.upload(input, []);
 
     expect(screen.getByRole('button', { name: 'Preview import' })).toBeDisabled();
+  });
+
+  // t-203: the plan on screen is always the one Apply would run.
+  describe('while a request runs', () => {
+    const REMOVE = 'Also remove what the file leaves out';
+
+    function jsonFile(text: string, name = 'documents.json') {
+      return new File([text], name, { type: 'application/json' });
+    }
+
+    /** The panel with a file chosen and its preview still on the way. */
+    async function previewing() {
+      const user = userEvent.setup();
+      const { onApplied } = renderPanel({});
+      await user.upload(
+        screen.getByLabelText('Choose a file to import'),
+        jsonFile('{"documents":[]}')
+      );
+      const answer = delayed();
+      await user.click(screen.getByRole('button', { name: 'Preview import' }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      return { user, answer, onApplied };
+    }
+
+    function expectNoPlan() {
+      expect(screen.queryByText('Documents')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Apply import' })).toBeDisabled();
+    }
+
+    it('holds the file and the removal option, for a preview and an apply', async () => {
+      const { user, answer, onApplied } = await previewing();
+      const file = screen.getByLabelText('Choose a file to import');
+      const box = screen.getByRole('checkbox', { name: REMOVE });
+      expect(file).toBeDisabled();
+      expect(box).toBeDisabled();
+      await answer(ok({ plan: CHANGE_PLAN }));
+      expect(screen.getByText('Documents')).toBeVisible();
+      expect(file).toBeEnabled();
+      expect(box).toBeEnabled();
+
+      const answerApply = delayed();
+      await user.click(screen.getByRole('button', { name: 'Apply import' }));
+      expect(file).toBeDisabled();
+      expect(box).toBeDisabled();
+      // A file window opened before Apply was pressed answers during it.
+      await user.upload(pastTheHold(file), jsonFile('{"documents":[1]}'));
+      expect(screen.getByText('Documents')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Preview import' })).toBeDisabled();
+
+      await answerApply(ok({ plan: CHANGE_PLAN }));
+      expect(onApplied).toHaveBeenCalledTimes(1);
+      expect(file).toBeEnabled();
+      expect(box).toBeEnabled();
+    });
+
+    it('drops a preview when the removal option changed', async () => {
+      const { answer } = await previewing();
+      fireEvent.click(pastTheHold(screen.getByRole('checkbox', { name: REMOVE })));
+      expect(screen.getByRole('checkbox', { name: REMOVE })).toBeChecked();
+
+      await answer(ok({ plan: CHANGE_PLAN }));
+      expectNoPlan();
+      expect(screen.getByRole('button', { name: 'Preview import' })).toBeEnabled();
+    });
+
+    it('drops a preview when another file was chosen', async () => {
+      const { user, answer } = await previewing();
+      await user.upload(
+        pastTheHold(screen.getByLabelText('Choose a file to import')),
+        jsonFile('{"documents":[1]}', 'other.json')
+      );
+      await answer(ok({ plan: CHANGE_PLAN }));
+      expectNoPlan();
+      expect(screen.getByRole('button', { name: 'Preview import' })).toBeEnabled();
+    });
+
+    it('keeps waiting for a newer preview when the first is refused late', async () => {
+      const { user, answer } = await previewing();
+      await user.upload(
+        pastTheHold(screen.getByLabelText('Choose a file to import')),
+        jsonFile('{"documents":[1]}', 'other.json')
+      );
+      const answerSecond = delayed();
+      await user.click(screen.getByRole('button', { name: 'Preview import' }));
+      expect(sent(1).body).toEqual({ file: { documents: [1] }, removeAbsent: false });
+
+      // The first answer, even a refusal, neither shows nor ends the second wait.
+      await answer(refused(400, 'That file could not be reconciled.'));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Preview import' })).toBeDisabled();
+
+      await answerSecond(ok({ plan: CHANGE_PLAN }));
+      expect(screen.getByText('Documents')).toBeVisible();
+    });
+
+    it('never previews the last file, or keeps a slower one, while a file is read', async () => {
+      const user = userEvent.setup();
+      renderPanel({});
+      const input = screen.getByLabelText('Choose a file to import');
+      await user.upload(input, jsonFile('{"documents":["first"]}'));
+      const slow = slowFile('slow.json');
+      await user.upload(input, slow.file);
+      expect(screen.getByRole('button', { name: 'Preview import' })).toBeDisabled();
+
+      await user.upload(input, jsonFile('{"documents":["last"]}', 'last.json'));
+      await slow.finish('{"documents":["slow"]}');
+      fetchMock.mockResolvedValueOnce(ok({ plan: CHANGE_PLAN }));
+      await user.click(screen.getByRole('button', { name: 'Preview import' }));
+      expect(sent().body).toEqual({ file: { documents: ['last'] }, removeAbsent: false });
+    });
   });
 });

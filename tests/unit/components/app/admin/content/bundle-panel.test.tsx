@@ -11,7 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { ContentBundlePanel } from '@/components/app/admin/content/bundle-panel';
@@ -109,6 +109,59 @@ async function openImport(user: ReturnType<typeof userEvent.setup>, bundle: unkn
       type: 'application/json',
     })
   );
+}
+
+/** A request whose answer the test sends when it chooses to. */
+function delayed() {
+  let answer: (response: Response) => void = () => {};
+  fetchMock.mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      answer = resolve;
+    })
+  );
+  return async (response: Response) => {
+    await act(async () => {
+      answer(response);
+      // Past the fetch, the body read and the parse, so a late answer has landed.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+}
+
+/**
+ * Change an input that is held, as if it were not. A user's click on a held
+ * input does nothing, so a test using one would pass with no guard at all.
+ */
+function pastTheHold(element: HTMLElement): HTMLInputElement {
+  if (!(element instanceof HTMLInputElement)) throw new Error('not an input');
+  element.disabled = false;
+  return element;
+}
+
+/** A file whose text arrives when the test says so. */
+function slowFile(name: string) {
+  const file = new File([''], name, { type: 'application/json' });
+  let read: (text: string) => void = () => {};
+  let refuse: (reason: Error) => void = () => {};
+  vi.spyOn(file, 'text').mockReturnValue(
+    new Promise<string>((resolve, reject) => {
+      read = resolve;
+      refuse = reject;
+    })
+  );
+  return {
+    file,
+    fail: () =>
+      act(async () => {
+        refuse(new Error('The file is gone.'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }),
+    finish: (text: string) =>
+      act(async () => {
+        read(text);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }),
+  };
 }
 
 describe('export', () => {
@@ -357,5 +410,181 @@ describe('closing the export dialog', () => {
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Export content' }));
     expect(screen.queryByText('Nothing could be exported.')).toBeNull();
+  });
+});
+
+// t-203: the plan on screen is always the one Apply would run.
+describe('a preview that is overtaken', () => {
+  const REMOVE = 'Also remove what the file leaves out';
+  const FILE_INPUT = 'Choose a content bundle to import';
+
+  /** The import dialog with a file chosen and its preview still on the way. */
+  async function previewing() {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await openImport(user);
+    const answer = delayed();
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    return { user, answer };
+  }
+
+  function expectNoPlan() {
+    expect(screen.queryByRole('heading', { name: 'Journey' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Apply import' })).toBeDisabled();
+  }
+
+  it('is shown when nothing changed while it loaded', async () => {
+    const { answer } = await previewing();
+    await answer(ok({ plan: CHANGE_PLAN }));
+    expect(screen.getByRole('heading', { name: 'Journey' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Apply import' })).toBeEnabled();
+  });
+
+  it('is dropped when the removal option changed', async () => {
+    const { answer } = await previewing();
+    fireEvent.click(pastTheHold(screen.getByRole('checkbox', { name: REMOVE })));
+    expect(screen.getByRole('checkbox', { name: REMOVE })).toBeChecked();
+
+    await answer(ok({ plan: CHANGE_PLAN }));
+    expectNoPlan();
+    // Not left waiting for the answer it dropped.
+    expect(screen.getByRole('button', { name: 'Preview import' })).toBeEnabled();
+  });
+
+  it('is dropped when the sections changed', async () => {
+    const { answer } = await previewing();
+    fireEvent.click(pastTheHold(screen.getByRole('checkbox', { name: 'Documents' })));
+    expect(screen.getByRole('checkbox', { name: 'Documents' })).not.toBeChecked();
+
+    await answer(ok({ plan: CHANGE_PLAN }));
+    expectNoPlan();
+  });
+
+  it('is dropped when another file was chosen', async () => {
+    const { user, answer } = await previewing();
+    const other = { ...BUNDLE, sections: { journey: { file: { j: 2 } } } };
+    await user.upload(
+      pastTheHold(screen.getByLabelText(FILE_INPUT)),
+      new File([JSON.stringify(other)], 'other.json', { type: 'application/json' })
+    );
+    expect(screen.queryByRole('checkbox', { name: 'Documents' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Journey' })).toBeChecked();
+
+    await answer(ok({ plan: CHANGE_PLAN }));
+    expectNoPlan();
+  });
+
+  it('is dropped when the dialog was closed, and is not there when it reopens', async () => {
+    const { user, answer } = await previewing();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await answer(ok({ plan: CHANGE_PLAN }));
+    await user.click(screen.getByRole('button', { name: 'Import content' }));
+    expectNoPlan();
+  });
+
+  it('says nothing when it was refused too late', async () => {
+    const { user, answer } = await previewing();
+    await user.keyboard('{Escape}');
+    await answer(refused(400, 'That is not a resources file'));
+    await user.click(screen.getByRole('button', { name: 'Import content' }));
+    expect(screen.queryByText('That is not a resources file')).toBeNull();
+  });
+
+  it('neither shows nor frees the inputs for a newer preview still loading', async () => {
+    const { user, answer: answerFirst } = await previewing();
+    await user.keyboard('{Escape}');
+    await openImport(user);
+    const answerSecond = delayed();
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await answerFirst(ok({ plan: CHANGE_PLAN }));
+    expectNoPlan();
+    expect(screen.getByRole('checkbox', { name: REMOVE })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Preview import' })).toBeDisabled();
+
+    await answerSecond(ok({ plan: CHANGE_PLAN }));
+    expect(screen.getByRole('heading', { name: 'Journey' })).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: REMOVE })).toBeEnabled();
+  });
+
+  it('ignores a file still being read when the dialog was closed', async () => {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await user.click(screen.getByRole('button', { name: 'Import content' }));
+    const good = slowFile('good.json');
+    await user.upload(screen.getByLabelText(FILE_INPUT), good.file);
+    await user.keyboard('{Escape}');
+    await good.finish(JSON.stringify(BUNDLE));
+    await user.click(screen.getByRole('button', { name: 'Import content' }));
+    expect(screen.queryByRole('checkbox', { name: 'Journey' })).toBeNull();
+
+    const gone = slowFile('gone.json');
+    await user.upload(screen.getByLabelText(FILE_INPUT), gone.file);
+    await user.keyboard('{Escape}');
+    await gone.fail();
+    await user.click(screen.getByRole('button', { name: 'Import content' }));
+    expect(screen.queryByText(/That is not valid JSON/)).toBeNull();
+  });
+});
+
+describe('while a request runs', () => {
+  function inputs() {
+    return [
+      screen.getByLabelText('Choose a content bundle to import'),
+      screen.getByRole('checkbox', { name: 'Documents' }),
+      screen.getByRole('checkbox', { name: 'Journey' }),
+      screen.getByRole('checkbox', { name: 'Also remove what the file leaves out' }),
+    ];
+  }
+
+  it('holds the file, the sections and the removal option, for a preview and an apply', async () => {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await openImport(user);
+    for (const input of inputs()) expect(input).toBeEnabled();
+
+    const answerPreview = delayed();
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    for (const input of inputs()) expect(input).toBeDisabled();
+    await answerPreview(ok({ plan: CHANGE_PLAN }));
+    for (const input of inputs()) expect(input).toBeEnabled();
+
+    const answerApply = delayed();
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    for (const input of inputs()) expect(input).toBeDisabled();
+    await answerApply(ok({ plan: CHANGE_PLAN }));
+    for (const input of inputs()) expect(input).toBeEnabled();
+  });
+
+  it('stays open during an apply, ignores a late file, and says how it went', async () => {
+    const user = userEvent.setup();
+    render(<ContentBundlePanel />);
+    await openImport(user);
+    fetchMock.mockResolvedValueOnce(ok({ plan: CHANGE_PLAN }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Journey' });
+
+    const answer = delayed();
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText(/stays open until it finishes/)).toBeVisible();
+
+    await user.upload(
+      pastTheHold(screen.getByLabelText('Choose a content bundle to import')),
+      new File([JSON.stringify({ ...BUNDLE, sections: { journey: { file: {} } } })], 'b.json')
+    );
+    expect(screen.getByRole('checkbox', { name: 'Documents' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview import' })).toBeDisabled();
+
+    await answer(ok({ plan: CHANGE_PLAN }));
+    expect(screen.getByText(/Imported\./)).toBeVisible();
+    expect(screen.queryByText(/stays open until it finishes/)).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
