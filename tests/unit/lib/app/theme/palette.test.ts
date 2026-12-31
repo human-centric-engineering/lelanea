@@ -1,6 +1,10 @@
 /**
  * Which palette a deployment shows (t-204): the setting, its fallback, and how
  * it reaches `<html>` through the one string of ours the root layout prints.
+ *
+ * FORK NOTE: reads the real `lib/app/env.ts`, because the setting's fallback is
+ * what is being tested. A fork that adds a key there, or drops this one, should
+ * update the whole-object expectations below to its own schema's defaults.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
