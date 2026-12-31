@@ -12,7 +12,13 @@
 import type { TenancyClient } from '@/lib/db/tenancy-extension';
 import { prisma as defaultClient } from '@/lib/db/client';
 import { ContentNotSeededError } from '@/lib/app/content/document-view';
-import { pageDefinition, type PageId, type PageWords } from '@/lib/app/content/page-definitions';
+import {
+  APP_SCREENS,
+  pageDefinition,
+  type AppScreenId,
+  type PageId,
+  type PageWords,
+} from '@/lib/app/content/page-definitions';
 import { pageWordsSchema, type StoredWords } from '@/lib/app/content/page-words';
 import { idsBySlug } from '@/lib/app/content/row-ids';
 
@@ -53,6 +59,41 @@ export async function getPageWords<Id extends PageId>(id: Id): Promise<PageWords
   if (!row) throw new ContentNotSeededError(`Page "${id}" has no words`, '027-page-words.ts');
   // `parsePageWords` has checked that every one of this page's keys is there.
   return parsePageWords(id, row.words) as PageWords<Id>;
+}
+
+/** One App screen as the App is served it. */
+export interface AppScreen {
+  id: AppScreenId;
+  /** Goes up each time the screen's words are published. */
+  revision: number;
+  words: StoredWords;
+}
+
+/**
+ * Every App screen's published words, for `GET /api/v1/app/content/screens`.
+ *
+ * Built field by field from the definitions, so nothing else on the row (and no
+ * website page or email) can reach the App by being there.
+ *
+ * @throws ContentNotSeededError when a screen has no row, naming it.
+ */
+export async function listAppScreens(): Promise<AppScreen[]> {
+  const rows = await defaultClient.appPage.findMany({
+    where: { slug: { in: APP_SCREENS.map((screen) => screen.id) } },
+    select: { slug: true, words: true, revision: true },
+  });
+  return APP_SCREENS.map(({ id, fields }) => {
+    const row = rows.find((candidate) => candidate.slug === id);
+    if (!row) {
+      throw new ContentNotSeededError(`App screen "${id}" has no words`, '027-page-words.ts');
+    }
+    const words = parsePageWords(id, row.words);
+    return {
+      id,
+      revision: row.revision,
+      words: Object.fromEntries(fields.map(({ key }) => [key, words[key]])),
+    };
+  });
 }
 
 export type SeedPagesResult = { status: 'seeded' | 'skipped'; pages: number };

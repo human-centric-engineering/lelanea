@@ -75,13 +75,18 @@ export function PagesList({ pages: initial }: { pages: readonly PageSummary[] })
                     key={page.id}
                     className="focus-within:ring-ring hover:border-foreground/40 relative overflow-hidden rounded-lg border focus-within:ring-2"
                   >
-                    <PageFrame
-                      page={page}
-                      screen="computer"
-                      title={`A picture of ${page.name}`}
-                      thumbnail
-                      className="h-52 border-b"
-                    />
+                    {/* No picture of an App screen: it would only be the editor's
+                        sketch, and each is a request against the admin API's
+                        limit, which a few visits to this list would use up. */}
+                    {surface !== 'app' && (
+                      <PageFrame
+                        page={page}
+                        screen="computer"
+                        title={`A picture of ${page.name}`}
+                        thumbnail
+                        className="h-52 border-b"
+                      />
+                    )}
                     <div className="space-y-1 p-4">
                       <div className="flex items-center justify-between gap-2">
                         <Link

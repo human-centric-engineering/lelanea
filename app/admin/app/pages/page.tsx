@@ -7,7 +7,7 @@ import { PAGES_ENDPOINT } from '@/lib/app/content/admin/pages-endpoint';
 
 export const metadata: Metadata = {
   title: 'Pages',
-  description: 'The words on each page and in each email, edited where they appear',
+  description: 'The words on each page, App screen and email, edited where they appear',
 };
 
 async function getPages(): Promise<PageSummary[] | null> {

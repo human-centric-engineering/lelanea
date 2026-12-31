@@ -285,6 +285,29 @@ describe('PageEditor', () => {
     expect(headline()).toHaveValue(HOME.headline);
   });
 
+  it('shows an App screen on a phone only, and says when the App gets its words', async () => {
+    const words = published('app_welcome');
+    const at = (revision: number, headline?: string): PageEditorView => ({
+      ...view(),
+      id: 'app_welcome',
+      revision,
+      published: words,
+      draft: headline ? { ...view({}).draft!, words: { ...words, headline } } : null,
+    });
+    fetchMock.mockResolvedValueOnce(ok({ page: at(2) }));
+    const user = open(at(1, 'New'), 'app_welcome');
+    expect(screen.getByTestId('canvas').dataset.screen).toBe('phone');
+    expect(screen.queryByRole('group', { name: 'Show it on' })).toBeNull();
+
+    await user.click(button('Review and publish'));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toMatch(/the App shows these words the next time it checks/);
+    await user.click(within(dialog).getByRole('button', { name: /^Publish/ }));
+    expect(
+      await screen.findByText(/Published\. The App shows this the next time/)
+    ).toBeInTheDocument();
+  });
+
   it('switches between a computer and a phone, and says where borrowed words are', async () => {
     const user = open();
     await user.click(button('Phone'));

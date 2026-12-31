@@ -39,7 +39,7 @@ import type {
   PageRevisionEntry,
   PageSummary,
 } from '@/lib/app/content/admin/page-editor';
-import { PAGE_DEFINITIONS } from '@/lib/app/content/page-definitions';
+import { APP_SCREENS, PAGE_DEFINITIONS, pageDefinition } from '@/lib/app/content/page-definitions';
 import { env } from '@/lib/env';
 import { getPageWords, seedPageWords } from '@/lib/app/content/page-store';
 import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
@@ -447,7 +447,7 @@ describe('a page that is not there', () => {
   });
 });
 
-describe('an email’s preview', () => {
+describe('an email’s or App screen’s preview', () => {
   it.each([
     ['welcome_email', 'greeting', 'Hello, [First Name].'],
     ['waitlist_email', 'message', 'A drafted message.'],
@@ -476,7 +476,34 @@ describe('an email’s preview', () => {
     }
   );
 
-  it('is only for emails', async () => {
+  it.each(APP_SCREENS.map(({ id }) => id))(
+    'sketches %s on a phone, saying it is a sketch, with a place for every field',
+    async (id) => {
+      const { fields, name } = pageDefinition(id)!;
+      await saveWords(Object.fromEntries(fields.map(({ key }) => [key, ''])), null, id);
+      const response = await preview(req('GET', `/${id}/preview`), of(id));
+
+      expect(response.headers.get('cache-control')).toMatch(/no-store/);
+      const html = (await response.text()).replaceAll('<!-- -->', '');
+      expect(html).toContain(`A sketch of “${name}”, not the real screen</p>`);
+      expect([...html.matchAll(/data-page-field="([^"]+)"/g)].map((mark) => mark[1])).toEqual(
+        fields.map(({ key }) => key)
+      );
+    }
+  );
+
+  it('draws an App screen’s draft: each paragraph its own place, bold as bold', async () => {
+    await saveWords({ intro: 'One **bold** word.\n\nTwo.' }, null, 'app_welcome');
+    const html = await (await preview(req('GET', '/p'), of('app_welcome'))).text();
+    const intro = [...html.matchAll(/data-page-field="intro"[^>]*>(.*?)<\/p>/g)];
+    expect(intro.map((paragraph) => paragraph[1])).toEqual([
+      expect.stringMatching(/^One <strong[^>]*>bold<\/strong> word\.$/),
+      'Two.',
+    ]);
+  });
+
+  it('is not for a web page, or a page there is not', async () => {
+    expect((await preview(req('GET', '/x/preview'), of('x'))).status).toBe(404);
     expect((await preview(req('GET', '/home/preview'), of('home'))).status).toBe(404);
   });
 });

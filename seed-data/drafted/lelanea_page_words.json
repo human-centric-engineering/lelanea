@@ -1,7 +1,7 @@
 {
   "provenance": {
     "status": "mixed",
-    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build."
+    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build. The App screens’ words were drafted by the build, reusing the strapline and what the website already says in the same places."
   },
   "pages": [
     {
@@ -48,6 +48,52 @@
       "words": {
         "message": "This is not simply an app.\n\nIt is an invitation.\n\nAn invitation to explore the relationship you have with yourself, your consciousness, and the magnificent intelligence that has always existed beneath the noise of the human experience.",
         "what_next": "That is what you have asked to be part of. We will write to this address when Lelanea opens. We do not have a date yet, and we would rather say so than invent one.\n\nUntil then, this is the only email you will get from us."
+      }
+    },
+    {
+      "id": "app_welcome",
+      "words": {
+        "headline": "Welcome to Lelanea.",
+        "intro": "Transcendental coaching, at your own pace.",
+        "sign_in_button": "Sign in",
+        "invitation_button": "I have an invitation",
+        "invitation_note": "Accounts are by invitation for now."
+      }
+    },
+    {
+      "id": "app_sign_in",
+      "words": {
+        "headline": "Welcome back",
+        "intro": "Enter your email and password to sign in to your account.",
+        "button": "Sign in",
+        "forgot_password": "Forgot your password?"
+      }
+    },
+    {
+      "id": "app_conversation",
+      "words": {
+        "empty_body": "This is where you and Lelanea talk. Say whatever is on your mind."
+      }
+    },
+    {
+      "id": "app_journey",
+      "words": {
+        "empty_title": "Nothing is recorded here yet",
+        "empty_body": "After a conversation of substance, Lelanea writes an account of what was discussed and leaves it here for you to keep, change or discard. Nothing goes into your journey without you seeing it first."
+      }
+    },
+    {
+      "id": "app_notes",
+      "words": {
+        "empty_title": "Lelanea has written nothing down yet",
+        "empty_body": "As you talk, anything worth remembering appears here while you are still in the conversation — with where it came from, and how sure Lelanea is of it."
+      }
+    },
+    {
+      "id": "app_resources",
+      "words": {
+        "empty_title": "Nothing here yet",
+        "empty_body": "Lelañea’s videos, audio and articles appear here as they are added."
       }
     }
   ]

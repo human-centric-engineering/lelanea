@@ -457,7 +457,7 @@ describe('import', () => {
 
     await expect(previewContentBundle(older, ALL, false, EDITOR)).rejects.toMatchObject({
       status: 400,
-      message: expect.stringContaining('Pages and emails. Untick it'),
+      message: expect.stringContaining('Pages, App screens and emails. Untick it'),
     });
 
     await applyContentBundle(older, ['documents', 'journey'], false, EDITOR);

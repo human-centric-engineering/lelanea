@@ -41,6 +41,8 @@ export interface PageField {
   firstName?: true;
   /** Set when the words are not visible on the page itself, and says where they are. */
   offPage?: string;
+  /** App screens only: how the admin's sketch draws it. Plain text when absent. */
+  sketch?: 'title' | 'button' | 'link';
 }
 
 export interface PageDefinition {
@@ -75,6 +77,14 @@ const text = (key: string, label: string, room: number): PageField => ({
   shape: 'text',
   room,
 });
+
+/** An App screen's heading or control: one plain line. */
+const drawn = (
+  sketch: NonNullable<PageField['sketch']>,
+  key: string,
+  label: string,
+  room: number
+): PageField => ({ ...line(key, label, room), plain: true, sketch });
 
 const SEARCH = 'Shown by search engines and when the page is shared, not on the page.';
 
@@ -154,10 +164,90 @@ export const PAGE_DEFINITIONS = [
     fields: [text('message', 'Message', 500), text('what_next', 'What happens next', 320)],
     borrows: [],
   },
+  // The App's screens. PROVISIONAL: the owner has not confirmed this list yet
+  // (t-202). The App finds its words by these ids and field keys, so once it has
+  // shipped they never change (`.context/app/content.md`, "The App's own words").
+  {
+    id: 'app_welcome',
+    surface: 'app',
+    name: 'Welcome',
+    when: 'The first screen, before anyone signs in.',
+    fields: [
+      drawn('title', 'headline', 'Headline', 50),
+      text('intro', 'Introduction', 160),
+      drawn('button', 'sign_in_button', 'Sign in button', 24),
+      drawn('button', 'invitation_button', 'Invitation button', 28),
+      text('invitation_note', 'About invitations', 120),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_sign_in',
+    surface: 'app',
+    name: 'Sign in',
+    when: 'For someone who already has an account.',
+    fields: [
+      drawn('title', 'headline', 'Headline', 50),
+      text('intro', 'Introduction', 160),
+      drawn('button', 'button', 'Button', 24),
+      drawn('link', 'forgot_password', 'Forgotten password link', 40),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_conversation',
+    surface: 'app',
+    name: 'The conversation',
+    when: 'Before anything has been said.',
+    fields: [text('empty_body', 'When there is nothing yet', 160)],
+    borrows: [],
+  },
+  {
+    id: 'app_journey',
+    surface: 'app',
+    name: 'Your journey',
+    when: 'Before anything is recorded in it.',
+    fields: [
+      drawn('title', 'empty_title', 'When there is nothing yet: title', 50),
+      text('empty_body', 'When there is nothing yet', 320),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_notes',
+    surface: 'app',
+    name: 'Lelanea’s notes',
+    when: 'Before the AI has written anything down.',
+    fields: [
+      drawn('title', 'empty_title', 'When there is nothing yet: title', 50),
+      text('empty_body', 'When there is nothing yet', 320),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_resources',
+    surface: 'app',
+    name: 'Resources',
+    when: 'Before there are any videos, audio or articles to show.',
+    fields: [
+      drawn('title', 'empty_title', 'When there is nothing yet: title', 50),
+      text('empty_body', 'When there is nothing yet', 240),
+    ],
+    borrows: [],
+  },
 ] as const satisfies readonly PageDefinition[];
 
-export type PageId = (typeof PAGE_DEFINITIONS)[number]['id'];
-type DefinitionOf<Id extends PageId> = Extract<(typeof PAGE_DEFINITIONS)[number], { id: Id }>;
+type AnyDefinition = (typeof PAGE_DEFINITIONS)[number];
+export type PageId = AnyDefinition['id'];
+type DefinitionOf<Id extends PageId> = Extract<AnyDefinition, { id: Id }>;
+type AppScreenDefinition = Extract<AnyDefinition, { surface: 'app' }>;
+export type AppScreenId = AppScreenDefinition['id'];
+
+/** The App's screens, in the order the App is served them. */
+export const APP_SCREENS: readonly AppScreenDefinition[] = PAGE_DEFINITIONS.filter(
+  (page) => page.surface === 'app'
+);
+
 /** One page's words, by field key. */
 export type PageWords<Id extends PageId = PageId> = Record<
   DefinitionOf<Id>['fields'][number]['key'],

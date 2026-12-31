@@ -143,7 +143,7 @@ export function planPagesImport(
     );
   }
 
-  const sections = [toPlanSection('page', 'Pages and emails', pages, 'delete', true)];
+  const sections = [toPlanSection('page', 'Pages, App screens and emails', pages, 'delete', true)];
   const plan: ContentImportPlan = {
     collection: 'pages',
     sections,

@@ -31,7 +31,7 @@ import { documentEditorPage } from '@/lib/app/content/admin/documents-endpoint';
 import { contentAdminPage } from '@/lib/app/content/admin/endpoint';
 import type { PageEditorView } from '@/lib/app/content/admin/page-editor';
 import { PAGES_ADMIN_PAGE } from '@/lib/app/content/admin/pages-endpoint';
-import type { PageDefinition, PageField } from '@/lib/app/content/page-definitions';
+import type { PageDefinition, PageField, PageSurface } from '@/lib/app/content/page-definitions';
 import {
   MAX_FIELD_LENGTH,
   tidyPageWords,
@@ -40,6 +40,22 @@ import {
 } from '@/lib/app/content/page-words';
 import { cn } from '@/lib/utils';
 
+/** When published words reach people: said before publishing, and after. */
+const TAKES_EFFECT: Record<PageSurface, { before: string; after: string }> = {
+  desktop: {
+    before: 'Once published, the next visitor sees these words.',
+    after: 'Published. This is what everyone sees now.',
+  },
+  app: {
+    before: 'Once published, the App shows these words the next time it checks for new ones.',
+    after: 'Published. The App shows this the next time it checks for new words.',
+  },
+  email: {
+    before: 'Once published, the next email sent uses these words.',
+    after: 'Published. This is what everyone sees now.',
+  },
+};
+
 export function PageEditor({
   page,
   initialView,
@@ -47,11 +63,12 @@ export function PageEditor({
   page: PageDefinition;
   initialView: PageEditorView;
 }) {
+  const isApp = page.surface === 'app';
   const draft = usePageDraft(page, initialView);
   const { source, view, words, type: keepTyped } = draft;
   const actions = useDraftActions(source, draft);
   const { typing } = actions;
-  const [screen, setScreen] = useState<Screen>('computer');
+  const [screen, setScreen] = useState<Screen>(isApp ? 'phone' : 'computer');
   const [active, setActive] = useState<string | null>(null);
   const [borrowed, setBorrowed] = useState(false);
   const list = useRef<HTMLElement>(null);
@@ -97,26 +114,29 @@ export function PageEditor({
             <p className="text-muted-foreground text-sm">
               Click any outlined words and type. Enter starts a new paragraph.
             </p>
-            <div role="group" aria-label="Show it on" className="flex gap-1">
-              {(
-                [
-                  ['computer', 'Computer', Monitor],
-                  ['phone', 'Phone', Smartphone],
-                ] as const
-              ).map(([value, label, Icon]) => (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  variant={screen === value ? 'secondary' : 'ghost'}
-                  aria-pressed={screen === value}
-                  onClick={() => setScreen(value)}
-                >
-                  <Icon className="mr-1 h-4 w-4" aria-hidden />
-                  {label}
-                </Button>
-              ))}
-            </div>
+            {/* The App is only ever on a phone. */}
+            {!isApp && (
+              <div role="group" aria-label="Show it on" className="flex gap-1">
+                {(
+                  [
+                    ['computer', 'Computer', Monitor],
+                    ['phone', 'Phone', Smartphone],
+                  ] as const
+                ).map(([value, label, Icon]) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    size="sm"
+                    variant={screen === value ? 'secondary' : 'ghost'}
+                    aria-pressed={screen === value}
+                    onClick={() => setScreen(value)}
+                  >
+                    <Icon className="mr-1 h-4 w-4" aria-hidden />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
           {borrowed && page.borrows.length > 0 && (
             <div className="rounded-md border p-3 text-sm" role="status">
@@ -175,15 +195,11 @@ export function PageEditor({
           source={source}
           view={view}
           draft={view.draft}
-          description={
-            page.surface === 'email'
-              ? 'Once published, the next email sent uses these words.'
-              : 'Once published, the next visitor sees these words.'
-          }
+          description={TAKES_EFFECT[page.surface].before}
           problems={wordProblems(page, view.draft.words)}
           note
           onClose={actions.close}
-          onPublished={(next) => actions.take(next, 'Published. This is what everyone sees now.')}
+          onPublished={(next) => actions.take(next, TAKES_EFFECT[page.surface].after)}
           onCloseAutoFocus={actions.returnFocus}
         >
           <Changes page={page} before={view.published} after={view.draft.words} />
