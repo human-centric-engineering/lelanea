@@ -562,7 +562,8 @@ one are split when they are read (`withParagraphs`, in `toDocumentDetail`), so
 every page, the gate, the API and the knowledge mirror agree, and nobody's
 stored words are rewritten. The next time an admin changes the document's words,
 they are stored split. `toStoredDocument` is the row as it is, for the admin and
-the export.
+the export. Bold that runs across the break is closed and opened again on each
+side (`boldInEach`), for a page's own words too.
 
 ## Rendering
 
@@ -793,7 +794,14 @@ above about drafts holds for it.
   (`version_used`), and the next one skips past them, because whoever agreed to
   that label would not be asked again. Restoring brings back words, not a label.
 - **Words nobody changed stay as stored.** Opening a document, or changing a
-  setting, does not split a stored blank line or tidy a title.
+  setting, does not split a stored blank line or tidy a title. The one exception
+  is the reader's name stored as text (`[first name]`), which nothing fills in:
+  such a document opens ready to publish, and any save corrects it.
+- **A new order or language is not a change of words.** Both make a revision, so
+  "changed since you opened it" looks past revisions that changed only
+  `position` or `locale`, for the draft's warning, a first save and a publish.
+- **Restoring what is already published is refused** (`nothing_to_restore`), for
+  a page as well. It would delete the draft everyone shares.
 - **"Shown in" is checked against the code.** `PLACES_BY_FILE` in `readers.ts`
   lists which file shows which document;
   `tests/unit/lib/app/content/admin/readers.test.ts` works the same out from the
@@ -983,8 +991,10 @@ rewind), and each collection exports and imports as a file.
   resources or the keys. A delete, like a save, names the revision it read
   (`?revision=`).
 - **A section key code selects by cannot be removed or renamed** here
-  (`SECTION_READERS`); renaming one is a code change to its reader. Any other key
-  is free. `tests/unit/lib/app/content/admin/readers.test.ts` scans the code so a
+  (`SECTION_READERS`); renaming one is a code change to its reader. Nor can it
+  be left without words, or without a heading where its reader shows one
+  (`brokenSections`), and the refusal says what to put back. Any other key is
+  free. `tests/unit/lib/app/content/admin/readers.test.ts` scans the code so a
   new reader cannot go unlisted.
 - **The Disclaimer and the Terms mint a new version when their words change**,
   once the admin confirms it ([above](#editing-a-long-piece)). See [`gateway.md`](./gateway.md).
