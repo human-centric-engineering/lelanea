@@ -221,10 +221,12 @@ describe('a piece', () => {
     expect(dialog()).toBeInTheDocument();
     expect(window.location.hash).toBe('#the_mission');
 
-    flower.remove();
-    document.removeEventListener('keydown', heard);
+    // Fading, it is out of the way, and Escape is for the piece again.
+    flower.style.pointerEvents = 'none';
     await user.keyboard('{Escape}');
     await closed();
+    flower.remove();
+    document.removeEventListener('keydown', heard);
   });
 
   it('says it covers the shell, whose menu would fold on a press in the text', async () => {

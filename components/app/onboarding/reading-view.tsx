@@ -5,8 +5,14 @@ import * as React from 'react';
 import { SHELL_OVERLAY_ATTR } from '@/components/app/shell/use-shell-layout';
 import { cn } from '@/lib/utils';
 
-/** The flower that covers the shell as it loads: the one overlay that is not a dialog. */
-const FLOWER = `[${SHELL_OVERLAY_ATTR}]:not([role='dialog'])`;
+/**
+ * Whether the flower that opens over the shell on a load is still covering it.
+ * It lets presses through once it starts to fade, and is out of the way then.
+ */
+function flowerCovers(): boolean {
+  const flower = document.querySelector(`[${SHELL_OVERLAY_ATTR}]:not([role='dialog'])`);
+  return flower !== null && getComputedStyle(flower).pointerEvents !== 'none';
+}
 
 /** One piece, ready to show: its name inside the app, and its text, already rendered. */
 export interface ReadingPiece {
@@ -53,7 +59,7 @@ export function ReadingView({
             onEscapeKeyDown={(event) => {
               // After a reload the shell's opening flower is over an open
               // piece. Escape is for the flower then, not for what is under it.
-              if (document.querySelector(FLOWER)) event.preventDefault();
+              if (flowerCovers()) event.preventDefault();
               // Otherwise the shell would close its own panels on it as well.
               else event.stopPropagation();
             }}
