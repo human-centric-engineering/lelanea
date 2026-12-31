@@ -89,7 +89,9 @@ const definitions: readonly PageDefinition[] = PAGE_DEFINITIONS;
 /** Files whose page says what it borrows, rather than being listed. */
 const borrowing = new Map(
   definitions.flatMap((page) => {
-    const documents = page.borrows.flatMap(({ document }) => (document ? [document] : []));
+    const documents = page.borrows.flatMap(({ document, whole }) =>
+      document && !whole ? [document] : []
+    );
     return page.path && documents.length > 0 ? [[page.path, documents.sort()] as const] : [];
   })
 );
@@ -133,6 +135,10 @@ describe('where a document is shown', () => {
     expect(documentPlaces('disclaimer')).toContainEqual(
       expect.objectContaining({ href: '/data', note: expect.stringContaining('some of its') })
     );
+    // Named by the page that owns the screen's words too, and still listed once.
+    expect(documentPlaces('the_initiation').map(({ name }) => name)).toEqual([
+      'The Invitation, the first screen after joining',
+    ]);
     expect(documentPlaces('not_a_document')).toEqual([]);
   });
 });

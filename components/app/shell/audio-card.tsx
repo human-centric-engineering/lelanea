@@ -1,29 +1,22 @@
 'use client';
 
 import { ExternalLink, Headphones, Pause, Play } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
-import { announcePlay, onOtherPlay } from '@/components/app/shell/media-playback';
+import { formatClock, useAudioPlayback } from '@/components/app/shell/use-audio-playback';
 import { useShellLayout } from '@/components/app/shell/use-shell-layout';
 import { TIMED_CARD_CLASS, TIMED_DISC_CLASS } from '@/components/app/shell/video-card';
 import type { AudioPlayer } from '@/lib/app/content/audio-hosts';
 import type { ResourceAudioView } from '@/lib/app/content/resources';
 import { cn } from '@/lib/utils';
 
-/** `754` → `12:34`; `3723` → `1:02:03`. */
-export function formatClock(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(whole / 3600);
-  const m = Math.floor((whole % 3600) / 60);
-  const s = String(whole % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
 /**
  * An audio piece in the resources drawer, playing inline in its card (owner
  * ruling, 1 Oct 2026; f-resources t-120). The prototype has no audio, so this is
  * the design: the card the drawer's other timed pieces use, with a play/pause
- * disc where the glyph was, and a progress bar and the time beneath.
+ * disc where the glyph was, and a progress bar and the time beneath. How it
+ * plays, seeks and fails is `use-audio-playback.ts`, shared with the
+ * Invitation's narration; what is here is the drawer's.
  *
  * ## What it fetches, and when
  *
@@ -73,34 +66,26 @@ export function AudioCard({
   piece: Pick<ResourceAudioView, 'id' | 'title' | 'subtitle' | 'duration' | 'href'>;
   player: AudioPlayer;
 }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const openRef = useRef<HTMLAnchorElement>(null);
   const focusOpenOnFail = useRef(false);
   const progressId = useId();
-  const [playing, setPlaying] = useState(false);
-  const [current, setCurrent] = useState(0);
-  const [length, setLength] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
   const { drawer } = useShellLayout();
-
-  // Another piece started, or a video opened: stop this one.
-  useEffect(() => onOtherPlay(piece.id, () => audioRef.current?.pause()), [piece.id]);
+  const { audioRef, audioProps, playing, current, length, failed, toggle, seek, stop } =
+    useAudioPlayback(piece.id, () => {
+      // Focus on the play button or the progress bar, both of which the
+      // failure replaces, moves to the link; anywhere else it stays.
+      focusOpenOnFail.current = cardRef.current?.contains(document.activeElement) ?? false;
+    });
 
   // The drawer closed: stop. A piece that failed is reset, so it reopens able
-  // to try again: `load()` clears the element's error (a failed element would
-  // otherwise refuse play() at once, silently), and the time starts over.
+  // to try again.
+  const latestStop = useRef(stop);
   useEffect(() => {
-    if (drawer === 'resources') return;
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.pause();
-    if (audio.error) {
-      audio.load();
-      setFailed(false);
-      setCurrent(0);
-      setLength(null);
-    }
+    latestStop.current = stop;
+  });
+  useEffect(() => {
+    if (drawer !== 'resources') latestStop.current();
   }, [drawer]);
 
   // The control that had focus is gone; give focus to the link that replaced it.
@@ -110,23 +95,6 @@ export function AudioCard({
       openRef.current?.focus();
     }
   }, [failed]);
-
-  const takeLength = (seconds: number) => {
-    if (Number.isFinite(seconds) && seconds > 0) setLength(seconds);
-  };
-
-  const toggle = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
-    // A rejected play() is either the file failing, which the `error` event
-    // reports, or the browser declining, which leaves the button as it was and
-    // stops nothing, since only an actual start is announced.
-    audio.play()?.catch(() => undefined);
-  };
 
   const total = length === null ? piece.duration : formatClock(length);
   const Icon = playing ? Pause : Play;
@@ -156,27 +124,7 @@ export function AudioCard({
         transcript per piece is the real remedy, raised as a Hub idea (t-120).
       */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- no transcript exists yet; see above */}
-      <audio
-        ref={audioRef}
-        src={player.src}
-        preload="none"
-        onPlay={() => setPlaying(true)}
-        onPlaying={() => announcePlay(piece.id)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onTimeUpdate={(event) => setCurrent(event.currentTarget.currentTime)}
-        // Some files report no finite length at first (`Infinity`) and give
-        // it later, so both events are read.
-        onLoadedMetadata={(event) => takeLength(event.currentTarget.duration)}
-        onDurationChange={(event) => takeLength(event.currentTarget.duration)}
-        onError={() => {
-          // Focus on the play button or the progress bar, both of which the
-          // failure replaces, moves to the link; anywhere else it stays.
-          focusOpenOnFail.current = cardRef.current?.contains(document.activeElement) ?? false;
-          setFailed(true);
-          setPlaying(false);
-        }}
-      />
+      <audio ref={audioRef} src={player.src} {...audioProps} />
       <div className="flex items-start gap-3">
         {failed ? (
           <span aria-hidden="true" className={TIMED_DISC_CLASS}>
@@ -238,14 +186,7 @@ export function AudioCard({
             value={Math.min(current, length ?? 0)}
             disabled={length === null}
             aria-valuetext={`${formatClock(current)} of ${total}`}
-            onChange={(event) => {
-              // The bar follows the hand at once; `timeupdate` confirms it once
-              // the seek lands. Without this a drag snaps back to the old place.
-              const seconds = Number(event.target.value);
-              setCurrent(seconds);
-              const audio = audioRef.current;
-              if (audio) audio.currentTime = seconds;
-            }}
+            onChange={(event) => seek(Number(event.target.value))}
             className={cn(
               'h-1 min-w-0 flex-1 cursor-pointer accent-[var(--color-primary)]',
               'disabled:cursor-default disabled:opacity-50'

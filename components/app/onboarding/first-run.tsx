@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 
+import { Invitation, type InvitationContent } from '@/components/app/onboarding/invitation';
+import { StageScreen } from '@/components/app/onboarding/stage';
 import { Button } from '@/components/app/ui/button';
 import { useConsentBannerClearance } from '@/components/app/ui/consent-clearance';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
@@ -14,7 +16,8 @@ import { cn } from '@/lib/utils';
 export const FIRST_RUN_ROUTE = '/api/v1/app/onboarding/first-run';
 
 /**
- * The build's words around her documents: plain, and about the mechanics only.
+ * The build's words around the reads: plain, and about the mechanics only. The
+ * Invitation's own words are a page's (`page-definitions.ts`).
  * Nothing here is presented as hers. No counts, so a read added or removed
  * never leaves a sentence saying how many there are.
  */
@@ -25,10 +28,10 @@ export const FIRST_RUN_COPY = {
   skip: 'Not now',
 } as const;
 
-/** The Initiation: her whole welcome, already rendered with the name. */
+/** The Invitation, stage 1 of the introduction. Its beat keeps the name it is recorded under. */
 export interface InitiationStep {
   beat: 'initiation';
-  body: React.ReactNode;
+  invitation: InvitationContent;
 }
 
 /** One read, offered: its header, and the document to open under it. */
@@ -74,7 +77,10 @@ export function forgetPassedBeats(): void {
 /** Tell the server the person moved past `beat`. Never waited on, never retried. */
 function record(userId: string, beat: FirstRunBeat): void {
   passedBy(userId).add(beat);
-  apiClient.post(FIRST_RUN_ROUTE, { body: { beat } }).catch((caught: unknown) => {
+  // `keepalive`: a reload or a closed tab straight after the click would
+  // otherwise cancel the request, and the welcome would be shown again.
+  const sent = apiClient.post(FIRST_RUN_ROUTE, { body: { beat }, options: { keepalive: true } });
+  sent.catch((caught: unknown) => {
     // The person has moved on; nothing here should hold them. A beat that did
     // not land is replayed once on their next entry, which is the remedy.
     logger.warn('First-run beat did not land', { beat, error: String(caught) });
@@ -82,7 +88,7 @@ function record(userId: string, beat: FirstRunBeat): void {
 }
 
 /**
- * The first-run sequence: the Initiation, then each read offered in turn
+ * The first-run sequence: the Invitation, then each read offered in turn
  * (t-103, §3.9). Renders over the conversation on `/app` until every beat is
  * behind the person, then renders `children`: the discovery questions
  * (t-104), or nothing, which leaves the conversation.
@@ -142,12 +148,23 @@ export function FirstRun({
     setIndex((i) => i + 1);
   };
 
+  const clear = clearance > 0 ? { paddingBottom: clearance } : undefined;
+
+  // Nothing moves focus here: the Invitation is only ever the first step.
+  if (step.beat === 'initiation') {
+    return (
+      <StageScreen style={clear} data-testid="first-run">
+        <Invitation
+          content={step.invitation}
+          onBegin={next}
+          data-testid={`first-run-${step.beat}`}
+        />
+      </StageScreen>
+    );
+  }
+
   return (
-    <div
-      className="bg-background min-h-full"
-      style={clearance > 0 ? { paddingBottom: clearance } : undefined}
-      data-testid="first-run"
-    >
+    <div className="bg-background min-h-full" style={clear} data-testid="first-run">
       <div
         key={step.beat}
         className={cn(
@@ -156,58 +173,45 @@ export function FirstRun({
         )}
         data-testid={`first-run-${step.beat}`}
       >
-        {step.beat === 'initiation' ? (
+        <header className="flex flex-col gap-2">
+          <Eyebrow as="p">{step.eyebrow}</Eyebrow>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="brand-display text-3xl text-[var(--color-heading)] outline-none sm:text-4xl"
+          >
+            {step.title}
+          </h1>
+          {step.subtitle === null ? null : (
+            <p className="text-muted-foreground text-lg">{step.subtitle}</p>
+          )}
+        </header>
+
+        {opened ? (
           <>
-            {/* `AuthoredDocument` carries its own eyebrow and `h1`. Nothing
-                moves focus here: the Initiation is only ever the first step. */}
-            <div>{step.body}</div>
+            <div
+              ref={body}
+              tabIndex={-1}
+              className="outline-none"
+              data-testid="first-run-read-body"
+            >
+              {step.body}
+            </div>
             <Button type="button" size="lg" className="self-start" onClick={next}>
               {FIRST_RUN_COPY.continue}
             </Button>
           </>
         ) : (
           <>
-            <header className="flex flex-col gap-2">
-              <Eyebrow as="p">{step.eyebrow}</Eyebrow>
-              <h1
-                ref={heading}
-                tabIndex={-1}
-                className="brand-display text-3xl text-[var(--color-heading)] outline-none sm:text-4xl"
-              >
-                {step.title}
-              </h1>
-              {step.subtitle === null ? null : (
-                <p className="text-muted-foreground text-lg">{step.subtitle}</p>
-              )}
-            </header>
-
-            {opened ? (
-              <>
-                <div
-                  ref={body}
-                  tabIndex={-1}
-                  className="outline-none"
-                  data-testid="first-run-read-body"
-                >
-                  {step.body}
-                </div>
-                <Button type="button" size="lg" className="self-start" onClick={next}>
-                  {FIRST_RUN_COPY.continue}
-                </Button>
-              </>
-            ) : (
-              <>
-                <p className="text-foreground max-w-prose">{FIRST_RUN_COPY.offer}</p>
-                <div className="flex flex-wrap gap-3">
-                  <Button type="button" onClick={() => setOpened(true)}>
-                    {FIRST_RUN_COPY.read}
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={next}>
-                    {FIRST_RUN_COPY.skip}
-                  </Button>
-                </div>
-              </>
-            )}
+            <p className="text-foreground max-w-prose">{FIRST_RUN_COPY.offer}</p>
+            <div className="flex flex-wrap gap-3">
+              <Button type="button" onClick={() => setOpened(true)}>
+                {FIRST_RUN_COPY.read}
+              </Button>
+              <Button type="button" variant="ghost" onClick={next}>
+                {FIRST_RUN_COPY.skip}
+              </Button>
+            </div>
           </>
         )}
       </div>

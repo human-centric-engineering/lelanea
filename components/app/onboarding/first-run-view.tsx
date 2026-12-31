@@ -1,11 +1,9 @@
 import type * as React from 'react';
 
-import {
-  AuthoredBlocks,
-  AuthoredDocument,
-  CATEGORY_LABEL,
-} from '@/components/app/content/authored-document';
+import { AuthoredBlocks, CATEGORY_LABEL } from '@/components/app/content/authored-document';
 import { FirstRun, type FirstRunStep } from '@/components/app/onboarding/first-run';
+import { loadInvitation } from '@/components/app/onboarding/invitation-view';
+import { getShownWords } from '@/lib/app/content/page-preview';
 import { requireDocument } from '@/lib/app/content/sections';
 import { firstNameFrom } from '@/lib/app/onboarding/first-name';
 import {
@@ -14,9 +12,6 @@ import {
   type OnboardingRead,
 } from '@/lib/app/onboarding/first-run';
 import { logger } from '@/lib/logging';
-
-/** The Initiation's document id: `surface: first_run_welcome`. */
-export const INITIATION_DOCUMENT = 'the_initiation';
 
 function readIdOf(beat: FirstRunBeat): OnboardingRead | null {
   if (beat === 'initiation') return null;
@@ -29,14 +24,14 @@ function readIdOf(beat: FirstRunBeat): OnboardingRead | null {
  * rendered here, handed to the client stepper as finished markup.
  *
  * Rendered on the server so the documents never ship as data and the
- * Initiation paints with the name in it on first load, as the welcome email
+ * Invitation paints with the name in it on first load, as the welcome email
  * does. Only the beats still `pending` are loaded.
  *
  * The name goes through `firstNameFrom`, the rule the welcome email uses: a
  * blank name, or the platform's `'User'` stand-in, is no name, and
  * `applyFirstName` closes the sentence over the gap.
  *
- * If a document cannot be read (an unseeded database, a row that fails
+ * If a document or the Invitation's words cannot be read (an unseeded database, a row that fails
  * validation), this logs and renders nothing, leaving the conversation. A
  * welcome that cannot be shown must not become an error page over the shell,
  * and nothing is recorded, so it is shown on a later entry.
@@ -61,10 +56,9 @@ export async function FirstRunView({
       pending.map(async (beat): Promise<FirstRunStep> => {
         const readId = readIdOf(beat);
         if (readId === null) {
-          const initiation = await requireDocument(INITIATION_DOCUMENT);
           return {
             beat: 'initiation',
-            body: <AuthoredDocument document={initiation} firstName={firstName} />,
+            invitation: await loadInvitation(await getShownWords('invitation'), firstName),
           };
         }
         const doc = await requireDocument(readId);

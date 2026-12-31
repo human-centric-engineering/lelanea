@@ -438,6 +438,25 @@ describe('restoring', () => {
   });
 });
 
+describe('the Invitation, a page with no public address', () => {
+  it('is edited, published and restored like any other', async () => {
+    const before = await getPageWords('invitation');
+    await saveWords({ welcome: 'Hello, [First Name]' }, null, 'invitation');
+    expect(await getPageWords('invitation')).toEqual(before);
+
+    const published = await publishDraft({ version: 1, revisionRead: 1 }, 'invitation');
+    expect(published.status).toBe(200);
+    expect((await getPageWords('invitation')).welcome).toBe('Hello, {{first_name}}');
+
+    await restore(
+      req('POST', '/invitation/restore', { revision: 1, draft: null }),
+      of('invitation')
+    );
+    await publishDraft({ version: 1, revisionRead: 2 }, 'invitation');
+    expect(await getPageWords('invitation')).toEqual(before);
+  });
+});
+
 describe('a page that is not there', () => {
   it('is a 404: one the code does not have, and one with no row', async () => {
     expect((await read(req('GET', '/nope'), of('nope'))).status).toBe(404);
@@ -505,5 +524,6 @@ describe('an email’s or App screen’s preview', () => {
   it('is not for a web page, or a page there is not', async () => {
     expect((await preview(req('GET', '/x/preview'), of('x'))).status).toBe(404);
     expect((await preview(req('GET', '/home/preview'), of('home'))).status).toBe(404);
+    expect((await preview(req('GET', '/p'), of('invitation'))).status).toBe(404);
   });
 });

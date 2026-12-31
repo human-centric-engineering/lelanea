@@ -122,13 +122,18 @@ describe('PrismGround', () => {
       }
     });
 
-    it('is mounted by no component, only by a frame', () => {
+    it('is mounted by no component, only by a frame, but for the introduction’s stages', () => {
       // A component that mounted it — a header, a view — would add a second
-      // ground to whichever frame rendered it.
+      // ground to whichever frame rendered it. A stage is the one exception
+      // (t-205): it stands on the solid sheet the shell lays over the
+      // conversation, which hides the shell's light, and it holds its own to
+      // its own box.
       const components = tsxUnder('components').filter(
         (file) => file !== path.join('components', 'app', 'ui', 'prism-ground.tsx')
       );
-      expect(components.filter((file) => mounts(file).length > 0)).toEqual([]);
+      expect(components.filter((file) => mounts(file).length > 0)).toEqual([
+        path.join('components', 'app', 'onboarding', 'stage.tsx'),
+      ]);
     });
 
     it('stays out of /admin', () => {

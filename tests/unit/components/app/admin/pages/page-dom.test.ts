@@ -47,6 +47,17 @@ describe('prepareHtml', () => {
   });
 });
 
+describe('prepareHtml, on a button', () => {
+  it('draws one that holds a field as a plain box, since words cannot be typed in a button', () => {
+    const html = prepareHtml(
+      '<button class="pill"><span data-page-field="button">Begin</span></button><button>Mute</button>'
+    );
+    expect(html).toContain('<div class="pill"');
+    expect(html).toContain('<span data-page-field="button">Begin</span></div>');
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+});
+
 describe('prepareHtml, on colour', () => {
   it('outlines the words in the admin’s own colours, which a page or an email may not have', () => {
     const root = document.documentElement.style;
