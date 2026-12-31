@@ -118,6 +118,7 @@ function questions() {
       questions={[QUESTION]}
       answers={{}}
       versions={{}}
+      drafts={{}}
       skipped={[]}
       partial
       moduleHref="/app/modules/onboarding"
