@@ -72,8 +72,10 @@ document's `version`.** A typo fix need not. Without the change nobody is
 re-gated, and people are bound by text they never saw. The admin editor (t-91)
 makes that the default rather than a choice: a save that changes the title,
 subtitle or blocks of a document with `requiresAcknowledgement`, and leaves its
-version alone, mints the next one (`1.1` → `1.2`), and the editor says so beside
-the Save button. A restore of earlier words mints too. An import is refused
+version alone, mints the next one (`1.1` → `1.2`). The server refuses it until the
+admin confirms that everyone will be asked to agree again (t-201,
+[`content.md`](./content.md#editing-a-long-piece)). A restore of earlier words
+mints too, once published. An import is refused
 instead of minting (so a second apply stays a no-op): the file must carry the
 new version. The revision history is how to see what was in force on a given
 day.
