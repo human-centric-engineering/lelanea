@@ -1,11 +1,11 @@
 'use client';
 
-/** Every published version of a page, compared and restored (f-page-editor t-200). */
+/** Every published version, compared and restored (f-page-editor t-200, t-201). */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
-import { Changes, changedFields } from '@/components/app/admin/pages/changes';
 import { send } from '@/components/app/admin/content/client';
+import type { DraftSource, DraftView } from '@/components/app/admin/drafts/use-draft';
 import { SaveError } from '@/components/forms/form-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,26 +17,39 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import type { PageEditorView, PageRevisionEntry } from '@/lib/app/content/admin/page-editor';
-import { pageHistoryEndpoint, pageRestoreEndpoint } from '@/lib/app/content/admin/pages-endpoint';
-import type { PageDefinition } from '@/lib/app/content/page-definitions';
+import type { RevisionEntry } from '@/lib/app/content/admin/shared';
 import { useSaveFailure } from '@/lib/hooks/use-save-failure';
 
-export function VersionsDialog({
-  page,
+/** A past version. A page's has a note; a document's has the label people agreed to. */
+export interface VersionEntry<W> extends RevisionEntry<W> {
+  note?: string | null;
+  version?: string;
+}
+
+export function VersionsDialog<W, V extends DraftView<W>>({
+  source,
   view,
+  labelOf,
+  differs: differ,
+  compare,
   onClose,
   onRestored,
   onCloseAutoFocus,
 }: {
-  page: PageDefinition;
-  view: PageEditorView;
+  source: DraftSource<W, V>;
+  view: V;
+  /** A changed part's name, as the editor calls it. */
+  labelOf: (part: string) => string;
+  /** Whether restoring this would change anything. */
+  differs: (now: W, then: W) => boolean;
+  /** What restoring `then` over `now` would change. */
+  compare: (now: W, then: W) => ReactNode;
   onClose: () => void;
   /** Where the keyboard goes back to. */
   onCloseAutoFocus: (event: Event) => void;
-  onRestored: (view: PageEditorView, revision: number) => void;
+  onRestored: (view: V, revision: number) => void;
 }) {
-  const [versions, setVersions] = useState<PageRevisionEntry[] | null>(null);
+  const [versions, setVersions] = useState<VersionEntry<W>[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,27 +57,25 @@ export function VersionsDialog({
 
   useEffect(() => {
     let gone = false;
-    void send<{ versions: PageRevisionEntry[] }>('GET', pageHistoryEndpoint(page.id)).then(
-      (result) => {
-        if (gone) return;
-        if (result.ok) setVersions(result.data.versions);
-        else setLoadError(result.message);
-      }
-    );
+    void send<{ versions: VersionEntry<W>[] }>('GET', source.endpoints.history).then((result) => {
+      if (gone) return;
+      if (result.ok) setVersions(result.data.versions);
+      else setLoadError(result.message);
+    });
     return () => {
       gone = true;
     };
-  }, [page.id]);
+  }, [source]);
 
   async function restore(revision: number) {
     setBusy(true);
     save.clear();
-    const result = await send<{ page: PageEditorView }>('POST', pageRestoreEndpoint(page.id), {
+    const result = await send<Record<string, V>>('POST', source.endpoints.restore, {
       revision,
       draft: view.draft && { id: view.draft.id, version: view.draft.version },
     });
     setBusy(false);
-    if (result.ok) onRestored(result.data.page, revision);
+    if (result.ok) onRestored(result.data[source.answer], revision);
     else save.show(result.message);
   }
 
@@ -76,7 +87,7 @@ export function VersionsDialog({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
-          <DialogTitle>Versions of {page.name}</DialogTitle>
+          <DialogTitle>Versions of {source.name}</DialogTitle>
           <DialogDescription>
             Newest first. Restoring one puts its words into your draft, for you to review and
             publish.
@@ -96,12 +107,15 @@ export function VersionsDialog({
           <ol className="space-y-3">
             {versions?.map((entry) => {
               const current = entry.revision === view.revision;
-              const differs = changedFields(page, view.published, entry.snapshot).length > 0;
+              const differs = differ(view.published, entry.snapshot);
               const expanded = open === entry.revision;
               return (
                 <li key={entry.revision} className="rounded-md border p-3 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">Version {entry.revision}</span>
+                    {entry.version !== undefined && (
+                      <Badge variant="outline">Labelled {entry.version}</Badge>
+                    )}
                     {current && <Badge>Published now</Badge>}
                     <span className="text-muted-foreground">
                       <ClientDate date={entry.changedAt} showTime /> ·{' '}
@@ -112,18 +126,15 @@ export function VersionsDialog({
                         : (entry.editorEmail ?? 'an admin whose account is gone')}
                     </span>
                   </div>
-                  {entry.note !== null && <p className="mt-1">“{entry.note}”</p>}
+                  {entry.note && <p className="mt-1">“{entry.note}”</p>}
                   {entry.revision > 1 && (
                     <p className="text-muted-foreground mt-1">
-                      Changed:{' '}
-                      {entry.changedFields
-                        .map((key) => page.fields.find((field) => field.key === key)?.label ?? key)
-                        .join(', ')}
+                      Changed: {entry.changedFields.map(labelOf).join(', ')}
                     </p>
                   )}
                   {!current && !differs && (
                     <p className="text-muted-foreground mt-1">
-                      Says the same as the page does now.
+                      Says the same as what is published now.
                     </p>
                   )}
                   {!current && differs && (
@@ -152,7 +163,7 @@ export function VersionsDialog({
                       <p className="text-muted-foreground mb-2">
                         What restoring it would add and remove:
                       </p>
-                      <Changes page={page} before={view.published} after={entry.snapshot} />
+                      {compare(view.published, entry.snapshot)}
                     </div>
                   )}
                 </li>

@@ -16,6 +16,7 @@
  */
 
 import { z } from 'zod';
+import { withParagraphs } from '@/lib/app/content/document-words';
 import { storedDocumentBlocksSchema, type StoredDocumentBlock } from '@/lib/app/content/schemas';
 
 // ============================================================================
@@ -122,11 +123,26 @@ export interface DocumentRow {
 }
 
 /**
- * A stored row as served, with its blocks and category validated.
+ * A stored row as served: every page, the gate and the API read this one.
+ * Validated, and with a blank line inside a block starting a new paragraph
+ * (`withParagraphs`), so no surface has to know that some stored blocks hold
+ * several.
  *
  * @throws when the row fails validation. See the module docblock.
  */
 export function toDocumentDetail(row: DocumentRow): FoundationalDocumentDetail {
+  const stored = toStoredDocument(row);
+  const blocks = withParagraphs(stored.blocks);
+  return { ...stored, blockCount: blocks.length, blocks };
+}
+
+/**
+ * A stored row with its blocks exactly as stored, for the admin, whose diffs,
+ * history and export must say what the row says.
+ *
+ * @throws when the row fails validation.
+ */
+export function toStoredDocument(row: DocumentRow): FoundationalDocumentDetail {
   const parsedBlocks = storedDocumentBlocksSchema.safeParse(row.blocks);
   const category = categorySchema.safeParse(row.category);
   if (!parsedBlocks.success || !category.success) {

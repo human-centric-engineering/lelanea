@@ -30,10 +30,11 @@ export default function ContentAdminPage() {
       <div>
         <h2 className="text-lg font-semibold">Content</h2>
         <p className="text-muted-foreground max-w-3xl text-sm">
-          The words every page, email and client reads. An edit here is live on the next request.
-          Each collection can be exported in the shape its seed file has, and a file brought back
-          with a preview first. To carry content to another environment in one step, export it all
-          as one file and import that there.
+          The long pieces, and the content pages and the App read from here. A document is edited as
+          a draft and goes live when you publish it; any other edit here is live at once. Each
+          collection can be exported in the shape its seed file has, and a file brought back with a
+          preview first. To carry content to another environment in one step, export it all as one
+          file and import that there.
         </p>
       </div>
       <ContentBundlePanel />

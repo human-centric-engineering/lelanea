@@ -13,14 +13,14 @@ import { successResponse } from '@/lib/api/responses';
 import { validateRequestBody } from '@/lib/api/validation';
 import { withAdminAuth } from '@/lib/auth/guards';
 import { restorePageVersion } from '@/lib/app/content/admin/page-editor';
-import { pageRestoreSchema } from '@/lib/app/content/admin/pages-validation';
+import { draftRestoreSchema } from '@/lib/app/content/admin/pages-validation';
 import { logAdminAction } from '@/lib/orchestration/audit/admin-audit-logger';
 import { getClientIP } from '@/lib/security/ip';
 
 export const POST = withAdminAuth<{ id: string }>(async (request, session, { params }) => {
   const log = await getRouteLogger(request);
   const { id } = await params;
-  const { revision, draft } = await validateRequestBody(request, pageRestoreSchema);
+  const { revision, draft } = await validateRequestBody(request, draftRestoreSchema);
   const { view, changed } = await restorePageVersion(id, revision, draft, session.user.id);
   log.info('Page version restored to the draft', { id, revision, changed });
   logAdminAction({

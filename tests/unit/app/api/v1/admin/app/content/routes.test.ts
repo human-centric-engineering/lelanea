@@ -351,7 +351,7 @@ describe('items', () => {
     const body = await envelope(response);
     expect(body.error?.details).toMatchObject({
       reason: 'has_readers',
-      readers: expect.arrayContaining(['the acknowledgement gate (/app/begin)']),
+      readers: expect.arrayContaining(['What people agree to before Lelanea opens (/app/begin)']),
     });
     expect(audit.logAdminAction).not.toHaveBeenCalled();
     expect(db.current!.rows('appFoundationalDocument')).toHaveLength(7);
@@ -402,6 +402,9 @@ describe('items', () => {
       revision,
       requiresAcknowledgement: _a,
       locale: _loc,
+      // Worked out from the words, so not something a save can say.
+      placeholders: _ph,
+      draft: _d,
       ...fields
     } = mission;
 

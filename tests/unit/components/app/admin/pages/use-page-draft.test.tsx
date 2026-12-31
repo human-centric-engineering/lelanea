@@ -8,12 +8,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  draftsKept,
-  SAVE_AFTER_MS,
-  SAVE_GAP_MS,
-  usePageDraft,
-} from '@/components/app/admin/pages/use-page-draft';
+import { draftsKept, SAVE_AFTER_MS, SAVE_GAP_MS } from '@/components/app/admin/drafts/use-draft';
+import { usePageDraft } from '@/components/app/admin/pages/use-page-draft';
 import type { PageEditorView } from '@/lib/app/content/admin/page-editor';
 import { pageDefinition } from '@/lib/app/content/page-definitions';
 import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
@@ -93,6 +89,15 @@ describe('saving while typing', () => {
     put.mockResolvedValueOnce(ok(view('Three', 3)));
     await act(async () => void (await hook.result.current.flush()));
     expect(put.mock.calls).toEqual([['One'], ['Two'], ['Three']]);
+  });
+
+  it('sends the same words once, even if the server kept them differently', async () => {
+    const hook = start();
+    put.mockImplementation(() => Promise.resolve(ok(view('Kept another way'))));
+    await typeAndSend(hook, 'One');
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_GAP_MS));
+    expect(put.mock.calls).toEqual([['One']]);
+    expect(hook.result.current.status).toBe('saved');
   });
 });
 

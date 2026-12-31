@@ -7,7 +7,7 @@ import Link from 'next/link';
 
 import { send } from '@/components/app/admin/content/client';
 import { PageFrame } from '@/components/app/admin/pages/page-frame';
-import { draftsKept } from '@/components/app/admin/pages/use-page-draft';
+import { draftsKept } from '@/components/app/admin/drafts/use-draft';
 import { Badge } from '@/components/ui/badge';
 import { ClientDate } from '@/components/ui/client-date';
 import type { PageSummary } from '@/lib/app/content/admin/page-editor';

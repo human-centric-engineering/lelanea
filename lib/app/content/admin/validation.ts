@@ -99,20 +99,23 @@ const versionLabel = z
 /**
  * One document's editable fields. `requiresAcknowledgement` is not here: which
  * documents gate is code (`DOCUMENT_FOR_KIND`). Nor is `position`, which is a
- * reorder, or `locale`, which is the collection's.
+ * reorder, or `locale`, which is the collection's, or `placeholders`, which is
+ * worked out from the blocks (t-201).
  */
 export const documentEditSchema = z.strictObject({
   title: line('A title'),
   subtitle: optionalLine('A subtitle'),
   category: z.enum(['onboarding', 'about', 'legal']),
   surface: line('A surface', 80),
-  placeholders: z.array(line('A placeholder', 80)).max(20),
   renderStyle: optionalLine('A render style', 40),
   renderNote: optionalLine('A render note', 1000),
   blocks: storedDocumentBlocksSchema,
   version: versionLabel,
 });
-export const documentSaveSchema = documentEditSchema.extend({ revision });
+/** Confirms that people will be asked to agree again, where that is so (t-201). */
+const askAgain = z.boolean().optional().default(false);
+export const documentSaveSchema = documentEditSchema.extend({ revision, askAgain });
+export const documentRestoreSchema = restoreSchema.extend({ askAgain });
 
 export const documentCollectionEditSchema = z.strictObject({
   title: line('A title'),

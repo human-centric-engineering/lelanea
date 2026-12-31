@@ -20,7 +20,7 @@ import { successResponse } from '@/lib/api/responses';
 import { validateRequestBody } from '@/lib/api/validation';
 import { withAdminAuth } from '@/lib/auth/guards';
 import { discardPageDraft, savePageDraft } from '@/lib/app/content/admin/page-editor';
-import { pageDraftRefSchema, pageDraftSaveSchema } from '@/lib/app/content/admin/pages-validation';
+import { draftRefSchema, pageDraftSaveSchema } from '@/lib/app/content/admin/pages-validation';
 import { logAdminAction } from '@/lib/orchestration/audit/admin-audit-logger';
 import { getClientIP } from '@/lib/security/ip';
 
@@ -37,7 +37,7 @@ export const DELETE = withAdminAuth<{ id: string }>(async (request, session, { p
   const log = await getRouteLogger(request);
   const { id } = await params;
   const query = request.nextUrl.searchParams;
-  const read = pageDraftRefSchema.safeParse({
+  const read = draftRefSchema.safeParse({
     id: query.get('draftId'),
     version: Number(query.get('draftVersion')),
   });

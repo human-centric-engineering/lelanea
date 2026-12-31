@@ -54,7 +54,12 @@ export interface PageDefinition {
   path?: string;
   fields: readonly PageField[];
   /** Words this page shows and does not own, and which content collection edits them. */
-  borrows: readonly { what: string; collection: 'documents' | 'journey' }[];
+  borrows: readonly {
+    what: string;
+    collection: 'documents' | 'journey';
+    /** The one document it shows, by id. */
+    document?: string;
+  }[];
 }
 
 const line = (key: string, label: string, room: number, offPage?: string): PageField => ({
@@ -125,6 +130,7 @@ export const PAGE_DEFINITIONS = [
       {
         what: 'The Disclaimer: what Lelanea is, what it is not, coaching, and crisis help',
         collection: 'documents',
+        document: 'disclaimer',
       },
     ],
   },

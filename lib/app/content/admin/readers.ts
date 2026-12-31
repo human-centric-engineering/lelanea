@@ -8,45 +8,137 @@
  * guarded here rather than warned about.
  *
  * **Kept honest by tests, not by memory.**
- * `tests/unit/lib/app/content/admin/readers.test.ts` scans `app/` and
- * `components/` for every document id passed to `requireDocument` and fails
- * on one not listed here, and checks every section key the seed writes has an
- * entry. A reader added in code without a line here is a test failure, not a
- * silent loss of the guard.
+ * `tests/unit/lib/app/content/admin/readers.test.ts` works out from the code
+ * which file shows which document and fails on any difference from what is
+ * listed here, and checks every section key the seed writes has an entry. A
+ * reader added in code without a line here is a test failure, not a silent loss
+ * of the guard.
  *
  * No database, no server imports: the editor's client components read these
  * to say, beside the button, why a delete is not offered.
  */
 
+import {
+  PAGE_DEFINITIONS,
+  type PageDefinition,
+  type PageSurface,
+} from '@/lib/app/content/page-definitions';
+import type { StoredDocumentBlock } from '@/lib/app/content/schemas';
+import { ONBOARDING_READS, READ_PATH_PREFIX } from '@/lib/app/onboarding/first-run';
+
 /** The public content API, which a native client reads as well as the web. */
 export const PUBLIC_DOCUMENTS_API = 'the public content API (/api/v1/app/content/documents)';
 
-/** The four pieces offered once on a first visit, then kept in the resources drawer. */
-const ONBOARDING_READ =
-  'the reads offered on a first visit, and in the resources drawer (/app/read)';
+/** Somewhere a document is shown. */
+export interface DocumentPlace {
+  /** `desktop` is the website, signed in or not. */
+  surface: PageSurface;
+  name: string;
+  /** Where to open it, or null for something that cannot be opened again. */
+  href: string | null;
+  /** Said beside the name: when it is shown there, or which part of it is. */
+  note?: string;
+}
+
+interface PlaceEntry extends DocumentPlace {
+  documents: readonly string[];
+}
 
 /**
- * The surfaces that render each foundational document by id. Every one of the
- * seven is here, so none of them can be deleted, only edited.
+ * Where each document is shown, by the file that shows it. A path cannot be
+ * read out of the code while it runs, so this is a list, and
+ * `tests/unit/lib/app/content/admin/readers.test.ts` works the same thing out
+ * from the code: a file that shows a document and is not here, a document
+ * listed that the file does not show, or an address the file does not answer
+ * fails it. The data page comes from what `page-definitions.ts` says it borrows.
  */
-export const DOCUMENT_READERS: Readonly<Record<string, readonly string[]>> = {
-  the_initiation: ['the welcome on someone’s first visit (/app)', PUBLIC_DOCUMENTS_API],
-  the_heart_behind_lelanea: ['the Lelañea page (/lelanea)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
-  the_mission: ['the mission page (/mission)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
-  about_the_creator: ['the Lelañea page (/lelanea)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
-  the_lineage_of_lelanea: ['the Lelañea page (/lelanea)', ONBOARDING_READ, PUBLIC_DOCUMENTS_API],
-  disclaimer: [
-    'the acknowledgement gate (/app/begin)',
-    'the disclaimer page (/disclaimer)',
-    'the data page (/data)',
-    PUBLIC_DOCUMENTS_API,
-  ],
-  terms_of_use: [
-    'the acknowledgement gate (/app/begin)',
-    'the terms page (/terms)',
-    PUBLIC_DOCUMENTS_API,
-  ],
+export const PLACES_BY_FILE: Readonly<Record<string, PlaceEntry>> = {
+  'components/app/onboarding/first-run-view.tsx': {
+    surface: 'desktop',
+    name: 'The first visit after joining',
+    href: null,
+    note: 'Shown to each person once.',
+    documents: ['the_initiation', ...ONBOARDING_READS],
+  },
+  'app/(public)/lelanea/page.tsx': {
+    surface: 'desktop',
+    name: 'The Lelañea page',
+    href: '/lelanea',
+    documents: ['the_heart_behind_lelanea', 'about_the_creator', 'the_lineage_of_lelanea'],
+  },
+  'app/(public)/mission/page.tsx': {
+    surface: 'desktop',
+    name: 'The mission page',
+    href: '/mission',
+    documents: ['the_mission'],
+  },
+  'app/(lelanea)/app/read/[id]/page.tsx': {
+    surface: 'desktop',
+    name: 'Its own page for members, opened from the resources drawer',
+    href: `${READ_PATH_PREFIX}/[id]`,
+    documents: ONBOARDING_READS,
+  },
+  'app/(gate)/app/begin/page.tsx': {
+    surface: 'desktop',
+    name: 'What people agree to before Lelanea opens',
+    href: '/app/begin',
+    documents: ['disclaimer', 'terms_of_use'],
+  },
+  'app/(public)/disclaimer/page.tsx': {
+    surface: 'desktop',
+    name: 'The disclaimer page',
+    href: '/disclaimer',
+    documents: ['disclaimer'],
+  },
+  'app/(public)/terms/page.tsx': {
+    surface: 'desktop',
+    name: 'The terms page',
+    href: '/terms',
+    documents: ['terms_of_use'],
+  },
 };
+
+const BORROWING_PAGES: readonly PageDefinition[] = PAGE_DEFINITIONS;
+
+/** Everywhere one document is shown: website pages, App screens and emails. */
+export function documentPlaces(id: string): DocumentPlace[] {
+  const whole = Object.values(PLACES_BY_FILE)
+    .filter((place) => place.documents.includes(id))
+    .map(({ documents: _documents, href, ...place }) => ({
+      ...place,
+      href: href?.replace('[id]', id) ?? null,
+    }));
+  const borrowed = BORROWING_PAGES.filter((page) =>
+    page.borrows.some((borrow) => borrow.document === id)
+  ).map((page) => ({
+    surface: page.surface,
+    name: page.name,
+    href: page.path ?? null,
+    note: 'Shows some of its sections, not all of it.',
+  }));
+  return [...whole, ...borrowed];
+}
+
+/**
+ * The surfaces that render each document by id, as a refused removal names
+ * them. A document with any cannot be deleted, only edited.
+ */
+export const DOCUMENT_READERS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  [
+    ...new Set([
+      ...Object.values(PLACES_BY_FILE).flatMap((place) => place.documents),
+      ...BORROWING_PAGES.flatMap((page) =>
+        page.borrows.flatMap((borrow) => (borrow.document ? [borrow.document] : []))
+      ),
+    ]),
+  ].map((id) => [
+    id,
+    [
+      ...documentPlaces(id).map(({ name, href }) => (href ? `${name} (${href})` : name)),
+      PUBLIC_DOCUMENTS_API,
+    ],
+  ])
+);
 
 /** One section key a surface selects by. */
 export interface SectionReader {
@@ -88,6 +180,34 @@ export const SECTION_READERS: readonly SectionReader[] = [
 /** The sections of one document that code selects by. */
 export function sectionReadersOf(documentId: string): readonly SectionReader[] {
   return SECTION_READERS.filter((entry) => entry.document === documentId);
+}
+
+/**
+ * Why these blocks would break a surface, or null. Checks every key code
+ * selects by in this document is still present, and still has a heading where
+ * the reader needs one.
+ */
+export function brokenSections(
+  documentId: string,
+  blocks: readonly StoredDocumentBlock[]
+): string | null {
+  const problems = sectionReadersOf(documentId).flatMap((entry) => {
+    const inSection = blocks.filter((block) => block.section === entry.section);
+    if (inSection.length === 0) {
+      return [
+        `section "${entry.section}" is gone, and ${entry.readers.join(', ')} select${entry.readers.length === 1 ? 's' : ''} it by that name`,
+      ];
+    }
+    if (entry.needsHeading && !inSection.some((block) => block.type === 'heading')) {
+      return [
+        `section "${entry.section}" lost its heading, which ${entry.readers.join(', ')} shows`,
+      ];
+    }
+    return [];
+  });
+  return problems.length === 0
+    ? null
+    : `In "${documentId}", ${problems.join('; ')}. Keep those keys on the blocks you want those surfaces to show; renaming one needs the code that reads it to change in the same release.`;
 }
 
 /** What reads the journey's text: every tier and module row. */

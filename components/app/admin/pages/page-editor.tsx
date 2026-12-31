@@ -11,47 +11,29 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, History, Monitor, Smartphone } from 'lucide-react';
+import { Monitor, Smartphone } from 'lucide-react';
 
-import { send } from '@/components/app/admin/content/client';
+import { DiscardDialog } from '@/components/app/admin/drafts/discard-dialog';
+import { DraftHeader } from '@/components/app/admin/drafts/draft-header';
+import { ReviewDialog } from '@/components/app/admin/drafts/review-dialog';
+import { useDraftActions } from '@/components/app/admin/drafts/use-draft-actions';
+import { VersionsDialog } from '@/components/app/admin/drafts/versions-dialog';
+import { changedFields, Changes } from '@/components/app/admin/pages/changes';
 import { PageCanvas } from '@/components/app/admin/pages/page-canvas';
 import type { Screen } from '@/components/app/admin/pages/page-frame';
-import { ReviewDialog } from '@/components/app/admin/pages/review-dialog';
-import { usePageDraft, type DraftStatus } from '@/components/app/admin/pages/use-page-draft';
-import { VersionsDialog } from '@/components/app/admin/pages/versions-dialog';
-import { FormError, SaveError } from '@/components/forms/form-error';
-import { Badge } from '@/components/ui/badge';
+import { usePageDraft } from '@/components/app/admin/pages/use-page-draft';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { FieldHelp } from '@/components/ui/field-help';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { documentEditorPage } from '@/lib/app/content/admin/documents-endpoint';
 import { contentAdminPage } from '@/lib/app/content/admin/endpoint';
 import type { PageEditorView } from '@/lib/app/content/admin/page-editor';
-import {
-  pageDiscardEndpoint,
-  pageEndpoint,
-  PAGES_ADMIN_PAGE,
-} from '@/lib/app/content/admin/pages-endpoint';
+import { PAGES_ADMIN_PAGE } from '@/lib/app/content/admin/pages-endpoint';
 import type { PageDefinition, PageField } from '@/lib/app/content/page-definitions';
-import { MAX_FIELD_LENGTH, tidyWords } from '@/lib/app/content/page-words';
-import { useSaveFailure } from '@/lib/hooks/use-save-failure';
+import { MAX_FIELD_LENGTH, tidyWords, wordProblems } from '@/lib/app/content/page-words';
 import { cn } from '@/lib/utils';
-
-const STATUS: Record<DraftStatus, string> = {
-  saved: 'Draft saved. Not published yet.',
-  saving: 'Saving your draft…',
-  waiting: 'Saving your draft…',
-  failed: 'Your last changes are not saved.',
-};
 
 export function PageEditor({
   page,
@@ -60,20 +42,15 @@ export function PageEditor({
   page: PageDefinition;
   initialView: PageEditorView;
 }) {
-  const save = useSaveFailure({ fallback: 'That did not work. Try again.' });
   const draft = usePageDraft(page, initialView);
-  const { view, words, status, type: keepTyped } = draft;
-  const { clear: clearFailure } = save;
+  const { source, view, words, type: keepTyped } = draft;
+  const actions = useDraftActions(source, draft);
+  const { typing } = actions;
   const [screen, setScreen] = useState<Screen>('computer');
   const [active, setActive] = useState<string | null>(null);
   const [borrowed, setBorrowed] = useState(false);
-  const [dialog, setDialog] = useState<'review' | 'versions' | 'discard' | null>(null);
-  const [said, setSaid] = useState('');
-  const [busy, setBusy] = useState(false);
   const list = useRef<HTMLElement>(null);
   const inputs = useRef(new Map<string, HTMLElement>());
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const versionsButton = useRef<HTMLButtonElement>(null);
 
   const over = useMemo(
     () =>
@@ -87,11 +64,10 @@ export function PageEditor({
 
   const type = useCallback(
     (key: string, value: string) => {
-      setSaid('');
-      clearFailure();
+      typing();
       keepTyped(key, value);
     },
-    [clearFailure, keepTyped]
+    [keepTyped, typing]
   );
   const activateFromPage = useCallback((key: string) => {
     setActive(key);
@@ -100,135 +76,15 @@ export function PageEditor({
   }, []);
   const showBorrowed = useCallback(() => setBorrowed(true), []);
 
-  async function openAfterSaving(
-    next: 'review' | 'versions' | 'discard',
-    button: HTMLButtonElement
-  ) {
-    opener.current = button;
-    save.clear();
-    const kept = await draft.flush();
-    // Typed back to what is published, there is no draft left to review or
-    // discard. Asking for the dialog anyway would open it at the next save.
-    if (kept && (next === 'versions' || kept.draft)) setDialog(next);
-  }
-
-  /**
-   * Back to the button that opened the dialog. Publishing and discarding take
-   * that button away, and then Versions, which is always there, is next to it.
-   */
-  function returnFocus(event: Event) {
-    event.preventDefault();
-    const button = opener.current;
-    (button?.isConnected && !button.disabled ? button : versionsButton.current)?.focus();
-  }
-
-  async function discard() {
-    if (!view.draft) return;
-    setBusy(true);
-    const result = await send<{ page: PageEditorView }>(
-      'DELETE',
-      pageDiscardEndpoint(page.id, view.draft)
-    );
-    setBusy(false);
-    setDialog(null);
-    if (result.ok) take(result.data.page, 'Draft discarded. This is what is published.');
-    else save.show(result.message);
-  }
-
-  async function reload() {
-    save.clear();
-    // A save answered after this read would put the old words back.
-    await draft.stop();
-    const result = await send<{ page: PageEditorView }>('GET', pageEndpoint(page.id));
-    if (result.ok) take(result.data.page, 'These are the latest words.');
-    else {
-      save.show(result.message);
-      void draft.flush();
-    }
-  }
-
-  function take(next: PageEditorView, message: string) {
-    save.clear();
-    draft.accept(next);
-    setDialog(null);
-    setSaid(message);
-  }
-
-  const hasDraft = view.draft !== null || status !== 'saved';
-
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <Link
-          href={PAGES_ADMIN_PAGE}
-          className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          All pages
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">{page.name}</h2>
-            <p className="text-muted-foreground text-sm">{page.when}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              ref={versionsButton}
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={(event) => void openAfterSaving('versions', event.currentTarget)}
-            >
-              <History className="mr-1 h-4 w-4" aria-hidden />
-              Versions
-            </Button>
-            {hasDraft && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={(event) => void openAfterSaving('discard', event.currentTarget)}
-              >
-                Discard draft
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              disabled={!hasDraft}
-              onClick={(event) => void openAfterSaving('review', event.currentTarget)}
-            >
-              Review and publish
-            </Button>
-          </div>
-        </div>
-        {/* A div: a badge and a list are not allowed inside a paragraph. */}
-        <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
-          <Badge variant={hasDraft ? 'default' : 'outline'}>
-            {hasDraft ? 'Draft' : 'Published'}
-          </Badge>
-          <span className="text-muted-foreground">
-            {said || (hasDraft ? STATUS[status] : 'What you see is what everyone sees.')}
-          </span>
-        </div>
-        {/* A save nobody pressed a button for: said, without taking the keyboard. */}
-        {draft.problem !== null && (
-          <div role="alert">
-            <FormError message={draft.problem} />
-          </div>
-        )}
-        <SaveError failure={save.failure} />
-        {draft.problem !== null && !draft.refused && (
-          <Button type="button" variant="outline" size="sm" onClick={() => void draft.flush()}>
-            Save again
-          </Button>
-        )}
-        {(draft.refused || (save.failure && draft.problem === null)) && (
-          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
-            Show the latest words
-          </Button>
-        )}
-      </div>
+      <DraftHeader
+        back={{ href: PAGES_ADMIN_PAGE, label: 'All pages' }}
+        title={page.name}
+        about={page.when}
+        draft={draft}
+        actions={actions}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-label="The page" className="min-w-0 space-y-2">
@@ -309,54 +165,40 @@ export function PageEditor({
         </section>
       </div>
 
-      {dialog === 'review' && view.draft && (
+      {actions.dialog === 'review' && view.draft && (
         <ReviewDialog
-          page={page}
+          source={source}
           view={view}
           draft={view.draft}
-          onClose={() => setDialog(null)}
-          onPublished={(next) => take(next, 'Published. This is what everyone sees now.')}
-          onCloseAutoFocus={returnFocus}
-        />
-      )}
-      {dialog === 'versions' && (
-        <VersionsDialog
-          page={page}
-          view={view}
-          onClose={() => setDialog(null)}
-          onRestored={(next, revision) =>
-            take(next, `Version ${revision} is in your draft. Review it to publish.`)
+          description={
+            page.surface === 'email'
+              ? 'Once published, the next email sent uses these words.'
+              : 'Once published, the next visitor sees these words.'
           }
-          onCloseAutoFocus={returnFocus}
+          problems={wordProblems(page, view.draft.words)}
+          note
+          onClose={actions.close}
+          onPublished={(next) => actions.take(next, 'Published. This is what everyone sees now.')}
+          onCloseAutoFocus={actions.returnFocus}
+        >
+          <Changes page={page} before={view.published} after={view.draft.words} />
+        </ReviewDialog>
+      )}
+      {actions.dialog === 'versions' && (
+        <VersionsDialog
+          source={source}
+          view={view}
+          labelOf={(key) => page.fields.find((field) => field.key === key)?.label ?? key}
+          differs={(now, then) => changedFields(page, now, then).length > 0}
+          compare={(now, then) => <Changes page={page} before={now} after={then} />}
+          onClose={actions.close}
+          onRestored={(next, revision) =>
+            actions.take(next, `Version ${revision} is in your draft. Review it to publish.`)
+          }
+          onCloseAutoFocus={actions.returnFocus}
         />
       )}
-      <Dialog
-        open={dialog === 'discard'}
-        onOpenChange={(open) => !open && !busy && setDialog(null)}
-      >
-        <DialogContent onCloseAutoFocus={returnFocus}>
-          <DialogHeader>
-            <DialogTitle>Discard the draft of {page.name}?</DialogTitle>
-            <DialogDescription>
-              Every change since it was last published goes, including any made by another admin.
-              What is published stays as it is.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog(null)}>
-              Keep the draft
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy}
-              onClick={() => void discard()}
-            >
-              Discard draft
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DiscardDialog name={page.name} actions={actions} />
     </div>
   );
 }
@@ -378,7 +220,14 @@ function BorrowedLinks({ page }: { page: PageDefinition }) {
     <ul className="mt-1 space-y-1">
       {page.borrows.map((borrow) => (
         <li key={borrow.what}>
-          <Link href={contentAdminPage(borrow.collection)} className="underline">
+          <Link
+            href={
+              borrow.document
+                ? documentEditorPage(borrow.document)
+                : contentAdminPage(borrow.collection)
+            }
+            className="underline"
+          >
             {borrow.what}
           </Link>
         </li>
