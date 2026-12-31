@@ -50,11 +50,12 @@ import { ownedBy } from '@/lib/privacy/org-sources';
 import { registerAppOrgSources, type AppOrgDataSource } from '@/lib/privacy/org-source-registry';
 import { listMemoryEntriesForOrg } from '@/lib/app/memory/memory-index';
 import { listJourneyEntriesForOrg } from '@/lib/app/journey-record/record';
+import { listReflectionDraftsForOrg } from '@/lib/app/onboarding/reflection-draft-store';
 
 /**
  * Every Lelanea table is the org's own data (t-112): its content, its members'
  * records and the history of both. None is left out, and none holds a secret
- * to omit. A module constant, as Daybreak's manifest is, so every registration
+ * to omit; an unfinished reflection is listed without its words (t-208). A module constant, as Daybreak's manifest is, so every registration
  * hands over the same sources.
  */
 export const LEAF_ORG_SOURCES: readonly AppOrgDataSource[] = [
@@ -127,6 +128,16 @@ export const LEAF_ORG_SOURCES: readonly AppOrgDataSource[] = [
     description:
       'Each member’s journey record: kept and draft session synopses, and the entries they wrote themselves.',
     fetch: ({ orgId }) => listJourneyEntriesForOrg(orgId),
+  },
+  {
+    // f-introduction t-208. Whoever reads this bundle is not the person, and
+    // only the person may read what they have not finished.
+    model: 'AppDiscoveryDraft',
+    section: 'appDiscoveryDrafts',
+    disposition: 'export',
+    description:
+      'Which Self-Inquiry questions each member has started writing on and not finished, and when. Not the words, which only the member can read.',
+    fetch: ({ orgId }) => listReflectionDraftsForOrg(orgId),
   },
   {
     model: 'AppSafetyEvent',

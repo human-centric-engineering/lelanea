@@ -23,10 +23,10 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }));
+const { post, put } = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn() }));
 vi.mock('@/lib/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api/client')>();
-  return { ...actual, apiClient: { ...actual.apiClient, post } };
+  return { ...actual, apiClient: { ...actual.apiClient, post, put } };
 });
 
 const { clearance } = vi.hoisted(() => ({ clearance: { current: 0 } }));
@@ -41,6 +41,12 @@ vi.mock('@/lib/app/content/page-store', async () =>
   (await import('@/tests/helpers/app/content-stores')).fakePageStore()
 );
 vi.mock('@/lib/auth/utils', () => ({ hasRole: () => Promise.resolve(false) }));
+
+const { getReflectionDrafts } = vi.hoisted(() => ({ getReflectionDrafts: vi.fn() }));
+vi.mock('@/lib/app/onboarding/reflection-draft-store', () => ({
+  getReflectionDrafts,
+  errorName: () => 'Error',
+}));
 
 const loggerMock = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() }));
 vi.mock('@/lib/logging', () => ({ logger: loggerMock }));
@@ -57,6 +63,7 @@ import {
   type DiscoveryQuestionProps,
   type SelfInquiryContent,
 } from '@/components/app/onboarding/self-inquiry';
+import { DRAFT_ROUTE } from '@/components/app/onboarding/use-reflection';
 import { DiscoveryView } from '@/components/app/onboarding/discovery-view';
 import { BEGIN_JOURNEY_COPY, BEGIN_JOURNEY_ROUTE } from '@/components/app/onboarding/begin-journey';
 import { paragraphsOf } from '@/lib/app/content/page-definitions';
@@ -106,6 +113,7 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof Discovery>> = 
     questions: FULL,
     answers: {},
     versions: {},
+    drafts: {},
     skipped: [],
     partial: true,
     moduleHref: '/app/modules/onboarding',
@@ -116,9 +124,21 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof Discovery>> = 
   };
 }
 
+/** What saving an answer posts. `read` is the unfinished saves it finishes. */
+const answerBody = (questionId: string, answer: string, branch?: 'yes' | 'no') => ({
+  action: 'answer',
+  questionId,
+  answer,
+  ...(branch && { branch }),
+  userId: 'user_1',
+  read: expect.arrayContaining([null]) as unknown,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   post.mockResolvedValue({ version: 1 });
+  put.mockResolvedValue({ outcome: 'saved', savedAt: '2027-01-01T10:00:00.000Z' });
+  getReflectionDrafts.mockResolvedValue({});
   clearance.current = 0;
   forgetDiscoveryPage();
 });
@@ -224,7 +244,7 @@ describe('variant "first"', () => {
         expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument()
       );
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
-        body: { action: 'answer', questionId: 'q1', answer: 'The mess got too big.' },
+        body: answerBody('q1', 'The mess got too big.'),
       });
       expect(screen.queryByRole('heading', { level: 2, name: Q1.text })).toBeNull();
     });
@@ -279,12 +299,7 @@ describe('variant "first"', () => {
 
       await waitFor(() => expect(post).toHaveBeenCalled());
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
-        body: {
-          action: 'answer',
-          questionId: 'q3',
-          answer: 'It went badly.',
-          branch: 'yes',
-        },
+        body: answerBody('q3', 'It went badly.', 'yes'),
       });
     });
 
@@ -299,12 +314,7 @@ describe('variant "first"', () => {
 
       await waitFor(() => expect(post).toHaveBeenCalled());
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
-        body: {
-          action: 'answer',
-          questionId: 'q3',
-          answer: 'Never got around to it.',
-          branch: 'no',
-        },
+        body: answerBody('q3', 'Never got around to it.', 'no'),
       });
     });
   });
@@ -465,11 +475,7 @@ describe('variant "module"', () => {
 
       await waitFor(() =>
         expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
-          body: {
-            action: 'answer',
-            questionId: 'q2',
-            answer: 'Slow mornings, and the walk after.',
-          },
+          body: answerBody('q2', 'Slow mornings, and the walk after.'),
         })
       );
     });
@@ -511,7 +517,7 @@ describe('variant "module"', () => {
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(DISCOVERY_ROUTE, {
-        body: { action: 'answer', questionId: 'q1', answer: 'because, revised' },
+        body: answerBody('q1', 'because, revised'),
       })
     );
   });
@@ -682,11 +688,11 @@ describe('Back', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: Q3.text })).toBeInTheDocument();
     expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, {
-      body: { action: 'answer', questionId: 'q1', answer: 'One. And more.' },
+      body: answerBody('q1', 'One. And more.'),
     });
   });
 
-  it('keeps what was typed and not saved, says so, and sends none of it', async () => {
+  it('keeps what was typed and not finished, says so, and makes no answer of it', async () => {
     const user = userEvent.setup();
     render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
     await user.type(box(), 'Half a thought');
@@ -806,91 +812,191 @@ describe('the place in the set, and the words written', () => {
 });
 
 describe('save and return later', () => {
-  it('saves what is typed, then leaves', async () => {
+  const box = () => screen.getByLabelText(WORDS.reflection_label);
+  const leave = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: WORDS.return_later }));
+  const kept = () =>
+    put.mock.calls.map(([route, init]) => [route, init.body.questionId, init.body.words]);
+
+  it('keeps what is typed as a draft, never an answer, then leaves', async () => {
     const user = userEvent.setup();
     const { container } = render(<Discovery {...baseProps()} />);
-    await user.type(screen.getByLabelText(WORDS.reflection_label), 'So far.');
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await user.type(box(), 'So far.');
+    await leave(user);
     await waitFor(() => expect(container.firstChild).toBeNull());
-    expect(post.mock.calls.map(([, init]) => init.body)).toEqual([
-      { action: 'answer', questionId: 'q1', answer: 'So far.' },
-      { action: 'leave' },
-    ]);
+    expect(kept()).toEqual([[DRAFT_ROUTE, 'q1', 'So far.']]);
+    expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, { body: { action: 'leave' } });
   });
 
-  it('stays, with the words, when they do not save', async () => {
-    post.mockRejectedValue(new Error('offline'));
+  it('offers the same question on the return, with the words in the box', async () => {
     const user = userEvent.setup();
-    render(<Discovery {...baseProps()} />);
-    await user.type(screen.getByLabelText(WORDS.reflection_label), 'So far.');
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
-    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
-    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('So far.');
-    expect(post).toHaveBeenCalledTimes(1);
+    render(
+      <Discovery
+        {...baseProps({
+          variant: 'offer',
+          drafts: {
+            q1: { words: 'So far.', savedAs: 'mark-1', savedAt: '2027-01-01T10:00:00.000Z' },
+          },
+        })}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt }));
+    expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
+    expect(box()).toHaveValue('So far.');
+    expect(screen.getByText(REFLECTION_COPY.restored)).toBeInTheDocument();
   });
 
-  it('leaves even when what it saved was the last answer, and offers the journey next time', async () => {
+  it('stays, with the words, until the server has them', async () => {
+    put.mockRejectedValueOnce(new Error('offline'));
+    const user = userEvent.setup();
+    const { container } = render(<Discovery {...baseProps()} />);
+    await user.type(box(), 'So far.');
+    await leave(user);
+    expect(await screen.findByText(REFLECTION_COPY.notLeft(1))).toBeInTheDocument();
+    expect(box()).toHaveValue('So far.');
+    expect(post).not.toHaveBeenCalled();
+
+    await leave(user);
+    await waitFor(() => expect(container.firstChild).toBeNull());
+  });
+
+  it('does not finish the set when the last question is only begun', async () => {
     const user = userEvent.setup();
     const props = baseProps({ questions: [Q1] });
     const { container, unmount } = render(<Discovery {...props} />);
-    await user.type(screen.getByLabelText(WORDS.reflection_label), 'The last one.');
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await user.type(box(), 'The last one.');
+    await leave(user);
     await waitFor(() => expect(container.firstChild).toBeNull());
     unmount();
 
-    render(<Discovery {...props} />);
-    expect(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeInTheDocument();
+    forgetDiscoveryPage();
+    render(<Discovery {...props} variant="offer" />);
+    expect(screen.queryByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeNull();
+    expect(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt })).toBeInTheDocument();
   });
 
-  it('saves what was typed on another question too, and stays when that fails', async () => {
+  it('keeps what was typed on another question too, and names the one that failed', async () => {
     const user = userEvent.setup();
     const { container } = render(
       <Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />
     );
-    await user.type(screen.getByLabelText(WORDS.reflection_label), 'Left on two.');
+    await user.type(box(), 'Left on two.');
     await user.click(screen.getByRole('button', { name: WORDS.back }));
 
-    post.mockRejectedValueOnce(new Error('offline'));
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
-    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
-    expect(post).toHaveBeenCalledTimes(1);
+    put.mockRejectedValueOnce(new Error('offline'));
+    await leave(user);
+    expect(await screen.findByText(REFLECTION_COPY.notLeft(2))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await leave(user);
     await waitFor(() => expect(container.firstChild).toBeNull());
-    expect(post.mock.calls.slice(1).map(([, init]) => init.body)).toEqual([
-      { action: 'answer', questionId: 'q2', answer: 'Left on two.' },
-      { action: 'leave' },
-    ]);
+    expect(kept().at(-1)).toEqual([DRAFT_ROUTE, 'q2', 'Left on two.']);
+    expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, { body: { action: 'leave' } });
   });
 
   it('does not leave as though a saved answer had gone when its box is emptied', async () => {
     const user = userEvent.setup();
     render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
     await user.click(screen.getByRole('button', { name: WORDS.back }));
-    await user.clear(screen.getByLabelText(WORDS.reflection_label));
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await user.clear(box());
+    await leave(user);
     expect(screen.getByText(REFLECTION_COPY.emptied)).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('says so on the question the person is on when another one’s words fail', async () => {
-    // Both have something to save: the failure comes before this one moves on.
+  it('keeps nothing for an answer nobody changed', async () => {
     const user = userEvent.setup();
-    render(<Discovery {...baseProps({ variant: 'offer', skipped: ['q1'] })} />);
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt }));
+    render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
     await user.click(screen.getByRole('button', { name: WORDS.back }));
-    await user.type(screen.getByLabelText(WORDS.reflection_label), 'On one.');
-    await user.click(screen.getByRole('button', { name: REFLECTION_COPY.returnToPlace }));
-    await user.type(screen.getByLabelText(WORDS.reflection_label), 'On two.');
-    post.mockRejectedValueOnce(new Error('offline'));
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await leave(user);
+    expect(put).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, { body: { action: 'leave' } });
+  });
+});
 
-    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
-    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('On two.');
+describe('unfinished words (t-208)', () => {
+  const draft = (words: string, extra = {}) => ({
+    words,
+    savedAs: 'mark-1',
+    savedAt: '2027-01-01T10:00:00.000Z',
+    ...extra,
   });
 
-  it('takes no more words while a save is on its way, so none are lost', async () => {
+  it('do not count as an answer, move the place on, or hide Skip', () => {
+    render(<Discovery {...baseProps({ variant: 'module', drafts: { q1: draft('Half.') } })} />);
+    expect(screen.getByRole('heading', { level: 2, name: Q1.text })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: WORDS.skip })).toBeInTheDocument();
+    const row = (q: DiscoveryQuestionProps) =>
+      screen.getByRole('button', { name: new RegExp(q.text.replace('?', '\\?')) });
+    expect(within(row(Q1)).getByText(DISCOVERY_COPY.unfinished)).toBeInTheDocument();
+    expect(within(row(Q2)).getByText(DISCOVERY_COPY.notYet)).toBeInTheDocument();
+  });
+
+  it('of a change leave the answer an answer, and say there is a change', () => {
+    render(
+      <Discovery
+        {...baseProps({
+          variant: 'module',
+          answers: { q1: { words: 'One.' } },
+          drafts: { q1: draft('One, and more') },
+        })}
+      />
+    );
+    expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+    expect(screen.getByText(DISCOVERY_COPY.changing)).toBeInTheDocument();
+  });
+
+  it('bring the yes or no back with them', async () => {
+    render(
+      <Discovery
+        {...baseProps({ questions: [Q3], drafts: { q3: draft('It went', { branch: 'yes' }) } })}
+      />
+    );
+    expect(screen.getByRole('radio', { name: REFLECTION_COPY.yes })).toBeChecked();
+    expect(screen.getByLabelText(Q3.followUp!.ifYes)).toHaveValue('It went');
+  });
+
+  it('are finished by the answer, which names their save', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ drafts: { q1: draft('Half') } })} />);
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
+    await screen.findByRole('heading', { level: 2, name: Q2.text });
+    expect(post.mock.calls[0][1].body).toMatchObject({ answer: 'Half', read: ['mark-1'] });
+
+    // The page's own copy of the draft is old by now, and does not come back.
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    expect(screen.queryByText(REFLECTION_COPY.restored)).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('from another device are shown beside what is typed here, and either can be taken', async () => {
+    const other = draft('From the laptop', {
+      savedAs: 'mark-9',
+      savedAt: '2027-01-01T11:00:00.000Z',
+    });
+    put.mockRejectedValueOnce(
+      new APIClientError('This was changed on another device since.', 'CONFLICT', 409, {
+        current: other,
+      })
+    );
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ drafts: { q1: draft('Half') } })} />);
+    const box = screen.getByLabelText(WORDS.reflection_label);
+    await user.type(box, ' here');
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+
+    expect(await screen.findByText(REFLECTION_COPY.moved)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: REFLECTION_COPY.movedLabel })).toHaveTextContent(
+      'From the laptop'
+    );
+    expect(box).toHaveValue('Half here');
+
+    await user.click(screen.getByRole('button', { name: REFLECTION_COPY.takeOther }));
+    expect(box).toHaveValue('From the laptop');
+    expect(screen.queryByText(REFLECTION_COPY.moved)).toBeNull();
+  });
+
+  it('take no more typing while an answer is on its way, so none is lost', async () => {
     let land: (value: unknown) => void = () => undefined;
     post.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
     const user = userEvent.setup();
@@ -902,14 +1008,6 @@ describe('save and return later', () => {
     expect(box).toHaveValue('Sent.');
     land({ version: 1 });
     expect(await screen.findByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
-  });
-
-  it('writes no new version of an answer nobody changed', async () => {
-    const user = userEvent.setup();
-    render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
-    await user.click(screen.getByRole('button', { name: WORDS.back }));
-    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
-    expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, { body: { action: 'leave' } });
   });
 });
 
@@ -1035,6 +1133,24 @@ describe('DiscoveryView', () => {
     vi.spyOn(fakePageStore(), 'getPageWords').mockRejectedValueOnce(new Error('no row'));
     render(await DiscoveryView({ userId: 'user_1', where: 'module', state: stateFor() }));
     expect(screen.getByText(/could not be shown just now/)).toBeInTheDocument();
+  });
+
+  it('fills the box with what the person has not finished (t-208)', async () => {
+    getReflectionDrafts.mockResolvedValue({
+      q1: { words: 'Half.', savedAs: 'mark-1', savedAt: '2027-01-01T10:00:00.000Z' },
+    });
+    const state = stateFor();
+    render(await DiscoveryView({ userId: 'user_1', where: 'app', state }));
+    expect(getReflectionDrafts).toHaveBeenCalledWith('user_1', state);
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('Half.');
+  });
+
+  it('still asks when what is unfinished cannot be read, and logs no words', async () => {
+    getReflectionDrafts.mockRejectedValue(new Error('near "Half a thought"'));
+    render(await DiscoveryView({ userId: 'user_1', where: 'app', state: stateFor() }));
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('');
+    expect(loggerMock.error).toHaveBeenCalledOnce();
+    expect(JSON.stringify(loggerMock.error.mock.calls)).not.toContain('Half a thought');
   });
 
   it('renders nothing for a set with no questions', async () => {

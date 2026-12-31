@@ -68,6 +68,7 @@ export const LEAF_OWNER_CLASSIFICATION: Readonly<Record<string, OwnerClassificat
   AppTurnSlotWrite: { kind: 'personal', owner: { through: { field: 'turn', parent: 'AppTurn' } } },
   AppMemoryEmbedding: { kind: 'personal', owner: { column: 'userId' } },
   AppJourneyEntry: { kind: 'personal', owner: { column: 'userId' } },
+  AppDiscoveryDraft: { kind: 'personal', owner: { column: 'userId' } },
   AppSafetyEvent: { kind: 'personal', owner: { column: 'userId' } },
 
   // ── Authored, org-owned content: the user column is who wrote it ──
