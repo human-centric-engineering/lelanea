@@ -2,6 +2,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { ArrowLeft } from 'lucide-react';
 import * as React from 'react';
 
+import { SHELL_OVERLAY_ATTR } from '@/components/app/shell/use-shell-layout';
 import { cn } from '@/lib/utils';
 
 /** One piece, ready to show: its name inside the app, and its text, already rendered. */
@@ -43,8 +44,15 @@ export function ReadingView({
           <DialogPrimitive.Content
             ref={view}
             aria-describedby={undefined}
-            // The shell listens for Escape too, to close its own panels.
-            onEscapeKeyDown={(event) => event.stopPropagation()}
+            onEscapeKeyDown={(event) => {
+              // After a reload the shell's opening flower is over an open
+              // piece. Escape is for the flower then, not for what is under it.
+              if (document.querySelector(`[${SHELL_OVERLAY_ATTR}]`)) event.preventDefault();
+              // Otherwise the shell would close its own panels on it as well.
+              else event.stopPropagation();
+            }}
+            // This fills the window, so a press outside is on something over it.
+            onInteractOutside={(event) => event.preventDefault()}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               view.current?.focus();

@@ -22,6 +22,7 @@ vi.mock('@/lib/app/content/document-store', async () =>
 
 import { Heart } from '@/components/app/onboarding/heart';
 import { loadHeart } from '@/components/app/onboarding/heart-view';
+import { SHELL_OVERLAY_ATTR } from '@/components/app/shell/use-shell-layout';
 import { NO_MARKS } from '@/lib/app/content/page-preview';
 import { requireDocument } from '@/lib/app/content/sections';
 import { ONBOARDING_READS } from '@/lib/app/onboarding/first-run';
@@ -197,6 +198,33 @@ describe('a piece', () => {
     await user.keyboard('{Escape}');
     expect(shell).not.toHaveBeenCalled();
     document.removeEventListener('keydown', shell);
+  });
+
+  it('stays open while the shell’s opening flower over it is skipped, by press or Escape', async () => {
+    window.history.replaceState(null, '', '/app#the_mission');
+    const flower = document.createElement('div');
+    flower.setAttribute(SHELL_OVERLAY_ATTR, '');
+    // As the real one is, over a page the dialog has made inert.
+    flower.style.pointerEvents = 'auto';
+    document.body.append(flower);
+    const heard = vi.fn();
+    document.addEventListener('keydown', heard);
+    const user = userEvent.setup();
+    await renderHeart();
+    await screen.findByRole('dialog');
+    // Radix starts listening for presses outside a tick after it opens.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+    await user.click(flower);
+    await user.keyboard('{Escape}');
+    expect(heard).toHaveBeenCalled();
+    expect(dialog()).toBeInTheDocument();
+    expect(window.location.hash).toBe('#the_mission');
+
+    flower.remove();
+    document.removeEventListener('keydown', heard);
+    await user.keyboard('{Escape}');
+    await closed();
   });
 
   it('ignores an address that names nothing here', async () => {
