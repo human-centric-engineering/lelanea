@@ -80,6 +80,11 @@
   color: var(--color-foreground);
 }
 
+/* A blank line in a promise's words starts a paragraph (t-199). */
+.text p + p {
+  margin-top: 0.9em;
+}
+
 .glyph {
   width: clamp(110px, 14vw, 180px);
   height: auto;

@@ -129,6 +129,7 @@ describe('export', () => {
     expect(all.searchParams.get('sections')?.split(',')).toEqual([
       'dataSlots',
       'documents',
+      'pages',
       'journey',
       'questions',
       'resources',
@@ -140,6 +141,7 @@ describe('export', () => {
 
     for (const name of [
       'Data-slot taxonomy',
+      'Pages, App screens and emails',
       'Discovery questions',
       'Resources',
       'Voice overlays',

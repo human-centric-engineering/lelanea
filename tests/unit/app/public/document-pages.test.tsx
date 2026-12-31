@@ -28,6 +28,9 @@ import { vi, beforeEach, describe, expect, it } from 'vitest';
 vi.mock('@/lib/app/content/document-store', async () =>
   (await import('@/tests/helpers/app/foundational-documents')).fakeDocumentStore()
 );
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
+);
 import { render, screen, within } from '@testing-library/react';
 
 import LelaneaPage, {
@@ -40,7 +43,7 @@ import MissionPage, {
 } from '@/app/(public)/mission/page';
 import DataPage, {
   dynamic as dataDynamic,
-  metadata as dataMeta,
+  generateMetadata as generateDataMetadata,
 } from '@/app/(public)/data/page';
 import DisclaimerPage, {
   dynamic as disclaimerDynamic,
@@ -50,11 +53,20 @@ import TermsPage, {
   dynamic as termsDynamic,
   metadata as termsMeta,
 } from '@/app/(public)/terms/page';
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
 import { fakeDocumentStore } from '@/tests/helpers/app/foundational-documents';
+import { brokenSections, SECTION_READERS } from '@/lib/app/content/admin/readers';
 import type { StoredDocumentBlock } from '@/lib/app/content/schemas';
 
 const store = fakeDocumentStore();
-beforeEach(() => store.reset());
+const pages = fakePageStore();
+beforeEach(() => {
+  store.reset();
+  pages.reset();
+});
+
+// `/data` takes its description from its own words, so it is built per request.
+const dataMeta = await generateDataMetadata();
 
 /** Replace the first paragraph of a stored document. */
 function editFirstParagraph(id: string, text: string): void {
@@ -66,6 +78,89 @@ function editFirstParagraph(id: string, text: string): void {
     );
   });
 }
+
+const inSection = (section: string) => (block: StoredDocumentBlock) => block.section === section;
+/** Ways an admin can empty a section, each made to one of them. */
+const EMPTIED: [string, (blocks: StoredDocumentBlock[], section: string) => StoredDocumentBlock[]][] =
+  [
+    ['removed', (blocks, section) => blocks.filter((block) => !inSection(section)(block))],
+    [
+      'left with only a heading',
+      (blocks, section) => [
+        { type: 'heading', level: 2, text: 'A heading', section },
+        ...blocks.filter((block) => !inSection(section)(block)),
+      ],
+    ],
+    [
+      'left without its heading',
+      (blocks, section) =>
+        blocks.filter((block) => !(inSection(section)(block) && block.type === 'heading')),
+    ],
+    [
+      'left with a blank paragraph',
+      (blocks, section) => [
+        ...blocks.filter((block) => !inSection(section)(block)),
+        { type: 'paragraph', text: ' ', section },
+      ],
+    ],
+    [
+      'left with only the reader’s name',
+      (blocks, section) => [
+        ...blocks.filter((block) => !inSection(section)(block)),
+        { type: 'paragraph', text: '{{first_name}}', section },
+      ],
+    ],
+    [
+      'left with only a list',
+      (blocks, section) => [
+        ...blocks.filter((block) => !inSection(section)(block)),
+        { type: 'list', style: 'unordered', items: ['An item'], section },
+      ],
+    ],
+  ];
+
+describe('/data and what the editor lets an admin publish', () => {
+  const sections = SECTION_READERS.filter(({ document }) => document === 'disclaimer');
+  it.each(
+    sections.flatMap(({ section }) => EMPTIED.map(([what, edit]) => [section, what, edit] as const))
+  )('%s %s: refused, or the page still shows it', async (section, _what, edit) => {
+    const blocks = store.editBlocks('disclaimer', (now) => edit(now, section));
+    const refusal = brokenSections('disclaimer', blocks);
+    if (refusal === null) {
+      const { container } = render(await DataPage());
+      const kept = blocks.filter(inSection(section)).flatMap((block) =>
+        block.type === 'list' ? block.items : [block.text]
+      );
+      for (const words of kept) {
+        expect(container.textContent).toContain(words.replaceAll('**', ''));
+      }
+    } else {
+      expect(refusal).toContain(`"${section}"`);
+      expect(refusal).toMatch(/Write at least one|Put a heading back|Start a section/);
+    }
+  });
+
+  it('refuses the case that broke the page: every paragraph gone from under the heading', async () => {
+    const blocks = store.editBlocks('disclaimer', (now) =>
+      now.filter((block) => !(block.section === 'is_not' && block.type !== 'heading'))
+    );
+    await expect(DataPage()).rejects.toThrow();
+    expect(brokenSections('disclaimer', blocks)).toMatch(/"is_not".*Write at least one paragraph/);
+  });
+});
+
+it('/data draws the coaching heading as the words beside it are drawn', async () => {
+  store.editBlocks('disclaimer', (blocks) =>
+    blocks.map((block) =>
+      block.section === 'coaching' && block.type === 'heading'
+        ? { ...block, text: 'Coaching, {{first_name}}, is **not** therapy' }
+        : block
+    )
+  );
+  render(await DataPage());
+  const heading = screen.getByRole('heading', { name: 'Coaching is not therapy' });
+  expect(within(heading).getByText('not').tagName).toBe('STRONG');
+});
 
 const PAGES = [
   ['/lelanea', LelaneaPage, lelaneaMeta] as const,

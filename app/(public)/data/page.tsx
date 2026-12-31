@@ -1,9 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { AuthoredBlocks, InlineText } from '@/components/app/content/authored-document';
+import {
+  applyFirstName,
+  AuthoredBlocks,
+  InlineText,
+} from '@/components/app/content/authored-document';
+import { PageText } from '@/components/app/content/page-text';
 import { DataPromises } from '@/components/app/site/data-promises';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
+import { getShownWords, type PageSearchParams } from '@/lib/app/content/page-preview';
+import { getPageWords } from '@/lib/app/content/page-store';
 import {
   requireDocument,
   selectSection,
@@ -14,61 +21,30 @@ import { CRISIS_ANCHOR } from '@/lib/site/config';
 import styles from '@/app/(public)/document-page.module.css';
 import bandStyles from '@/components/app/site/bands.module.css';
 
-export const metadata: Metadata = {
-  title: 'Your data',
-  description:
-    'An honest account of what Lelanea is, what it is not, and how your words are handled.',
-  alternates: { canonical: '/data' },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const words = await getPageWords('data');
+  return {
+    title: 'Your data',
+    description: words.search_description,
+    alternates: { canonical: '/data' },
+  };
+}
 
 /** Read at request time: her words are in the database (t-86). See the home page. */
 export const dynamic = 'force-dynamic';
 
 /**
- * The three data-rights cards.
+ * The three data-rights cards. Their words are this page's own (t-199); the
+ * drawing beside each is the layout's, so the order is fixed here.
  *
- * These are the PROTOTYPE's copy, not Lelañea Fulton's — no authored document
- * describes what the app holds or what you can do with it — so unlike every
- * other string on this page they are a `const` here, exactly as the home page's
- * "what this is" cards are. The prototype's fourth card became the GDPR
- * footing below them — see `GDPR_RIGHTS`.
- *
- * ## The deletion card promises something that does not exist yet
- *
- * "A single message, a session, a module's worth" is per-message erasure, which
- * is f-memory in phase 3. Today the platform can export a subject's whole
- * record (`GET /api/v1/users/me/export`) and erase an account (`eraseUser()`),
- * and nothing finer.
- *
- * This was raised at build and the owner ruled (t-6) that the prototype's claims
- * ship as written: it is a forward-looking marketing page and the capability is
- * planned and owned. The cost accepted is the one `B31` names — a promise that
- * reads as done, whose gap surfaces later as a defect in something else — so it
- * is recorded as a decision on f-public rather than left in a comment, and
- * f-memory is where it comes due.
+ * The owner ruled (t-6) that the promises ship as the prototype wrote them,
+ * ahead of the capabilities they describe, and f-memory and f-forget-session
+ * have since built those. An edit that promises more needs the same check.
  */
 const DATA_RIGHTS = [
-  {
-    title: 'See what is held',
-    glyph: 'see',
-    body:
-      'Your chat history, the profile built from it, and which messages each conclusion came ' +
-      'from, with the date and a confidence level.',
-  },
-  {
-    title: 'Delete any part of it',
-    glyph: 'delete',
-    body:
-      "A single message, a session, a module's worth, or your whole account. Deleting a message " +
-      'also removes anything derived from it.',
-  },
-  {
-    title: 'Export a full copy',
-    glyph: 'export',
-    body:
-      'A readable file containing everything held about you, available whether or not you have ' +
-      'an active subscription.',
-  },
+  { title: 'promise1_title', body: 'promise1_body', glyph: 'see' },
+  { title: 'promise2_title', body: 'promise2_body', glyph: 'delete' },
+  { title: 'promise3_title', body: 'promise3_body', glyph: 'export' },
 ] as const;
 
 /**
@@ -184,8 +160,11 @@ function CrossIcon() {
  * @see .context/app/content.md — the pipeline, and why nothing here is retyped
  * @see .context/app/planning/design/lelanea.html — `#pg-data`
  */
-export default async function DataPage() {
-  const disclaimer = await requireDocument('disclaimer');
+export default async function DataPage({ searchParams }: { searchParams?: PageSearchParams } = {}) {
+  const [disclaimer, { words, marks }] = await Promise.all([
+    requireDocument('disclaimer'),
+    getShownWords('data', searchParams),
+  ]);
 
   // "The Purpose of Lelanea" closes on a NEGATION — "Lelanea is not intended to
   // provide healthcare, mental healthcare, psychotherapy, or crisis
@@ -214,15 +193,31 @@ export default async function DataPage() {
     <div className={styles.page}>
       <section className={`${styles.opening} ${styles.closing}`}>
         <Eyebrow as="p">your data</Eyebrow>
-        <h1 className="brand-display mt-[18px] mb-6 max-w-[20ch] text-[clamp(36px,4.2vw,58px)]">
-          Your work stays yours.
+        <h1
+          className="brand-display mt-[18px] mb-6 max-w-[20ch] text-[clamp(36px,4.2vw,58px)]"
+          {...marks.field('headline')}
+        >
+          <InlineText text={words.headline} />
         </h1>
-        <p className={`${styles.measure} text-[18px] leading-[1.72]`}>
-          You can see everything the app holds, take a copy of it at any time, and delete any part
-          of it.
-        </p>
+        {marks.paragraphs(words.intro).map((paragraph, index) => (
+          <p
+            key={index}
+            className={`${styles.measure} text-[18px] leading-[1.72] not-last:mb-4`}
+            {...marks.field('intro')}
+          >
+            <PageText text={paragraph} />
+          </p>
+        ))}
 
-        <DataPromises items={DATA_RIGHTS} />
+        <DataPromises
+          items={DATA_RIGHTS.map((right) => ({
+            glyph: right.glyph,
+            title: words[right.title],
+            body: words[right.body],
+            fields: { title: right.title, body: right.body },
+          }))}
+          marks={marks}
+        />
 
         {/* An `h2`, a peer of the three promises' own `h2`s (t-171). As a
             `p` it fell under "Export a full copy" in the outline, so a screen
@@ -240,7 +235,10 @@ export default async function DataPage() {
         </div>
       </section>
 
-      <section className={`${styles.section} ${bandStyles.band} ${bandStyles.cool}`}>
+      <section
+        className={`${styles.section} ${bandStyles.band} ${bandStyles.cool}`}
+        {...marks.borrowed('documents')}
+      >
         <Eyebrow as="h2">what it is, what it is not</Eyebrow>
 
         <div className={`${styles.split} mt-8`}>
@@ -270,7 +268,7 @@ export default async function DataPage() {
                 <li key={line} className={styles.listRow}>
                   <CrossIcon />
                   <span>
-                    <InlineText text={line} />
+                    <InlineText text={applyFirstName(line, null)} />
                   </span>
                 </li>
               ))}
@@ -291,7 +289,7 @@ export default async function DataPage() {
           <div className="text-muted-foreground mt-3 text-[15px]">
             {isNotNote.map((line, index) => (
               <p key={index} className="mb-3 last:mb-0">
-                <InlineText text={line} />
+                <InlineText text={applyFirstName(line, null)} />
               </p>
             ))}
           </div>
@@ -338,7 +336,7 @@ export default async function DataPage() {
           <div>
             <Eyebrow as="p">coaching and therapy</Eyebrow>
             <h2 className="brand-display mt-[14px] text-[clamp(28px,3.1vw,38px)]">
-              {coachingHeading}
+              <InlineText text={applyFirstName(coachingHeading, null)} />
             </h2>
           </div>
           <AuthoredBlocks

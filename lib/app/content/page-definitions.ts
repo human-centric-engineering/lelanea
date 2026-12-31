@@ -1,0 +1,294 @@
+/**
+ * Which pages, App screens and emails own words, and which words (f-page-editor
+ * t-199).
+ *
+ * Each of these owns its words: nothing else reads them, so an edit changes one
+ * place. Until t-199 the home page and both emails were cut from passages of
+ * longer documents, and rewriting the welcome statement rewrote a home page
+ * card and the waitlist email with it (owner ruling, 30 December 2026).
+ *
+ * The words are rows (`app_page`). The LIST is code, because a page is code: a
+ * field here is a place in a layout, and `room` is how much that place holds.
+ * Adding a field means adding it here, reading it in the page, putting its
+ * first words in `seed-data/drafted/lelanea_page_words.json`, and shipping a
+ * migration that adds it to every stored row. A row missing a field fails to
+ * read (`page-store.ts`).
+ *
+ * What a page SHOWS but does not own is not listed as a field: the Disclaimer
+ * and the journey's names are shared, and `borrows` says where they are edited.
+ *
+ * No database and no server imports: the editor's client components read this.
+ */
+
+/**
+ * Where people meet it. "App" is iPhone and Android together; "desktop" is the
+ * website, called "Desktop (web)" in the admin (owner, 30 December 2026).
+ */
+export const PAGE_SURFACES = ['desktop', 'app', 'email'] as const;
+export type PageSurface = (typeof PAGE_SURFACES)[number];
+
+export interface PageField {
+  key: string;
+  /** What an admin calls it. */
+  label: string;
+  /** `line` is one line. `text` is paragraphs, separated by a blank line. */
+  shape: 'line' | 'text';
+  /** How many characters its place in the layout holds. Publishing more is refused. */
+  room: number;
+  /** Shown where `**bold**` cannot be: a search result, a button, the drawn strapline. */
+  plain?: true;
+  /** The reader's first name is known here, so `{{first_name}}` is filled in. */
+  firstName?: true;
+  /** Set when the words are not visible on the page itself, and says where they are. */
+  offPage?: string;
+  /** App screens only: how the admin's sketch draws it. Plain text when absent. */
+  sketch?: 'title' | 'button' | 'link';
+}
+
+export interface PageDefinition {
+  id: string;
+  surface: PageSurface;
+  /** What an admin calls it. */
+  name: string;
+  /** Who meets it, and when. */
+  when: string;
+  /** Where a visitor finds it, for a web page. */
+  path?: string;
+  fields: readonly PageField[];
+  /** Words this page shows and does not own, and which content collection edits them. */
+  borrows: readonly {
+    what: string;
+    collection: 'documents' | 'journey';
+    /** The one document it shows, by id. */
+    document?: string;
+  }[];
+}
+
+const line = (key: string, label: string, room: number, offPage?: string): PageField => ({
+  key,
+  label,
+  shape: 'line',
+  room,
+  ...(offPage ? { offPage } : {}),
+});
+const text = (key: string, label: string, room: number): PageField => ({
+  key,
+  label,
+  shape: 'text',
+  room,
+});
+
+/** An App screen's heading or control: one plain line. */
+const drawn = (
+  sketch: NonNullable<PageField['sketch']>,
+  key: string,
+  label: string,
+  room: number
+): PageField => ({ ...line(key, label, room), plain: true, sketch });
+
+const SEARCH = 'Shown by search engines and when the page is shared, not on the page.';
+
+export const PAGE_DEFINITIONS = [
+  {
+    id: 'home',
+    surface: 'desktop',
+    name: 'Home',
+    when: 'The first page a visitor sees.',
+    path: '/',
+    fields: [
+      {
+        ...line(
+          'strapline',
+          'Strapline',
+          50,
+          'Drawn on the water beneath the lotus, and on the card shown when a link is shared.'
+        ),
+        plain: true,
+      },
+      line('headline', 'Headline', 80),
+      text('intro', 'Introduction', 280),
+      line('quote', 'Quote', 150),
+      line('card1_title', 'First card: title', 32),
+      text('card1_body', 'First card', 260),
+      line('card2_title', 'Second card: title', 32),
+      text('card2_body', 'Second card', 340),
+      line('card3_title', 'Third card: title', 32),
+      text('card3_body', 'Third card', 380),
+      { ...line('search_title', 'Search title', 70, SEARCH), plain: true },
+      { ...line('search_description', 'Search description', 300, SEARCH), plain: true },
+    ],
+    borrows: [{ what: 'The journey: its line, its stages and its modules', collection: 'journey' }],
+  },
+  {
+    id: 'data',
+    surface: 'desktop',
+    name: 'Your data',
+    when: 'What Lelanea is, what it is not, and what happens to what people say.',
+    path: '/data',
+    fields: [
+      line('headline', 'Headline', 50),
+      text('intro', 'Introduction', 200),
+      line('promise1_title', 'First promise: title', 32),
+      text('promise1_body', 'First promise', 200),
+      line('promise2_title', 'Second promise: title', 32),
+      text('promise2_body', 'Second promise', 200),
+      line('promise3_title', 'Third promise: title', 32),
+      text('promise3_body', 'Third promise', 200),
+      { ...line('search_description', 'Search description', 300, SEARCH), plain: true },
+    ],
+    borrows: [
+      {
+        what: 'The Disclaimer: what Lelanea is, what it is not, coaching, and crisis help',
+        collection: 'documents',
+        document: 'disclaimer',
+      },
+    ],
+  },
+  {
+    id: 'welcome_email',
+    surface: 'email',
+    name: 'Welcome email',
+    when: 'Sent when someone creates an account.',
+    fields: [
+      { ...text('greeting', 'Greeting', 900), firstName: true },
+      text('next_steps', 'What happens next', 260),
+      { ...line('button', 'Button', 24), plain: true },
+    ],
+    borrows: [],
+  },
+  {
+    id: 'waitlist_email',
+    surface: 'email',
+    name: 'Waitlist email',
+    when: 'Sent when someone joins the waitlist.',
+    fields: [text('message', 'Message', 500), text('what_next', 'What happens next', 320)],
+    borrows: [],
+  },
+  // The App's screens. PROVISIONAL: the owner has not confirmed this list yet
+  // (t-202). The App finds its words by these ids and field keys, so once it has
+  // shipped they never change (`.context/app/content.md`, "The App's own words").
+  {
+    id: 'app_welcome',
+    surface: 'app',
+    name: 'Welcome',
+    when: 'The first screen, before anyone signs in.',
+    fields: [
+      drawn('title', 'headline', 'Headline', 50),
+      text('intro', 'Introduction', 160),
+      drawn('button', 'sign_in_button', 'Sign in button', 24),
+      drawn('button', 'invitation_button', 'Invitation button', 28),
+      text('invitation_note', 'About invitations', 120),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_sign_in',
+    surface: 'app',
+    name: 'Sign in',
+    when: 'For someone who already has an account.',
+    fields: [
+      drawn('title', 'headline', 'Headline', 50),
+      text('intro', 'Introduction', 160),
+      drawn('button', 'button', 'Button', 24),
+      drawn('link', 'forgot_password', 'Forgotten password link', 40),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_conversation',
+    surface: 'app',
+    name: 'The conversation',
+    when: 'Before anything has been said.',
+    fields: [text('empty_body', 'When there is nothing yet', 160)],
+    borrows: [],
+  },
+  {
+    id: 'app_journey',
+    surface: 'app',
+    name: 'Your journey',
+    when: 'Before anything is recorded in it.',
+    fields: [
+      drawn('title', 'empty_title', 'When there is nothing yet: title', 50),
+      text('empty_body', 'When there is nothing yet', 320),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_notes',
+    surface: 'app',
+    name: 'Lelanea’s notes',
+    when: 'Before the AI has written anything down.',
+    fields: [
+      drawn('title', 'empty_title', 'When there is nothing yet: title', 50),
+      text('empty_body', 'When there is nothing yet', 320),
+    ],
+    borrows: [],
+  },
+  {
+    id: 'app_resources',
+    surface: 'app',
+    name: 'Resources',
+    when: 'Before there are any videos, audio or articles to show.',
+    fields: [
+      drawn('title', 'empty_title', 'When there is nothing yet: title', 50),
+      text('empty_body', 'When there is nothing yet', 240),
+    ],
+    borrows: [],
+  },
+] as const satisfies readonly PageDefinition[];
+
+type AnyDefinition = (typeof PAGE_DEFINITIONS)[number];
+export type PageId = AnyDefinition['id'];
+type DefinitionOf<Id extends PageId> = Extract<AnyDefinition, { id: Id }>;
+type AppScreenDefinition = Extract<AnyDefinition, { surface: 'app' }>;
+export type AppScreenId = AppScreenDefinition['id'];
+
+/** The App's screens, in the order the App is served them. */
+export const APP_SCREENS: readonly AppScreenDefinition[] = PAGE_DEFINITIONS.filter(
+  (page) => page.surface === 'app'
+);
+
+/** One page's words, by field key. */
+export type PageWords<Id extends PageId = PageId> = Record<
+  DefinitionOf<Id>['fields'][number]['key'],
+  string
+>;
+
+/** The definition behind an id, or `undefined` for one the app does not have. */
+export function pageDefinition(id: string): PageDefinition | undefined {
+  return PAGE_DEFINITIONS.find((page) => page.id === id);
+}
+
+const PARAGRAPH_BREAK = /\n[^\S\n]*\n\s*/;
+
+/**
+ * Words' paragraphs: a blank line starts a new one, and bold running across it
+ * goes on in the next.
+ */
+export function paragraphsOf(words: string): string[] {
+  return boldWithin(words, PARAGRAPH_BREAK, '\n\n')
+    .split(PARAGRAPH_BREAK)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== '');
+}
+
+/** One paragraph's lines, with bold running across a line break going on in the next. */
+export function linesOf(paragraph: string): string[] {
+  return boldWithin(paragraph, /\n/, '\n').split('\n');
+}
+
+/**
+ * Bold is drawn within one paragraph or line, so a pair of `**` with a break
+ * between them would show as asterisks. Each side of the break gets its own.
+ *
+ * Words must touch the inside of both markers. Any other `**`, such as a
+ * footnote's, is only asterisks and stays as typed.
+ */
+function boldWithin(text: string, breaks: RegExp, join: string): string {
+  return text.replace(/\*\*(?=\S)([^*]+)(?<=\S)\*\*/g, (_pair, inside: string) =>
+    inside
+      .split(breaks)
+      .map((piece) => (piece.trim() === '' ? piece : `**${piece.trim()}**`))
+      .join(join)
+  );
+}

@@ -1360,6 +1360,111 @@ model AppFoundationalDocumentRevision {
   @@map("app_foundational_document_revision")
 }
 
+/// The words one page or email owns (f-page-editor t-199).
+///
+/// Nothing else reads them, so an edit changes one place. Until t-199 the home
+/// page and both emails were cut from passages of `AppFoundationalDocument`,
+/// and rewriting the welcome statement rewrote them too (owner ruling, 30 Dec
+/// 2026). Long pieces shown whole, the Disclaimer and the journey's names stay
+/// shared, in their own tables.
+///
+/// Which pages exist and which fields each has is code
+/// (`lib/app/content/page-definitions.ts`), because a field is a place in a
+/// layout. `words` is a JSON object of field key to text, holding exactly those
+/// fields, validated on every read and write (`page-words.ts`): JSON because a
+/// page is read and snapshotted whole, as `blocks` is above.
+///
+/// **Operator-owned** (`fp4`): written once, then edited in the admin.
+/// Holds nothing about any person; an EXCLUSION in `lib/app/leaf-data-export.ts`.
+model AppPage {
+  id        String   @id @default(cuid())
+  /// Stable identity, a `PageId`, e.g. `home` or `welcome_email`.
+  slug      String
+  words     Json
+  /// Bumped on every write that changes something. 1 is the seed.
+  revision  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  revisions AppPageRevision[]
+
+  /// The org this row belongs to (Sunrise §107); the tenancy client stamps it.
+  orgId String?
+  org   Org?    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, slug])
+  @@index([orgId])
+  @@map("app_page")
+}
+
+/// One published version of one page's words, whole (f-page-editor t-199). Same
+/// shape and reasons as `AppFoundationalDocumentRevision`, including the
+/// hand-written `editorId → user ON DELETE SET NULL` foreign key, pinned by a
+/// drift probe in `lib/app/leaf-db-drift.ts`.
+model AppPageRevision {
+  id            String                   @id @default(cuid())
+  pageSlug      String
+  pageId        String
+  page          AppPage                  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  /// The revision this produced. 1 is the seed.
+  revision      Int
+  words         Json
+  /// The field keys that differ from the previous revision. Never empty.
+  changedFields String[]
+  origin        AppContentRevisionOrigin
+  /// What the admin said about this version when publishing it, if anything.
+  note          String?
+  /// The admin who made the edit. Null for the seed, and null once that admin's
+  /// account is erased. Read `origin` to tell the two apart.
+  /// owner-classification: user-id
+  editorId      String?
+  changedAt     DateTime                 @default(now())
+
+  /// The org this row belongs to (Sunrise §107); the tenancy client stamps it.
+  orgId String?
+  org   Org?    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, revision])
+  @@index([orgId])
+  @@index([editorId])
+  @@map("app_page_revision")
+}
+
+/// Words being worked on and not yet published (f-page-editor t-200): one draft
+/// per page or long piece, shared by every admin. Nothing but the editor and an
+/// admin's preview reads it. Publishing or discarding deletes the row, so a
+/// draft that exists always differs from what is published.
+///
+/// `itemSlug` names the page or document rather than pointing at its row, because
+/// `kind` decides which table that is. `editorId` has a hand-written foreign
+/// key to `user`, `ON DELETE SET NULL`, like the revisions'.
+model AppContentDraft {
+  id           String   @id @default(cuid())
+  /// `page`, or (t-201) `document`. A CHECK holds the list.
+  kind         String
+  itemSlug     String
+  /// The whole item as it would be published, not a diff.
+  body         Json
+  /// The published revision this draft was started from.
+  baseRevision Int
+  /// Bumped on every save: what a save must have read to be accepted.
+  version      Int      @default(1)
+  /// The admin who last saved it. Null once that admin's account is erased.
+  /// owner-classification: user-id
+  editorId     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  /// The org this row belongs to (Sunrise §107); the tenancy client stamps it.
+  orgId String?
+  org   Org?    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, itemSlug])
+  @@index([orgId])
+  @@index([editorId])
+  @@map("app_content_draft")
+}
+
 // ============================================================================
 // The journey's text, the discovery questions and the resource library
 // (f-content-seeds t-87)

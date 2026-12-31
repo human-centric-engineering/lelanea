@@ -56,6 +56,9 @@ vi.mock('@/lib/app/content/document-store', async () =>
 vi.mock('@/lib/app/content/journey-store', async () =>
   (await import('@/tests/helpers/app/content-stores')).fakeJourneyStore()
 );
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
+);
 import { render, screen } from '@testing-library/react';
 
 import HomePage from '@/app/(public)/page';

@@ -74,6 +74,12 @@
  * change them at all without a surface: `/admin/app/content` (t-91) is where
  * they are edited, exported and imported.
  *
+ * ## And the ninth, because a page is not a list of passages
+ *
+ * f-page-editor gives each page and email its own words, and `/admin/app/pages`
+ * (t-200) is where they are typed on the page itself, reviewed and published.
+ * It sits before Content, which holds the longer pieces.
+ *
  * ## The section title is "Lelanea", and it is load-bearing
  *
  * The registry keys sections by `title` and dedupes on it, so the title must not
@@ -100,6 +106,7 @@ import {
   LifeBuoy,
   Library,
   ListTree,
+  PanelsTopLeft,
 } from 'lucide-react';
 import { registerNavSection } from '@/lib/admin-nav/registry';
 import { WAITLIST_ADMIN_PAGE } from '@/lib/app/waitlist/endpoint';
@@ -108,6 +115,7 @@ import { AGENT_SETTINGS_PAGE, COST_ADMIN_PAGE } from '@/lib/app/agent/endpoint';
 import { CRISIS_RESOURCES_PAGE } from '@/lib/app/safety/endpoint';
 import { SLOT_DEFINITIONS_PAGE } from '@/lib/app/slots/endpoint';
 import { CONTENT_ADMIN_PAGE } from '@/lib/app/content/admin/endpoint';
+import { PAGES_ADMIN_PAGE } from '@/lib/app/content/admin/pages-endpoint';
 
 export function initLeafAdminNav(): void {
   registerNavSection({
@@ -156,6 +164,12 @@ export function initLeafAdminNav(): void {
         icon: ListTree,
         description:
           'The data slots the AI tries to fill in about a person, and every past version of each',
+      },
+      {
+        href: PAGES_ADMIN_PAGE,
+        label: 'Pages',
+        icon: PanelsTopLeft,
+        description: 'The words on each page, App screen and email, edited where they appear',
       },
       {
         href: CONTENT_ADMIN_PAGE,

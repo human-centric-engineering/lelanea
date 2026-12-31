@@ -153,6 +153,10 @@ const LEAF_EXCLUDED_MODELS = [
   'AppDocumentCollection',
   'AppFoundationalDocument',
   'AppFoundationalDocumentRevision',
+  // f-page-editor t-199 — the words each page and email owns.
+  'AppPage',
+  'AppPageRevision',
+  'AppContentDraft',
   // f-content-seeds t-87 — the journey's text, the questions, the resource
   // library, and their history.
   'AppJourney',

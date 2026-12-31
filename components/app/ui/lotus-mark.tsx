@@ -145,7 +145,7 @@ export function LotusMark({ size = 30, light = true, className }: LotusMarkProps
     });
     theme.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class', 'data-theme', 'data-tint', 'data-surface'],
+      attributeFilter: ['class', 'data-theme', 'data-surface'],
     });
 
     update();

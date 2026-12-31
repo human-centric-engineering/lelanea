@@ -13,6 +13,9 @@
  * still resolves the chip of a suggestion made before it was retired.
  */
 
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { render } from '@react-email/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import type { NextRequest } from 'next/server';
@@ -52,6 +55,12 @@ import { GET as getDocumentRoute } from '@/app/api/v1/app/content/documents/[id]
 import { GET as getJourneyRoute } from '@/app/api/v1/app/content/journey-structure/route';
 import { GET as getQuestionsRoute } from '@/app/api/v1/app/content/discovery-questions/route';
 import { GET as getResourcesRoute } from '@/app/api/v1/app/content/resources/route';
+import HomePage from '@/app/(public)/page';
+import DataPage from '@/app/(public)/data/page';
+import WaitlistConfirmationEmail from '@/components/app/emails/waitlist-confirmation';
+import WelcomeEmail from '@/components/app/emails/welcome';
+import { seedPageWords } from '@/lib/app/content/page-store';
+import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
 import { seedFoundationalDocuments } from '@/lib/app/content/document-store';
 import { seedJourneyStructure } from '@/lib/app/content/journey-store';
 import { seedDiscoveryQuestions } from '@/lib/app/content/question-store';
@@ -84,10 +93,24 @@ import type { DocumentEdit } from '@/lib/app/content/admin/validation';
 
 const EDITOR = 'admin-editor-id';
 const MEMBER = 'member-id';
+/** A document write as the admin, against the revision read. */
+const by = (revisionRead: number, askAgain = false) => ({
+  revisionRead,
+  askAgain,
+  editorId: EDITOR,
+});
+const EMAIL_PROPS = {
+  name: 'Ada',
+  email: 'ada@example.com',
+  userName: 'Ada',
+  userEmail: 'ada@example.com',
+  baseUrl: 'https://example.com',
+};
 
 async function seedAll(fake: ContentDbFake) {
   const client = fake.client as unknown as PrismaClient;
   await seedFoundationalDocuments(buildFoundationalSeed(), client);
+  await seedPageWords(buildPagesSeed(), client);
   await seedJourneyStructure(buildJourneySeed(), client);
   await seedDiscoveryQuestions(buildQuestionSeed(), client);
   await seedResources(buildResourcesSeed(), client);
@@ -123,7 +146,6 @@ async function editOf(id: string): Promise<{ edit: DocumentEdit; revision: numbe
       subtitle: document.subtitle,
       category: document.category,
       surface: document.surface,
-      placeholders: [...document.placeholders],
       renderStyle: document.renderStyle,
       renderNote: document.renderNote,
       blocks: document.blocks.map((block) => ({ ...block })),
@@ -150,7 +172,7 @@ describe('documents', () => {
     const at = firstParagraph(edit.blocks);
     edit.blocks[at] = { ...edit.blocks[at], type: 'paragraph', text: 'Edited in the admin.' };
 
-    const result = await updateDocument('the_mission', edit, revision, EDITOR);
+    const result = await updateDocument('the_mission', edit, by(revision));
     const after = await documentFromApi('the_mission');
 
     expect(result.changed).toEqual(['blocks']);
@@ -165,7 +187,7 @@ describe('documents', () => {
     edit.title = 'The Mission, edited';
     mirror.reconcileKnowledgeMirror.mockClear();
 
-    await updateDocument('the_mission', edit, revision, EDITOR);
+    await updateDocument('the_mission', edit, by(revision));
 
     const revisions = db
       .current!.rows('appFoundationalDocumentRevision')
@@ -206,17 +228,17 @@ describe('documents', () => {
       return settled;
     });
 
-    await updateDocument('the_mission', { ...edit, title: 'Mine' }, revision, EDITOR);
+    await updateDocument('the_mission', { ...edit, title: 'Mine' }, by(revision));
 
     expect(mirror.reconcileKnowledgeMirror).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a save made against a revision someone else has moved on from', async () => {
     const { edit, revision } = await editOf('the_mission');
-    await updateDocument('the_mission', { ...edit, title: 'First' }, revision, EDITOR);
+    await updateDocument('the_mission', { ...edit, title: 'First' }, by(revision));
 
     await expect(
-      updateDocument('the_mission', { ...edit, title: 'Second' }, revision, EDITOR)
+      updateDocument('the_mission', { ...edit, title: 'Second' }, by(revision))
     ).rejects.toMatchObject({
       status: 409,
       details: { reason: 'revision_moved' },
@@ -227,23 +249,53 @@ describe('documents', () => {
   it('a save that changes nothing writes nothing', async () => {
     const { edit, revision } = await editOf('the_mission');
     const before = db.current!.fingerprint();
-    const result = await updateDocument('the_mission', edit, revision, EDITOR);
+    const result = await updateDocument('the_mission', edit, by(revision));
     expect(result.changed).toEqual([]);
     expect(db.current!.fingerprint()).toBe(before);
   });
 
   it('refuses to drop a section key a surface selects by, and names the reader', async () => {
-    const { edit, revision } = await editOf('the_initiation');
+    const { edit, revision } = await editOf('disclaimer');
     const unkeyed = edit.blocks.map((block) =>
-      block.section === 'welcome' ? { ...block, section: null } : block
+      block.section === 'crisis' ? { ...block, section: null } : block
     );
 
     await expect(
-      updateDocument('the_initiation', { ...edit, blocks: unkeyed }, revision, EDITOR)
+      updateDocument('disclaimer', { ...edit, blocks: unkeyed }, by(revision))
     ).rejects.toMatchObject({
       status: 409,
-      message: expect.stringContaining('the welcome email'),
+      message: expect.stringContaining('the data page'),
     });
+  });
+
+  it('a rewritten welcome statement changes no page or email (t-199)', async () => {
+    const surfaces = async () => {
+      const parts = [
+        renderToStaticMarkup(await HomePage()),
+        renderToStaticMarkup(await DataPage()),
+        await render(createElement(WelcomeEmail, EMAIL_PROPS)),
+        await render(createElement(WaitlistConfirmationEmail, EMAIL_PROPS)),
+      ];
+      // React numbers its generated ids per render; they are not words.
+      return parts.map((html) => html.replace(/_R_\w*_/g, ''));
+    };
+    const before = await surfaces();
+    // The four really rendered: each shows a line of its own.
+    expect(before.map((html) => html.length > 1_000)).toEqual([true, true, true, true]);
+
+    // What happened in December 2026: the passage three of them were cut from
+    // was rewritten as five paragraphs.
+    const { edit, revision } = await editOf('the_initiation');
+    edit.blocks = [
+      { type: 'heading', level: 2, text: 'A new opening', section: 'invitation' },
+      { type: 'paragraph', text: 'Rewritten in the admin.', section: 'welcome' },
+    ];
+    await updateDocument('the_initiation', edit, by(revision));
+
+    expect(JSON.stringify((await documentFromApi('the_initiation')).data)).toContain(
+      'Rewritten in the admin.'
+    );
+    expect(await surfaces()).toEqual(before);
   });
 
   it('keeps the single-line cadence: each paragraph stays its own block', async () => {
@@ -256,7 +308,7 @@ describe('documents', () => {
       text: 'Welcome, {{first_name}}. Edited.',
     };
 
-    await updateDocument('the_initiation', edit, revision, EDITOR);
+    await updateDocument('the_initiation', edit, by(revision));
     const document = (await documentFromApi('the_initiation')).data.document as {
       blocks: unknown[];
       renderStyle: string;
@@ -290,7 +342,7 @@ describe('the acknowledgement gate', () => {
 
     const at = firstParagraph(edit.blocks);
     edit.blocks[at] = { ...edit.blocks[at], type: 'paragraph', text: 'A reworded clause.' };
-    const result = await updateDocument('disclaimer', edit, revision, EDITOR);
+    const result = await updateDocument('disclaimer', edit, by(revision, true));
 
     expect(result.mintedVersion).toBe('1.2');
     expect((await documentFromApi('disclaimer')).data.document).toMatchObject({ version: '1.2' });
@@ -304,8 +356,7 @@ describe('the acknowledgement gate', () => {
     const result = await updateDocument(
       'terms_of_use',
       { ...edit, surface: 'terms_page' },
-      revision,
-      EDITOR
+      by(revision)
     );
     expect(result.mintedVersion).toBeNull();
     expect(result.document.version).toBe(edit.version);
@@ -316,16 +367,14 @@ describe('the acknowledgement gate', () => {
     const edited = await updateDocument(
       'terms_of_use',
       { ...edit, title: 'Terms, edited' },
-      revision,
-      EDITOR
+      by(revision, true)
     );
     expect(edited.mintedVersion).toBe('1.2');
 
     const restored = await restoreDocumentRevision(
       'terms_of_use',
       1,
-      edited.document.revision,
-      EDITOR
+      by(edited.document.revision, true)
     );
 
     expect(restored.document).toMatchObject({ title: edit.title, version: '1.3', revision: 3 });

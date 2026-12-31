@@ -28,6 +28,7 @@ import * as resources from '@/lib/app/content/admin/resources';
 import type { ContentImportPlan, RevisionEntry } from '@/lib/app/content/admin/shared';
 import {
   documentCollectionSaveSchema,
+  documentRestoreSchema,
   documentSaveSchema,
   journeySaveSchema,
   moduleSaveSchema,
@@ -146,8 +147,12 @@ const REGISTRY: Readonly<Record<ContentCollection, CollectionHandlers>> = {
       document: {
         label: 'document',
         save: async (id, body, editorId) => {
-          const { revision, ...edit } = parse(documentSaveSchema, body);
-          const outcome = await documents.updateDocument(id, edit, revision, editorId);
+          const { revision, askAgain, ...edit } = parse(documentSaveSchema, body);
+          const outcome = await documents.updateDocument(id, edit, {
+            revisionRead: revision,
+            askAgain,
+            editorId,
+          });
           return {
             changed: outcome.changed,
             changes: outcome.changes,
@@ -157,13 +162,11 @@ const REGISTRY: Readonly<Record<ContentCollection, CollectionHandlers>> = {
         },
         history: documents.listDocumentHistory,
         restore: async (id, body, editorId) => {
-          const { revision, revisionRead } = parse(restoreSchema, body);
-          const outcome = await documents.restoreDocumentRevision(
-            id,
-            revision,
-            revisionRead,
-            editorId
-          );
+          const { revision, ...read } = parse(documentRestoreSchema, body);
+          const outcome = await documents.restoreDocumentRevision(id, revision, {
+            ...read,
+            editorId,
+          });
           return {
             changed: outcome.changed,
             changes: outcome.changes,

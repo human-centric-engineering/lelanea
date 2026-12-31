@@ -189,6 +189,9 @@ describe('documents', () => {
       revision,
       requiresAcknowledgement: _a,
       locale: _loc,
+      // Worked out from the words, so not something a save can say.
+      placeholders: _ph,
+      draft: _d,
       ...fields
     } = mission;
     await call(

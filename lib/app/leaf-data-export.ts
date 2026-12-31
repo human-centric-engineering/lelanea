@@ -231,6 +231,23 @@ export function initLeafSubjectSources(): void {
           'Every past version of those documents, as they stood on a given date, which is how the Terms you agreed to can be read back as they were. It says nothing about you; if you are an administrator here, it retains the account id of whoever made each edit, and nothing else.',
       },
       {
+        // f-page-editor t-199. The words each page and email owns.
+        model: 'AppPage',
+        reason:
+          'The words shown on Lelanea\u2019s own pages and in its emails, such as the home page headline. They are the same for everyone and hold no information about any person.',
+      },
+      {
+        model: 'AppPageRevision',
+        reason:
+          'Every past version of those words, as they stood on a given date. It says nothing about you; if you are an administrator here, it retains the account id of whoever made each edit and any note they wrote about it, and nothing else.',
+      },
+      {
+        // f-page-editor t-200.
+        model: 'AppContentDraft',
+        reason:
+          'Words for those pages that are still being written and have not been published. It says nothing about you; if you are an administrator here, it retains the account id of whoever last saved each draft, and nothing else.',
+      },
+      {
         // f-content-seeds t-87. The journey's text, the discovery questions and
         // the resource library, and their history. Words, not people: a
         // nothing here records who read or answered what. The six revision tables keep an editing admin's id, and say so.

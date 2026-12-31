@@ -296,6 +296,12 @@ describe('reserved fork tiers', () => {
       'model AppDocumentCollection {',
       'model AppFoundationalDocument {',
       'model AppFoundationalDocumentRevision {',
+      // f-page-editor t-199 — the words each page and email owns, and their
+      // history (EXCLUSIONS: words, not people).
+      'model AppPage {',
+      'model AppPageRevision {',
+      // f-page-editor t-200 — words not yet published (EXCLUSION, as above).
+      'model AppContentDraft {',
       // f-content-seeds t-87 — the journey's text, the discovery questions, the
       // resource library, and their revision history (EXCLUSIONS: words, not
       // people).

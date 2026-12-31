@@ -436,12 +436,13 @@ bundle at all.
 | `GET /api/v1/app/content/documents`           | public     | index, no prose                                                  |
 | `GET /api/v1/app/content/documents/[id]`      | public     | blocks; 404 on unknown id                                        |
 | `GET /api/v1/app/content/journey-structure`   | public     | tiers, modules, phases                                           |
+| `GET /api/v1/app/content/screens`             | public     | the [App's own words](#the-apps-own-words), by screen and field  |
 | `GET /api/v1/app/content/discovery-questions` | `withAuth` | the questions a member gets                                      |
 | `GET /api/v1/app/content/resources`           | `withAuth` | the library: videos, audio, articles, her words per key          |
 | `GET /api/v1/app/content/resources/[key]`     | `withAuth` | what the drawer shows for one open thing; `?pin=` puts one first |
 
-All six carry a weak `ETag` and answer `304` to a matching `If-None-Match`, and
-all six keep the platform's `private, no-cache` default.
+Each carries a weak `ETag` and answers `304` to a matching `If-None-Match`, and
+each keeps the platform's `private, no-cache` default.
 
 Each `withAuth` route declares `ownership: { decidedBy: 'nothing' }` (Sunrise
 0.12.0's authorization seam — `.context/auth/authorization.md`): it serves
@@ -453,12 +454,12 @@ The ETag is recomputed per request and deliberately not memoised, even though
 the payloads are constant for the life of the process. `computeETag` lives in
 `lib/api/etag.ts`, which imports `node:crypto`; caching it inside
 `lib/app/content` would pull a Node built-in into the tier that must stay
-framework- and runtime-agnostic, and caching it in each route means six copies
-of a mutable module-level variable. The saving is a SHA-256 over a few tens of
+framework- and runtime-agnostic, and caching it in each route means a copy
+per route of a mutable module-level variable. The saving is a SHA-256 over a few tens of
 kilobytes — well under a millisecond, against request overhead orders of
 magnitude larger. Not worth either price.
 
-**Do not mark these `public`** — an earlier draft did, reasoning that the three
+**Do not mark these `public`** — an earlier draft did, reasoning that the
 unauthenticated payloads are identical for every caller and a CDN could hold
 them. Two things make that wrong. `checkConditional` hard-codes the private
 default on its 304 (`lib/api/etag.ts`, Sunrise-owned, so not ours to change), and
@@ -549,6 +550,22 @@ _opens_ a sentence (the capital would be lost with the preceding word); no such
 line exists, and a third site would surface in the placeholder test above,
 which is the moment to revisit the function.
 
+**The list of them is worked out from the words, never typed** (t-201):
+`documentPlaceholders` on every admin save, and on every file read by the seed
+or an import, whose own `placeholders` are ignored. A list typed into a box and
+split at commas once stored `[Month Day, Year]` as two values. `[First Name]`
+typed in the words is stored as `{{first_name}}`, the only spelling that is
+filled in. `20261231100000_app_document_values_repair` put right the rows that
+had either fault.
+
+**A blank line inside a block starts a new paragraph.** Stored blocks that hold
+one are split when they are read (`withParagraphs`, in `toDocumentDetail`), so
+every page, the gate, the API and the knowledge mirror agree, and nobody's
+stored words are rewritten. The next time an admin changes the document's words,
+they are stored split. `toStoredDocument` is the row as it is, for the admin and
+the export. Bold that runs across the break is closed and opened again on each
+side (`boldInEach`), for a page's own words too.
+
 ## Rendering
 
 `components/app/content/authored-document.tsx` is the **only** place an authored
@@ -614,29 +631,28 @@ mounts this, and so does setting the surface.
 `lib/app/content/sections.ts`. A **designed surface** shows one part of a
 document inside the site's own chrome. `/data` lifts the disclaimer's "what it
 is", "what it is not", crisis guidance and coaching-versus-therapy sections into
-columns, cards and a red box. The home page's hero, quote band and cards, and
-both emails, quote passages too.
+columns, cards and a red box. A disclosure is the right thing to select this
+way, because it must track its source. A page's own copy is not: see
+[Words a page owns](#words-a-page-owns).
 
 **Passages are named by section key (t-86).** Every stored block carries a
 `section` key or `null`. The owner named the keys (journal: "Section keys for her
 documents (t-86)"), and the seed puts them on the blocks from the map in
 `foundational-seed.ts`, pinning each range by its first and last words:
 
-| Document                   | Key              | Shown on                             |
-| -------------------------- | ---------------- | ------------------------------------ |
-| `the_initiation`           | `welcome`        | the welcome email                    |
-|                            | `invitation`     | home card 1, the waitlist email      |
-|                            | `guide`          | home card 2                          |
-| `the_heart_behind_lelanea` | `invitation`     | home `h1`                            |
-|                            | `purpose`        | home lede, home meta description     |
-|                            | `remembrance`    | home quote band                      |
-| `disclaimer`               | `purpose`        | `/data`, "it is designed to support" |
-|                            | `purpose_limits` | `/data`, beneath both columns        |
-|                            | `is_not`         | `/data`, "it is not"                 |
-|                            | `is_not_context` | `/data`, the note under that column  |
-|                            | `coaching`       | `/data`, coaching and therapy        |
-|                            | `crisis`         | `/data`, the crisis box              |
-|                            | `commitment`     | home card 3                          |
+| Document     | Key              | Shown on                             |
+| ------------ | ---------------- | ------------------------------------ |
+| `disclaimer` | `purpose`        | `/data`, "it is designed to support" |
+|              | `purpose_limits` | `/data`, beneath both columns        |
+|              | `is_not`         | `/data`, "it is not"                 |
+|              | `is_not_context` | `/data`, the note under that column  |
+|              | `coaching`       | `/data`, coaching and therapy        |
+|              | `crisis`         | `/data`, the crisis box              |
+
+The seed still writes seven more keys, on `the_initiation`,
+`the_heart_behind_lelanea` and the Disclaimer. The home page and the emails
+selected by them until t-199. Nothing reads them now, so an admin may drop them;
+`readers.test.ts` names them.
 
 A key's blocks must be contiguous; `storedDocumentBlocksSchema` rejects a key
 that resumes after another block. Keys are in the API response (`sections` on
@@ -664,6 +680,201 @@ fails the seed rather than keying the wrong passage.
 `includeHeading` or call `selectSectionHeading` and let the words come from the
 row.
 
+## Words a page owns
+
+t-199, owner ruling 30 December 2026: **each page, App screen and email owns its
+own words.** Editing one changes one place. The home page and both emails used to be
+cut from her documents by section key, and it went wrong the first time she
+rewrote one: a new welcome statement put five paragraphs in a home page card
+sized for three lines, and into the waitlist email.
+
+| Where                                       | What                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `app_page`, `app_page_revision`             | one row per page, its words as JSON by field key; one snapshot per published version  |
+| `lib/app/content/page-definitions.ts`       | which pages and fields exist, how much each place holds, what a page shows but shares |
+| `lib/app/content/page-words.ts`             | the schema, the tidy applied to typed words, and why a set of words cannot be shown   |
+| `lib/app/content/page-store.ts`             | `getPageWords(id)`, and the write-once seed                                           |
+| `lib/app/content/admin/pages.ts`            | export and import, as the bundle's `pages` section                                    |
+| `components/app/content/page-text.tsx`      | one paragraph rendered: `**bold**`, and a single line break kept                      |
+| `seed-data/drafted/lelanea_page_words.json` | the first words, through seed 027 or `20261230120100_app_page_words_data`             |
+
+- **The list is code; the words are rows.** A field is a place in a layout. Its
+  `room` is how many characters the place holds, and more is refused.
+- **`surface` is `desktop`, `app` or `email`.** "App" always means iPhone and
+  Android together; the website is "Desktop (web)" in the admin.
+- **A blank line starts a paragraph; a single line break is kept.**
+- **`{{first_name}}` is filled in only where a field says so** (`firstName`), and
+  refused elsewhere. `[First Name]` is turned into it, and any other `{{…}}` is
+  refused.
+- **Bold markers are dropped from a `plain` field**, such as a search description
+  or a button, where they would show as asterisks.
+- **The welcome email's greeting is Lelañea's rewritten welcome statement** of 9
+  December 2026 (`20261230140000_app_welcome_email_greeting`), copied once. The
+  home cards and the waitlist email keep their original short text.
+- **Still shared, on purpose:** long pieces shown whole, the Disclaimer passages
+  on `/data`, and the journey's names on the home page (`borrows`).
+- **Adding a page or an App screen** takes its definition, its first words in the
+  seed file, and a migration that inserts its row and first revision where it is
+  missing. `20261231110000_app_screen_words` is the example. It fills only an org
+  that already has page words: a row added to a fresh database would make the
+  seed, which writes only while there are none, skip every other page.
+- **Adding a field** takes four things: the definition, the page that reads it,
+  its first words in the seed file, and a migration that adds it to stored rows.
+  A row missing a field fails to read rather than rendering a hole.
+
+### Editing a page's words
+
+t-200. `/admin/app/pages` lists the pages by surface; opening one shows the real
+page, whose own words are typed where they stand. A list beside it holds every
+field by name, for the words that are not on the page and for a keyboard.
+
+| Where                                          | What                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| `app_content_draft`                            | one draft per page, shared by every admin; deleted on publish or discard |
+| `lib/app/content/admin/page-editor.ts`         | draft, publish, discard, history, restore, and the two locks             |
+| `app/api/v1/admin/app/pages/**`                | the routes, all `withAdminAuth`                                          |
+| `lib/app/content/page-preview.ts`              | whose words a page shows, and the marks the editor finds them by         |
+| `components/app/admin/pages/page-dom.ts`       | reading and writing words in the previewed page                          |
+| `components/app/admin/drafts/use-draft.ts`     | keeping a draft while someone types, for a page and a document alike     |
+| `components/app/admin/pages/use-page-draft.ts` | a page's words as that hook keeps them                                   |
+
+- **Nothing goes live until Publish.** Typing and restoring write the draft. A
+  draft that says what is published is deleted, so a draft always has changes.
+- **`?words=draft` shows an admin the draft on the real page.** The session is
+  checked on the server before the draft is read. For anyone else the flag does
+  nothing: published words, no marks.
+- **The page is fetched into the frame, not framed.** The site sends
+  `frame-ancestors 'none'`, so the editor fetches the HTML, removes its scripts
+  and sets it as `srcdoc`. Not a `sandbox`: Safari does not deliver a parent's
+  listeners into a sandboxed frame.
+- **A save, publish, restore or discard names the draft it read, by `id` and
+  `version`.** Both, because a page's next draft starts at version 1 again. A
+  save and a publish also name the published `revisionRead`: a save that would
+  start a draft from older words is refused, since every field is saved whole
+  and it would undo what was published since. Any of these having moved is a 409
+  (`draft_moved` or `revision_moved`), which the editor treats alike: it stops
+  saving, keeps what was typed on screen, and offers the latest words.
+- **A save that fails by itself never takes the keyboard.** It is the hook's
+  `problem`, shown until a save works. `<SaveError>` is for a button that was
+  pressed.
+- **Leaving keeps the words.** They are saved on the way out, and the admin is
+  asked first only when the last save failed or was refused. The list and the
+  editor each read once more when they open, after any such save
+  (`draftsKept`), because Back shows a page as the browser first had it.
+- **A draft may overflow its place; publishing it is refused**, naming the field.
+- **To make a page editable**, spread `marks.field('<key>')` on each element that
+  holds a paragraph of the field, and `marks.borrowed('<collection>')` on a part
+  whose words are edited elsewhere. The element must hold that paragraph and
+  nothing else. Map a `text` field with `marks.paragraphs(words)`, not
+  `paragraphsOf`: while a field is empty it gives the editor one empty paragraph
+  to type in, and a visitor none.
+- **The preview runs no script, so it says so.** Its controls are out of the tab
+  order, and `data-lit="false"` on the dotted lotus shows the flat flower.
+- Publish, restore and discard are in the audit log. A draft save is not.
+- **An App screen is edited the same way, on a sketch.** The real screen is not in
+  this repo, so the preview route draws the fields on a plain phone
+  (`components/app/admin/pages/app-screen-sketch.tsx`), labelled as a sketch. A
+  field's `sketch` says whether it is drawn as a title, a button or a link.
+
+### Editing a long piece
+
+t-201. A foundational document opens at `/admin/app/content/documents/<id>`: its
+words first, "Shown in" beside them, its settings folded away. It has the same
+draft, review, publish, discard, versions and restore as a page, and every rule
+above about drafts holds for it.
+
+| Where                                      | What                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| `lib/app/content/admin/drafts.ts`          | the draft row and its lock, shared with pages                            |
+| `lib/app/content/admin/document-editor.ts` | draft, publish, discard, history, restore                                |
+| `lib/app/content/admin/document-draft.ts`  | what a draft holds, how typing is tidied, and why it cannot be published |
+| `app/api/v1/admin/app/documents/**`        | the routes, all `withAdminAuth`                                          |
+| `components/app/admin/drafts/`             | the header, review, versions and discard that pages and documents share  |
+| `components/app/admin/documents/`          | the document's screen, and its comparison, paragraph by paragraph        |
+
+- **Publishing goes through the documents service** (`writeDocumentIn`), so a
+  published draft keeps every rule a document write has.
+- **Changed words people agree to need a confirmation.** Publishing the
+  Disclaimer or the Terms is refused (409 `agreement_not_confirmed`) unless the
+  request says `askAgain`, which the review sends once its box is ticked. The
+  content API's own save and restore are held to it too. An import is not: its
+  file must carry a new version, and its preview is the confirmation.
+- **A draft never holds the published version label.** Empty means "the next one
+  if the words changed". A label the document has had before is refused
+  (`version_used`), and the next one skips past them, because whoever agreed to
+  that label would not be asked again. Restoring brings back words, not a label.
+- **Words nobody changed stay as stored.** Opening a document, or changing a
+  setting, does not split a stored blank line or tidy a title. The one exception
+  is the reader's name stored as text (`[first name]`), which nothing fills in:
+  such a document opens ready to publish, and any save corrects it.
+- **A new order or language is not a change of words.** Both make a revision, so
+  "changed since you opened it" looks past revisions that changed only
+  `position` or `locale`, for the draft's warning, a first save and a publish.
+- **Restoring what is already published is refused** (`nothing_to_restore`), for
+  a page as well. It would delete the draft everyone shares.
+- **"Shown in" is checked against the code.** `PLACES_BY_FILE` in `readers.ts`
+  lists which file shows which document;
+  `tests/unit/lib/app/content/admin/readers.test.ts` works the same out from the
+  loader calls and fails on any difference, on an address a file does not
+  answer, and on a call it cannot read. A page that shows part of a document
+  says so in its `borrows`.
+
+### The App's own words
+
+t-202. For whoever builds the iPhone and Android App. Its screens are entries in
+`page-definitions.ts` with `surface: 'app'`, edited and published like any page.
+
+**The list is provisional.** The owner has not confirmed it. To change it before
+the App ships, edit the definitions and the seed file, and ship a migration. The
+screens are Welcome (sign in, or use an invitation: the App has no waitlist),
+Sign in, and what the conversation, the journey, Lelanea's notes and the
+resources say before there is anything in them.
+
+`GET /api/v1/app/content/screens` needs no session and returns every screen:
+
+```json
+{
+  "success": true,
+  "data": {
+    "screens": [
+      {
+        "id": "app_sign_in",
+        "revision": 1,
+        "words": { "headline": "Welcome back", "button": "Sign in" }
+      }
+    ]
+  }
+}
+```
+
+(Shortened: a real answer has every screen and all of its fields.)
+
+- **Only published words.** No request, an admin's included, gets a draft from it.
+- **Find a screen by `id` and a phrase by its key in `words`**, never by position
+  or by what it says. Both are in `page-definitions.ts`.
+- **An id or a field key never changes once the App has shipped**, and neither is
+  removed while a version of the App that reads it is in use. People keep old
+  versions for months. To replace a phrase with a different one, add a field.
+- **Ship the App with a copy of the words.** Show that copy when there is no
+  connection, when the request fails, and for any screen or field the answer does
+  not have. Ignore any the App does not know: a new one reaches old versions too.
+- **Every field is sent, and none is empty.** A stored screen that is missing or
+  lacks a field makes the whole request a 500, never an answer with a gap in it.
+- **Keep the `ETag` and send it back as `If-None-Match`.** A 304 means nothing has
+  changed. Asking when the App opens is enough. `revision` goes up each time a
+  screen is published.
+- **How words are written.** A blank line (`\n\n`) starts a paragraph, a single
+  `\n` is a line break, and `**words**` is bold. A field marked `plain` or drawn
+  as a title, button or link has no bold, and a `line` field has no breaks.
+- **`room` is the most characters a field can hold.** Design for that length, not
+  for today's words.
+- **The reader's name is not used.** The answer is the same for everyone, so
+  nothing on the server could fill it in, and publishing `{{first_name}}` in one of
+  these fields is refused. If a screen shown after signing in ever needs it, mark
+  the field `firstName`: the App is then sent `{{first_name}}` as written and fills
+  it in itself, or drops it and the comma before it when there is no name, as
+  `applyFirstName` does here. Ship the App version that can do that first.
+
 ## No authored sentence is typed into the public site
 
 The owner's t-6 ruling: **the authored documents win outright.** The prototype
@@ -679,6 +890,9 @@ words in every authored paragraph is a sentinel, and none may appear in source
 with comments stripped and punctuation normalised. Six words catches a **re-cut**
 — a sentence with a clause trimmed off the front, which is the failure that
 actually happens and which comparing whole strings would miss.
+
+Since t-199 the home page's words are its own rows rather than her documents',
+and the rule is the same: they are in the database, not in the source.
 
 It is not theoretical. Adding it surfaced four separate violations that had
 shipped in t-5 and that nothing else in the tree could have seen:
@@ -843,11 +1057,13 @@ rewind), and each collection exports and imports as a file.
   resources or the keys. A delete, like a save, names the revision it read
   (`?revision=`).
 - **A section key code selects by cannot be removed or renamed** here
-  (`SECTION_READERS`); renaming one is a code change to its reader. Any other key
-  is free. `tests/unit/lib/app/content/admin/readers.test.ts` scans the code so a
+  (`SECTION_READERS`); renaming one is a code change to its reader. Nor can it
+  be left without words, or without a heading where its reader shows one
+  (`brokenSections`), and the refusal says what to put back. Any other key is
+  free. `tests/unit/lib/app/content/admin/readers.test.ts` scans the code so a
   new reader cannot go unlisted.
-- **The Disclaimer and the Terms mint a new version when their words change.**
-  See [`gateway.md`](./gateway.md).
+- **The Disclaimer and the Terms mint a new version when their words change**,
+  once the admin confirms it ([above](#editing-a-long-piece)). See [`gateway.md`](./gateway.md).
 - **The journey is text only.** The roster owns structure, so nothing adds or
   removes a tier or module; clearing a module's subtitle is how its text is
   "removed". Every write re-registers the module definitions.
@@ -892,7 +1108,7 @@ the registered module definitions, re-registered by every journey write.
 t-197. The admin can export any of the content sections as one file and import
 that file into another environment's admin: **Export content** and **Import
 content** on `/admin/app/content`. The sections are the four collections above,
-plus the voice overlays, the golden set, the crisis resources and the data-slot
+plus the [words pages and emails own](#words-a-page-owns), the voice overlays, the golden set, the crisis resources and the data-slot
 taxonomy, which each keep their own single-file export and import on their own
 pages.
 
@@ -923,7 +1139,7 @@ refusals, keep-by-default and "Also remove what the file leaves out" are the
 same as a single-file import's, and imported rows are `origin: admin` revisions
 by the admin who applied them. Every chosen section is written in **one
 transaction**, in `CONTENT_BUNDLE_SECTIONS` order (data slots, documents,
-journey, questions, resources, voice overlays, golden set, crisis). If any
+pages, journey, questions, resources, voice overlays, golden set, crisis). If any
 section refuses, the whole bundle is refused (409 `import_refused`, each
 refusal led by its section's name) and nothing is written. Each section's
 after-commit work (knowledge mirror, module definitions, data-slot re-syncs,

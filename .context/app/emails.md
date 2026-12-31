@@ -55,21 +55,18 @@ ground, the reason-for-receipt and the legal line. Templates put words in
 - **No custom font.** The display serif does not load in email; the wordmark
   and her beats fall to Georgia, which is what `--font-serif` falls to anyway.
 
-## The welcome is the Initiation, verbatim
+## The welcome and the waitlist emails own their words
 
-Her words are never paraphrased in the build ([`content.md`](./content.md)). So
-the greeting is `the_initiation`'s `welcome` section, "Welcome,
-{{first_name}}." through "Welcome to Lelanea.", read from the database by
-section key, exactly as the landing page reads its excerpts. It is rendered one
-beat per `<Text>` because the document's `renderStyle: 'cadence'` says so. The
-key is stored on the blocks, so a beat inserted above it cannot shift the email
-to end mid-thought. The read is an async child component, which
-`@react-email/render` waits for, so a content failure still lands inside
-`sendEmail`'s own `try`.
+Since t-199 each is a page of its own in `app_page` (`welcome_email`,
+`waitlist_email`), edited with the pages: see
+[`content.md`](./content.md#words-a-page-owns). Both began as passages of
+`the_initiation`, read by section key, and a rewrite of that document rewrote
+both. A blank line in the greeting starts a new beat, set as its own `<Text>`
+in the serif face; what happens next is in the plain one.
 
-What follows her beats — "Your account is ready…" — is the build's, in the
-shell's plain register, about the mechanics only. It is visually a different
-face and size on purpose.
+Fixed in code: the chrome, the inbox preview line, the footer's reason, the
+pasted-link line, and the waitlist's "you are on the list", which carries the
+name.
 
 **The first name.** The merge field takes the reader's first name or the
 sentence closes over the gap (D7, `applyFirstName`). The platform passes
@@ -78,16 +75,15 @@ sentence closes over the gap (D7, `applyFirstName`). The platform passes
 `lib/auth/config.ts`, pinned by a test; the honest fix is upstream (pass `null`
 through).
 
-**The beats are read at render time, not in the template body.**
+**The words are read at render time, not in the template body.**
 `resolveEmailTemplate` calls the template as a plain function while the
 argument to `sendEmail()` is still being built — before the `.catch()` the
-signup after-hook relies on. A loader throw in the body would abort account
-creation; inside the `WelcomeBeats` child it lands in `render()`, inside
-`sendEmail`'s own `try`, and is logged as a failed welcome. The range pin makes
-that throw unlikely; the child makes it survivable. `welcome.test.tsx` asserts
-the loader is not touched by the function call, only by the render.
+signup after-hook relies on. A throw in the body would abort account
+creation; inside the `WelcomeWords` child it lands in `render()`, inside
+`sendEmail`'s own `try`, and is logged as a failed welcome. `welcome.test.tsx` asserts
+the store is not touched by the function call, only by the render.
 
-**The action is `/app`**, via `appAuthLandingRoute` — not the platform's
+**The action is `/app`**, via `AUTH_LANDING_ROUTE` — not the platform's
 `/dashboard`. A new account lands on the gate (`/app/begin`) from there.
 
 ## The invitation borrows nothing

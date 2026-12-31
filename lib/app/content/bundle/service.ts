@@ -57,7 +57,7 @@ import { executeTransaction } from '@/lib/db/utils';
 import { logger } from '@/lib/logging';
 
 /**
- * Eight sections in one transaction, each allowed 30 seconds on its own
+ * Every section in one transaction, each allowed 30 seconds on its own
  * (`IMPORT_TX_TIMEOUT_MS`). A ceiling, not an expectation: a bundle of real
  * content is a few hundred rows.
  */

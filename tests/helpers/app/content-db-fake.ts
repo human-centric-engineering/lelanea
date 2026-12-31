@@ -68,6 +68,21 @@ const MODELS: Record<string, ModelSpec> = {
     restrict: [['appResource', 'documentId']],
   },
   appFoundationalDocumentRevision: revision('documentId'),
+  appPage: {
+    key: 'id',
+    ...named,
+    defaults: () => ({ ...stamped(), revision: 1 }),
+    cascade: [['appPageRevision', 'pageId']],
+  },
+  appPageRevision: {
+    ...revision('pageId'),
+    defaults: () => ({ changedAt: new Date(), note: null }),
+  },
+  appContentDraft: {
+    key: 'id',
+    unique: [['orgId', 'kind', 'itemSlug']],
+    defaults: () => ({ ...stamped(), version: 1 }),
+  },
   appJourney: { key: 'id', ...named, defaults: stamped },
   appJourneyTier: {
     key: 'id',
@@ -268,6 +283,7 @@ function matches(row: Row, where: Where | undefined, spec: ModelSpec): boolean {
       if ('startsWith' in test) {
         return typeof row[field] === 'string' && row[field].startsWith(test.startsWith as string);
       }
+      if ('gt' in test) return (row[field] as number) > (test.gt as number);
       if ('not' in test) return !same(row[field], test.not);
     }
     return same(row[field], condition);
@@ -437,9 +453,18 @@ export function createContentDbFake() {
         }
         return structuredClone(row);
       },
-      createMany: async (args: { data: Row[] }) => {
-        insertMany(args.data);
-        return { count: args.data.length };
+      createMany: async (args: { data: Row[]; skipDuplicates?: boolean }) => {
+        if (!args.skipDuplicates) return { count: insertMany(args.data).length };
+        let count = 0;
+        for (const row of args.data) {
+          try {
+            insertMany([row]);
+            count += 1;
+          } catch (error) {
+            if (!String(error).includes('Unique constraint')) throw error;
+          }
+        }
+        return { count };
       },
       // Whole rows back, whatever `select` asked for: callers read `id` and the name.
       createManyAndReturn: async (args: { data: Row[] }) =>

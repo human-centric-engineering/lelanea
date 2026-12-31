@@ -84,6 +84,15 @@ export const LEAF_OWNER_CLASSIFICATION: Readonly<Record<string, OwnerClassificat
     kind: 'not-personal',
     because: EDITOR,
   },
+  AppPageRevision: {
+    kind: 'not-personal',
+    because: EDITOR,
+  },
+  AppContentDraft: {
+    kind: 'not-personal',
+    because:
+      'Words of the org’s content not yet published; editorId is the admin who last saved the draft, null once that admin is erased.',
+  },
   AppJourneyTierRevision: {
     kind: 'not-personal',
     because: EDITOR,

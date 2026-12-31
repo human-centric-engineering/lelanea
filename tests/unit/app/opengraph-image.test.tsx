@@ -11,14 +11,34 @@
  * unsupported style, a bad data URI) fails here rather than on Twitter.
  */
 
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+vi.mock('@/lib/app/content/page-store', async () =>
+  (await import('@/tests/helpers/app/content-stores')).fakePageStore()
+);
+
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
 import OpengraphImage, { alt, size, contentType, OG_COLORS } from '@/app/opengraph-image';
 import { metadata as rootMetadata } from '@/app/layout';
 
 describe('app/opengraph-image', () => {
+  beforeEach(() => fakePageStore().reset());
+
+  it('draws the home page’s own strapline, and still unfurls without it (t-199)', async () => {
+    const card = async () =>
+      Buffer.from(await (await OpengraphImage()).arrayBuffer()).toString('base64');
+    const seeded = await card();
+
+    fakePageStore().edit('home', { strapline: 'an edited strapline' });
+    expect(await card()).not.toBe(seeded);
+
+    // No row: the strapline it was first given, not a broken card.
+    fakePageStore().empty();
+    expect(await card()).toBe(seeded);
+  });
+
   it('declares the metadata Next writes into the <head>', () => {
     expect(contentType).toBe('image/png');
     expect(size).toEqual({ width: 1200, height: 630 });

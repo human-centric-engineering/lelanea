@@ -343,7 +343,7 @@ describe('importing', () => {
     const { readFoundationalDocumentsFile } =
       await import('@/lib/app/content/seed-input/foundational-seed');
     const plan = await previewDocumentsImport(readFoundationalDocumentsFile(), false);
-    expect(plan.refusals.join(' ')).toContain('the welcome email');
+    expect(plan.refusals.join(' ')).toContain('the data page');
   });
 
   it('refuses a file that is not a documents file, with each problem named', async () => {

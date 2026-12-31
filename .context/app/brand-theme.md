@@ -278,19 +278,12 @@ prototype's, and clears.
 **What the method does not cover:** the halo (it only helps, and is not
 measured).
 
-### The temporary tint picker (t-180)
+### Other tints were tried, and the picker is gone
 
-While Lelañea chooses her light, `LELANEA_TINT_PICKER=true` shows a picker on
-every consumer page offering other tints of the prism, in both themes. A tint
-moves only the ground, the glows and the fold (`components/app/ui/tints.css`),
-and each one is measured over this same model by
-`tests/unit/components/app/ui/tints.test.ts`, so none is offered that fails
-4.5:1 for text or 3:1 for a control's boundary and focus ring. Four light tints
-(Pearl, Blush, Lilac, Honey) have their folds thinned for it: at the
-prototype's weight, destructive text on the shell's `--app-muted` fell to
-4.30–4.48. The flag is off by default and production never sets it. t-181 writes
-her choice into this file as the defaults and deletes the picker; the list of
-what goes is in `components/app/ui/tint-picker.tsx`.
+A temporary picker (t-180) let Lelañea try the light in other tints. The owner
+had it removed on 30 December 2026, before a choice was recorded, so the palette
+in `app/brand-theme.css` stands. The tints it offered, each measured over this
+model, are in git history, in the picker's stylesheet at commit `6ea87bb90`.
 
 ## The three contrast rulings (t-18)
 
@@ -583,7 +576,8 @@ they are shown settled. Below 760px wide the letters are smaller, so the ends of
 arc stay on a phone's screen. Reduced motion and no script show
 them settled. The arc is `aria-hidden`; the hero's caption stays in its place
 above the heading, visually hidden, so the words are read once. Both read
-`STRAPLINE` (`lib/site/config.ts`), and the social card does too.
+the home page's own `strapline` ([`content.md`](./content.md#words-a-page-owns)),
+and the social card does too.
 
 **`--dot-*` move with the theme; `--color-lotus-*` do not.** The dots are
 painted live and never baked, and light reads as light only on dark. So the

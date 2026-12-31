@@ -25,9 +25,21 @@
  *   `version` (`lib/app/gateway/acknowledgements.ts`). A save that changes the
  *   title, subtitle or blocks of a document with `requiresAcknowledgement`, and
  *   leaves the version alone, mints the next one (`1.1` → `1.2`), and every
- *   member is gated again. The editor says so before the save. An admin who
- *   types a version of their own gets that one instead. `requiresAcknowledgement`
- *   itself is not editable: which documents gate is `DOCUMENT_FOR_KIND`, in code.
+ *   member is gated again. An admin who types a version of their own gets that
+ *   one instead. Either way the write must carry `askAgain`, which the review
+ *   screen sends once its box is ticked (t-201), or it is refused.
+ *   `requiresAcknowledgement` itself is not editable: which documents gate is
+ *   `DOCUMENT_FOR_KIND`, in code.
+ *
+ * ## What every write works out from the words (t-201)
+ *
+ * `placeholders` is found in the blocks, never taken from a caller; a blank line
+ * inside a block starts a new one; and `[First Name]` becomes the merge field
+ * that is filled in (`document-words.ts`).
+ *
+ * The admin edits a draft (`document-editor.ts`), whose publish is
+ * {@link writeDocumentIn}. `updateDocument` and `restoreDocumentRevision` are
+ * the same write without a draft, for the content API.
  *
  * ## The import mints nothing
  *
@@ -51,10 +63,9 @@ import {
   foundationalDocumentsFileSchema,
   storedDocumentBlocksSchema,
   type FoundationalDocumentsFile,
-  type StoredDocumentBlock,
 } from '@/lib/app/content/schemas';
 import {
-  toDocumentDetail,
+  toStoredDocument,
   type ContentCollectionMeta,
   type DocumentSeed,
   type FoundationalDocumentDetail,
@@ -71,6 +82,7 @@ import {
   type KeyedPlan,
 } from '@/lib/app/content/admin/keyed-import';
 import {
+  brokenSections,
   DOCUMENT_READERS,
   sectionReadersOf,
   type SectionReader,
@@ -78,6 +90,7 @@ import {
 import {
   type ContentImportPlan,
   type ImportPlanSection,
+  editorEmails,
   guardedRemoval,
   IMPORT_TX_TIMEOUT_MS,
   importRefused,
@@ -94,11 +107,12 @@ import {
   toPlanSection,
   type Tx,
 } from '@/lib/app/content/admin/shared';
+import { blocksToKeep } from '@/lib/app/content/admin/document-draft';
+import { DOCUMENT_DRAFT } from '@/lib/app/content/admin/drafts';
 import type { DocumentEdit, DocumentCollectionEdit } from '@/lib/app/content/admin/validation';
+import { documentPlaceholders } from '@/lib/app/content/document-words';
 
 const categorySchema = z.enum(['onboarding', 'about', 'legal']);
-
-/** A bulk apply writes a handful of rows; generous against a slow database. */
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
 
@@ -115,11 +129,17 @@ export interface DocumentAdminRow extends FoundationalDocumentDetail {
   lockedSections: readonly SectionReader[];
 }
 
+/** Someone is part way through changing this document. */
+export interface DocumentDraftSummary {
+  updatedAt: Date;
+  editorEmail: string | null;
+}
+
 export interface DocumentsAdminView {
   /** False before the seed has run. */
   seeded: boolean;
   collection: (ContentCollectionMeta & { updatedAt: string }) | null;
-  documents: DocumentAdminRow[];
+  documents: (DocumentAdminRow & { draft: DocumentDraftSummary | null })[];
 }
 
 /** What one write changed, as the audit log records it. */
@@ -135,8 +155,8 @@ export interface DocumentWriteResult {
 
 // ─── Row helpers ────────────────────────────────────────────────────────────
 
-function fieldsOf(row: AppFoundationalDocument): DocumentFields {
-  const detail = toDocumentDetail(row);
+export function documentFieldsOf(row: AppFoundationalDocument): DocumentFields {
+  const detail = toStoredDocument(row);
   return {
     position: row.position,
     title: detail.title,
@@ -155,7 +175,7 @@ function fieldsOf(row: AppFoundationalDocument): DocumentFields {
 
 function toAdminRow(row: AppFoundationalDocument): DocumentAdminRow {
   return {
-    ...toDocumentDetail(row),
+    ...toStoredDocument(row),
     position: row.position,
     readers: DOCUMENT_READERS[row.slug] ?? [],
     lockedSections: sectionReadersOf(row.slug),
@@ -173,45 +193,25 @@ function textChanged(before: DocumentFields, after: DocumentFields): boolean {
   return diff(before, after).some((field) => AGREED_TEXT_FIELDS.includes(field));
 }
 
-function notFound(id: string): NotFoundError {
-  return new NotFoundError(`There is no foundational document "${id}".`);
+/** The caller's next state, with everything worked out from its words. */
+function settled(before: DocumentFields, next: DocumentFields): DocumentFields {
+  const blocks = blocksToKeep(next.blocks, before.blocks);
+  return { ...next, blocks, placeholders: documentPlaceholders(blocks) };
 }
 
-/**
- * Why these blocks would break a surface, or null. Checks every key code
- * selects by in this document is still present, and still has a heading where
- * the reader needs one.
- */
-export function brokenSections(
-  documentId: string,
-  blocks: readonly StoredDocumentBlock[]
-): string | null {
-  const problems = sectionReadersOf(documentId).flatMap((entry) => {
-    const inSection = blocks.filter((block) => block.section === entry.section);
-    if (inSection.length === 0) {
-      return [
-        `section "${entry.section}" is gone, and ${entry.readers.join(', ')} select${entry.readers.length === 1 ? 's' : ''} it by that name`,
-      ];
-    }
-    if (entry.needsHeading && !inSection.some((block) => block.type === 'heading')) {
-      return [
-        `section "${entry.section}" lost its heading, which ${entry.readers.join(', ')} shows`,
-      ];
-    }
-    return [];
-  });
-  return problems.length === 0
-    ? null
-    : `In "${documentId}", ${problems.join('; ')}. Keep those keys on the blocks you want those surfaces to show; renaming one needs the code that reads it to change in the same release.`;
+function notFound(id: string): NotFoundError {
+  return new NotFoundError(`There is no foundational document "${id}".`);
 }
 
 // ─── Reads ──────────────────────────────────────────────────────────────────
 
 export async function getDocumentsAdminView(): Promise<DocumentsAdminView> {
-  const [collection, rows] = await Promise.all([
+  const [collection, rows, drafts] = await Promise.all([
     prisma.appDocumentCollection.findFirst({ orderBy: { createdAt: 'asc' } }),
     prisma.appFoundationalDocument.findMany({ orderBy: { position: 'asc' } }),
+    prisma.appContentDraft.findMany({ where: { kind: DOCUMENT_DRAFT } }),
   ]);
+  const emails = await editorEmails(drafts.map((draft) => draft.editorId));
   return {
     seeded: collection !== null,
     collection: collection && {
@@ -221,11 +221,22 @@ export async function getDocumentsAdminView(): Promise<DocumentsAdminView> {
       locale: collection.locale,
       updatedAt: collection.updatedAt.toISOString(),
     },
-    documents: rows.map(toAdminRow),
+    documents: rows.map((row) => {
+      const draft = drafts.find((candidate) => candidate.itemSlug === row.slug);
+      return {
+        ...toAdminRow(row),
+        draft: draft
+          ? {
+              updatedAt: draft.updatedAt,
+              editorEmail: draft.editorId === null ? null : (emails.get(draft.editorId) ?? null),
+            }
+          : null,
+      };
+    }),
   };
 }
 
-function snapshotOf(row: AppFoundationalDocumentRevision): DocumentFields {
+export function documentSnapshotOf(row: AppFoundationalDocumentRevision): DocumentFields {
   return {
     position: row.position,
     title: row.title,
@@ -253,82 +264,138 @@ export async function listDocumentHistory(id: string): Promise<RevisionEntry<Doc
     where: { documentId: document.id },
     orderBy: { revision: 'desc' },
   });
-  return toHistory(revisions, snapshotOf);
+  return toHistory(revisions, documentSnapshotOf);
 }
 
 // ─── Writes ─────────────────────────────────────────────────────────────────
 
+/** Every version label a document has had. */
+async function versionsUsed(client: Tx | typeof prisma, documentId: string): Promise<Set<string>> {
+  const past = await client.appFoundationalDocumentRevision.findMany({
+    where: { documentId },
+    select: { version: true },
+  });
+  return new Set(past.map((row) => row.version));
+}
+
+/**
+ * The version changed words get in a document people agree to: the next label
+ * it has never had, since whoever agreed to an old one would not be asked again.
+ */
+export async function nextDocumentVersion(
+  client: Tx | typeof prisma,
+  row: Pick<AppFoundationalDocument, 'id' | 'version'>
+): Promise<string> {
+  const used = await versionsUsed(client, row.id);
+  let next = nextAcknowledgementVersion(row.version);
+  while (used.has(next)) next = nextAcknowledgementVersion(next);
+  return next;
+}
+
+interface DocumentWrite {
+  revisionRead: number;
+  /** The admin has confirmed that everyone will be asked to agree again. */
+  askAgain: boolean;
+  editorId: string;
+}
+
 /**
  * Write one document's next state, if it differs, as a row update plus a
- * revision, atomically and only while the revision is the one that was read.
- * Every single-document write goes through here.
+ * revision, only while the revision is the one that was read. Every
+ * single-document write goes through here, publishing a draft included, inside
+ * the caller's transaction. The caller owes `syncKnowledgeMirror()` once that
+ * has committed and something changed.
  */
+export async function writeDocumentIn(
+  tx: Tx,
+  id: string,
+  toNext: (before: DocumentFields) => DocumentFields,
+  { revisionRead, askAgain, editorId }: DocumentWrite
+): Promise<DocumentWriteResult> {
+  const row = await tx.appFoundationalDocument.findFirst({ where: { slug: id } });
+  if (!row) throw notFound(id);
+  if (row.revision !== revisionRead)
+    throw revisionMoved(`"${row.title}"`, row.revision, revisionRead);
+
+  const before = documentFieldsOf(row);
+  let next = settled(before, toNext(before));
+
+  const broken = brokenSections(id, next.blocks);
+  if (broken) throw new ConflictError(broken, { reason: 'section_in_use' });
+
+  let mintedVersion: string | null = null;
+  if (before.requiresAcknowledgement) {
+    const typed = next.version !== before.version;
+    if (typed || textChanged(before, next)) {
+      if (!askAgain) throw agreementNotConfirmed(before.title);
+      if (!typed) {
+        mintedVersion = await nextDocumentVersion(tx, row);
+        next = { ...next, version: mintedVersion };
+      } else if ((await versionsUsed(tx, row.id)).has(next.version)) {
+        throw versionUsed(before.title, next.version);
+      }
+    }
+  }
+
+  const changed = diff(before, next);
+  if (changed.length === 0) {
+    return { document: toAdminRow(row), changed, changes: {}, mintedVersion: null };
+  }
+
+  const revision = row.revision + 1;
+  const { count } = await tx.appFoundationalDocument.updateMany({
+    where: { id: row.id, revision: revisionRead },
+    data: { ...next, revision },
+  });
+  if (count === 0)
+    throw await revisionMovedNow(
+      `"${row.title}"`,
+      revisionRead,
+      tx.appFoundationalDocument.findFirst({ where: { id: row.id }, select: { revision: true } })
+    );
+  await tx.appFoundationalDocumentRevision.create({
+    data: {
+      documentSlug: id,
+      documentId: row.id,
+      revision,
+      ...next,
+      changedFields: changed,
+      origin: 'admin',
+      editorId,
+    },
+  });
+  const saved = await tx.appFoundationalDocument.findFirstOrThrow({ where: { id: row.id } });
+  return {
+    document: toAdminRow(saved),
+    changed,
+    changes: toChanges(before, next, changed),
+    mintedVersion,
+  };
+}
+
 async function writeDocument(
   id: string,
   toNext: (before: DocumentFields) => DocumentFields,
-  revisionRead: number,
-  editorId: string
+  write: DocumentWrite
 ): Promise<DocumentWriteResult> {
-  const result = await executeTransaction(async (tx) => {
-    const row = await tx.appFoundationalDocument.findFirst({ where: { slug: id } });
-    if (!row) throw notFound(id);
-    if (row.revision !== revisionRead)
-      throw revisionMoved(`"${row.title}"`, row.revision, revisionRead);
-
-    const before = fieldsOf(row);
-    let next = toNext(before);
-
-    const broken = brokenSections(id, next.blocks);
-    if (broken) throw new ConflictError(broken, { reason: 'section_in_use' });
-
-    let mintedVersion: string | null = null;
-    if (
-      before.requiresAcknowledgement &&
-      next.version === before.version &&
-      textChanged(before, next)
-    ) {
-      mintedVersion = nextAcknowledgementVersion(before.version);
-      next = { ...next, version: mintedVersion };
-    }
-
-    const changed = diff(before, next);
-    if (changed.length === 0) {
-      return { document: toAdminRow(row), changed, changes: {}, mintedVersion: null };
-    }
-
-    const revision = row.revision + 1;
-    const { count } = await tx.appFoundationalDocument.updateMany({
-      where: { id: row.id, revision: revisionRead },
-      data: { ...next, revision },
-    });
-    if (count === 0)
-      throw await revisionMovedNow(
-        `"${row.title}"`,
-        revisionRead,
-        tx.appFoundationalDocument.findFirst({ where: { id: row.id }, select: { revision: true } })
-      );
-    await tx.appFoundationalDocumentRevision.create({
-      data: {
-        documentSlug: id,
-        documentId: row.id,
-        revision,
-        ...next,
-        changedFields: changed,
-        origin: 'admin',
-        editorId,
-      },
-    });
-    const saved = await tx.appFoundationalDocument.findFirstOrThrow({ where: { id: row.id } });
-    return {
-      document: toAdminRow(saved),
-      changed,
-      changes: toChanges(before, next, changed),
-      mintedVersion,
-    };
-  });
-
+  const result = await executeTransaction((tx) => writeDocumentIn(tx, id, toNext, write));
   if (result.changed.length > 0) await syncKnowledgeMirror();
   return result;
+}
+
+function agreementNotConfirmed(title: string): ConflictError {
+  return new ConflictError(
+    `Everyone will be asked to agree to "${title}" again. Tick the box to confirm that, then publish.`,
+    { reason: 'agreement_not_confirmed' }
+  );
+}
+
+/** People who agreed to this label before would count as having agreed to these words. */
+function versionUsed(title: string, version: string): ConflictError {
+  return new ConflictError(
+    `"${title}" has already had a version ${version}, so people who agreed to that would not be asked again. Type a label it has not used, or leave the version empty.`,
+    { reason: 'version_used' }
+  );
 }
 
 /**
@@ -341,8 +408,7 @@ async function writeDocument(
 export function updateDocument(
   id: string,
   edit: DocumentEdit,
-  revisionRead: number,
-  editorId: string
+  write: DocumentWrite
 ): Promise<DocumentWriteResult> {
   const blocks = storedDocumentBlocksSchema.safeParse(edit.blocks);
   if (!blocks.success) {
@@ -353,12 +419,7 @@ export function updateDocument(
       })),
     });
   }
-  return writeDocument(
-    id,
-    (before) => ({ ...before, ...edit, blocks: blocks.data }),
-    revisionRead,
-    editorId
-  );
+  return writeDocument(id, (before) => ({ ...before, ...edit, blocks: blocks.data }), write);
 }
 
 /**
@@ -374,8 +435,7 @@ export function updateDocument(
 export async function restoreDocumentRevision(
   id: string,
   revision: number,
-  revisionRead: number,
-  editorId: string
+  write: DocumentWrite
 ): Promise<DocumentWriteResult> {
   const document = await prisma.appFoundationalDocument.findFirst({
     where: { slug: id },
@@ -387,7 +447,7 @@ export async function restoreDocumentRevision(
       })
     : null;
   if (!past) throw new NotFoundError(`"${id}" has no revision ${revision}.`);
-  const snapshot = snapshotOf(past);
+  const snapshot = documentSnapshotOf(past);
 
   return writeDocument(
     id,
@@ -398,8 +458,7 @@ export async function restoreDocumentRevision(
       version: before.requiresAcknowledgement ? before.version : snapshot.version,
       locale: before.locale,
     }),
-    revisionRead,
-    editorId
+    write
   );
 }
 
@@ -452,6 +511,7 @@ export async function deleteDocument(
       );
     }
     await tx.appFoundationalDocument.delete({ where: { id: row.id } });
+    await tx.appContentDraft.deleteMany({ where: { kind: DOCUMENT_DRAFT, itemSlug: id } });
     // Keep reading positions contiguous: an export numbers from its list.
     const rest = await tx.appFoundationalDocument.findMany({ orderBy: { position: 'asc' } });
     await applyPositions(tx, rest, new Map(rest.map((doc, index) => [doc.slug, index])), editorId);
@@ -488,7 +548,7 @@ async function applyPositions(
         documentSlug: row.slug,
         documentId: row.id,
         revision,
-        ...fieldsOf(row),
+        ...documentFieldsOf(row),
         position,
         changedFields: ['position'],
         origin: 'admin',
@@ -575,7 +635,7 @@ export async function updateDocumentCollection(
             documentSlug: row.slug,
             documentId: row.id,
             revision,
-            ...fieldsOf(row),
+            ...documentFieldsOf(row),
             locale: edit.locale,
             changedFields: ['locale'],
             origin: 'admin',
@@ -709,12 +769,12 @@ export function planDocumentsImport(
       ...seed.documents.map((document) => ({ key: document.id, value: document })),
       ...kept.map((row, index) => ({
         key: row.slug,
-        value: { id: row.slug, ...fieldsOf(row), position: seed.documents.length + index },
+        value: { id: row.slug, ...documentFieldsOf(row), position: seed.documents.length + index },
       })),
     ],
     stored: stored.rows.map((row) => ({
       key: row.slug,
-      fields: fieldsOf(row),
+      fields: documentFieldsOf(row),
       revision: row.revision,
     })),
     diff,
@@ -882,6 +942,9 @@ export async function writeDocumentsImport(
   const storedId = idsBySlug(stored.rows, 'document');
   for (const change of planned.documents.removals) {
     await tx.appFoundationalDocument.delete({ where: { id: storedId(change.key) } });
+    await tx.appContentDraft.deleteMany({
+      where: { kind: DOCUMENT_DRAFT, itemSlug: change.key },
+    });
   }
 
   // Park every document whose position changes before any lands, so a

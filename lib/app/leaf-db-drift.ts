@@ -27,6 +27,7 @@ import { registerAppDriftProbe, constraintExists, indexExists } from '@/lib/db/d
 export const APP_ORG_OWNED_TABLES = [
   'app_acknowledgement',
   'app_agent_settings',
+  'app_content_draft',
   'app_crisis_copy',
   'app_crisis_region',
   'app_discovery_question',
@@ -42,6 +43,8 @@ export const APP_ORG_OWNED_TABLES = [
   'app_journey_tier_revision',
   'app_knowledge_designation',
   'app_memory_embedding',
+  'app_page',
+  'app_page_revision',
   'app_question_set',
   'app_question_set_revision',
   'app_resource',
@@ -244,6 +247,10 @@ export function registerLeafDriftProbes(): void {
     'app_discovery_question_revision',
     'app_resource_revision',
     'app_resource_words_revision',
+    // f-page-editor t-199. The words each page and email owns.
+    'app_page_revision',
+    // f-page-editor t-200. Drafts: erasing an admin keeps the words they were on.
+    'app_content_draft',
     // f-content-seeds t-88. The two revision tables of the voice overlays, for
     // exactly the same reason.
     'app_voice_overlay_set_revision',
@@ -257,6 +264,13 @@ export function registerLeafDriftProbes(): void {
       probe: constraintExists(`${table}_editorId_fkey`, 'ON DELETE SET NULL'),
     });
   }
+
+  registerAppDriftProbe({
+    name: 'app_content_draft_kind_known (a draft is of a page or a document)',
+    kind: 'CHECK constraint',
+    table: 'app_content_draft',
+    probe: constraintExists('app_content_draft_kind_known', 'document'),
+  });
 
   // f-memory t-129. The per-person index (`app_memory_embedding`). Every
   // object below is what makes "an embedding goes with its source" true (owner

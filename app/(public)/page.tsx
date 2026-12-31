@@ -1,9 +1,9 @@
-import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 
 import { InlineText } from '@/components/app/content/authored-document';
+import { PageText } from '@/components/app/content/page-text';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
 import { DotLotus } from '@/components/app/ui/dot-lotus';
 import { ChannelsSection } from '@/components/app/site/channels';
@@ -11,76 +11,44 @@ import { ClosingBand } from '@/components/app/site/closing-band';
 import { Ripples } from '@/components/app/site/ripples';
 import { WaitlistForm } from '@/components/app/site/waitlist-form';
 import { getJourneyStructure } from '@/lib/app/content/journey-store';
-import { requireDocument, selectSectionText } from '@/lib/app/content/sections';
-import { CREATOR_PORTRAIT, FLOWER_OF_LIFE, REFLECTION, STRAPLINE } from '@/lib/site/config';
+import { getShownWords, type PageSearchParams } from '@/lib/app/content/page-preview';
+import { getPageWords } from '@/lib/app/content/page-store';
+import { CREATOR_PORTRAIT, FLOWER_OF_LIFE, REFLECTION } from '@/lib/site/config';
 import styles from '@/app/(public)/home.module.css';
 import bandStyles from '@/components/app/site/bands.module.css';
 
 /**
- * Read at request time, not built into the page (t-86). Her words are in the
+ * Read at request time, not built into the page (t-86). The words are in the
  * database, where an admin edit must reach the next visitor. A static page
  * would freeze them at build and query a database the build may not have.
  */
 export const dynamic = 'force-dynamic';
 
-/**
- * The description is her sentence, read from the document (t-86). It used to
- * be a hardcoded paraphrase of `the_heart_behind_lelanea`'s `purpose` section,
- * which drifted from what she wrote in the way `.context/app/content.md`
- * exists to prevent.
- */
+/** The search title and description are the page's own words too (t-199). */
 export async function generateMetadata(): Promise<Metadata> {
-  const philosophy = await requireDocument('the_heart_behind_lelanea');
+  const words = await getPageWords('home');
   return {
     // The group layout's template appends " - Lelanea", which would read
     // "Lelanea - Lelanea" on the one page whose title is the name. `absolute`
     // opts this page out of the template rather than the whole group.
-    title: { absolute: 'Lelanea — an invitation into conscious living' },
-    description: plainText(selectSectionText(philosophy, 'purpose').join(' ')),
+    title: { absolute: words.search_title },
+    description: words.search_description,
     alternates: { canonical: '/' },
   };
-}
-
-/** Her inline `**bold**` markers, removed for a context that shows no markup. */
-function plainText(text: string): string {
-  return text.replaceAll('**', '');
 }
 
 /**
  * §6.4's three "what this is" passages — cards until t-171, chapters since.
  *
- * ## The titles are the prototype's; the bodies are hers
- *
- * t-5 shipped all three bodies as string literals here, and every one of them
- * turned out to be a re-cut of an authored passage — the first two from
- * `the_initiation`, the third from the disclaimer's "Our Commitment". The
- * provenance test added with t-6 is what surfaced that; nothing else in the
- * tree could have.
- *
- * They are now the passages themselves, which is the owner's t-6 ruling and is
- * also simply better copy. Two things the prototype's version had lost come
- * back: the "magnificent intelligence" that its paraphrase trimmed to
- * "intelligence", and the cadence — `the_initiation` carries
- * `renderStyle: 'cadence'` and a note saying "render each as its own line or
- * beat; do not merge them into flowing prose", and merging them into flowing
- * prose is exactly what the three literals did.
- *
- * The card TITLES stay literals. They are the prototype's own labels, they
- * appear in no document, and a label is not prose.
- *
- * ## Section keys, not ranges (t-86)
- *
- * The cards used to count paragraphs. Each now names a section key the owner
- * gave the passage, and the key is stored on the blocks, so an edit that adds a
- * beat above a card cannot shift it to start mid-sentence.
+ * Their titles and text are this page's own words (t-199). They used to be
+ * passages of the welcome statement and the Disclaimer, so a rewrite of either
+ * landed here at whatever length it had. A blank line starts a new beat, each
+ * set as a line of its own.
  */
-/** The chapters' numbers, set small in the quote face above each title. */
-const CHAPTER_NUMERALS = ['i', 'ii', 'iii'] as const;
-
-const WHAT_THIS_IS = [
-  { title: 'An invitation', source: 'the_initiation', section: 'invitation' },
-  { title: 'A guide who walks beside you', source: 'the_initiation', section: 'guide' },
-  { title: 'Coaching, not healthcare', source: 'disclaimer', section: 'commitment' },
+const CHAPTERS = [
+  { numeral: 'i', title: 'card1_title', body: 'card1_body' },
+  { numeral: 'ii', title: 'card2_title', body: 'card2_body' },
+  { numeral: 'iii', title: 'card3_title', body: 'card3_body' },
 ] as const;
 
 /**
@@ -100,26 +68,11 @@ const WHAT_THIS_IS = [
  * in, not part of the path being described. It is excluded by id rather than by
  * ordinal — see the filter.
  */
-export default async function HomePage() {
-  const [{ collection: journey, tiers, modules }, philosophy, initiation, disclaimer] =
-    await Promise.all([
-      getJourneyStructure(),
-      requireDocument('the_heart_behind_lelanea'),
-      requireDocument('the_initiation'),
-      requireDocument('disclaimer'),
-    ]);
-  const documents = { the_initiation: initiation, disclaimer };
-
-  // The hero and the quote band are her words from `the_heart_behind_lelanea`,
-  // selected by section key. t-5 shipped all four sentences as string literals
-  // in this file. t-6 made "the authored documents win outright" the rule for
-  // the whole public site, and `authored-provenance.test.ts` holds it.
-  const [openingLine] = selectSectionText(philosophy, 'invitation');
-  const [openingPurpose] = selectSectionText(philosophy, 'purpose');
-  // Two paragraphs, not one sentence: she wrote the closing thought as two
-  // beats and the band sets them as one line, so they are joined with a space
-  // here rather than merged in the source.
-  const closingBeats = selectSectionText(philosophy, 'remembrance');
+export default async function HomePage({ searchParams }: { searchParams?: PageSearchParams } = {}) {
+  const [{ collection: journey, tiers, modules }, { words, marks }] = await Promise.all([
+    getJourneyStructure(),
+    getShownWords('home', searchParams),
+  ]);
 
   const moduleTitle = new Map(modules.map((m) => [m.id, m.title]));
   // By IDENTITY, not by ordinal. `order > 0` was the first shape and it leans
@@ -139,14 +92,16 @@ export default async function HomePage() {
               decoration; the caption stays here, visually hidden, so the
               words are read once and in their place above the heading. */}
             <Eyebrow as="p" className="sr-only">
-              {STRAPLINE}
+              {words.strapline}
             </Eyebrow>
-            <h1 className="brand-display">
-              <InlineText text={openingLine} />
+            <h1 className="brand-display" {...marks.field('headline')}>
+              <InlineText text={words.headline} />
             </h1>
-            <p className={styles.lede}>
-              <InlineText text={openingPurpose} />
-            </p>
+            {marks.paragraphs(words.intro).map((paragraph, index) => (
+              <p key={index} className={styles.lede} {...marks.field('intro')}>
+                <PageText text={paragraph} />
+              </p>
+            ))}
 
             <WaitlistForm />
           </div>
@@ -163,7 +118,7 @@ export default async function HomePage() {
               light theme's dusk sky it takes the sky's palette
               (`data-dot-ground`). */}
             <div className={styles.bloomArt} data-dot-ground="sky">
-              <DotLotus size={470} strap={STRAPLINE} />
+              <DotLotus size={470} strap={words.strapline} />
             </div>
 
             {/* Who made this (t-171), in the space beneath the bloom: her face,
@@ -193,13 +148,8 @@ export default async function HomePage() {
         <section className={styles.band} style={{ marginTop: 'clamp(56px,7vw,88px)' }}>
           {/* The lotus's water, spreading out beneath her words (t-171). */}
           <Ripples className={styles.bandRipples} />
-          <p className="brand-quote">
-            {closingBeats.map((beat, index) => (
-              <Fragment key={index}>
-                {index === 0 ? null : ' '}
-                <InlineText text={beat} />
-              </Fragment>
-            ))}
+          <p className="brand-quote" {...marks.field('quote')}>
+            <InlineText text={words.quote} />
           </p>
           <Eyebrow as="p" className="mt-5">
             lelañea fulton
@@ -234,25 +184,25 @@ export default async function HomePage() {
             </figure>
 
             <ol className={styles.chapterList}>
-              {WHAT_THIS_IS.map((chapter, index) => (
-                <li key={chapter.title} className={styles.chapter}>
+              {CHAPTERS.map((chapter) => (
+                <li key={chapter.numeral} className={styles.chapter}>
                   <span className={styles.chapterNumber} aria-hidden="true">
-                    {CHAPTER_NUMERALS[index]}
+                    {chapter.numeral}
                   </span>
-                  <h3 className="brand-display text-[clamp(30px,3.2vw,42px)] text-[var(--color-heading)]">
-                    {chapter.title}
+                  <h3
+                    className="brand-display text-[clamp(30px,3.2vw,42px)] text-[var(--color-heading)]"
+                    {...marks.field(chapter.title)}
+                  >
+                    <InlineText text={words[chapter.title]} />
                   </h3>
                   <div className={styles.chapterBody}>
-                    {selectSectionText(documents[chapter.source], chapter.section).map(
-                      (beat, beatIndex) => (
-                        // One `<p>` per beat — the cadence note honoured, "render
-                        // each as its own line or beat". Her short turns are set
-                        // in the quote face, as they are on the longer pages.
-                        <p key={beatIndex}>
-                          <InlineText text={beat} />
-                        </p>
-                      )
-                    )}
+                    {marks.paragraphs(words[chapter.body]).map((beat, index) => (
+                      // One `<p>` per beat: her short turns are set in the quote
+                      // face, as they are on the longer pages.
+                      <p key={index} {...marks.field(chapter.body)}>
+                        <PageText text={beat} />
+                      </p>
+                    ))}
                   </div>
                 </li>
               ))}
@@ -262,6 +212,7 @@ export default async function HomePage() {
 
         <section
           className={`${styles.section} ${bandStyles.band} ${bandStyles.blush} ${styles.journey}`}
+          {...marks.borrowed('journey')}
         >
           <Eyebrow as="p">the journey</Eyebrow>
           <h2 className="brand-display my-[14px] mb-[26px] max-w-[20ch] text-[clamp(32px,3.4vw,40px)]">
