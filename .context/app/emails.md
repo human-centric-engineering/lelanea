@@ -34,8 +34,10 @@ One frame for every leaf-owned email: the lotus, the wordmark, the oyster
 ground, the reason-for-receipt and the legal line. Templates put words in
 `children`. Things that look removable and are not:
 
-- **The palette is written out** because email has no `var()`. It is the light
-  set from `app/brand-theme.css` by token name, and `lelanea-email.test.tsx`
+- **The palette is written out** because email has no `var()`. It holds both
+  [versions of the palette](./brand-theme.md#the-two-versions-and-how-to-switch)
+  from `app/brand-theme.css` by token name and wears the live one, by the same
+  setting as the pages. `lelanea-email.test.tsx`
   reads the CSS and pins each value — that test is the only thing tying the two
   together, and it is not always-run, so a theme change alone will not select
   it. Known gap, named there.

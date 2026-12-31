@@ -87,6 +87,8 @@ export const appOwnModules: readonly string[] = [
   // the authored slot taxonomy: the store, and the provider Daybreak's global slot sync reads
   'lib/app/slots/',
   // the usage view: the wire shapes of the meter's member endpoints, and what each figure means
+  // which version of the palette a deployment shows
+  'lib/app/theme/',
   'lib/app/usage/',
   // the voice corpus: designation, comparison, corpus access and the chat context contributor
   'lib/app/voice/',

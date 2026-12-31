@@ -117,7 +117,7 @@ export function MonthPlot({
             'min-w-[3px] flex-1 rounded-t-[4px] transition-colors duration-150',
             bar.idle
               ? 'bg-[var(--color-bar-idle)]'
-              : 'bg-[var(--color-bar)] hover:bg-[var(--color-primary)]'
+              : 'bg-[var(--color-bar)] hover:bg-[var(--color-bar-hover)]'
           )}
           // An idle day still draws a 3px sliver, so the axis reads as a run of
           // days rather than as gaps in the chart itself.

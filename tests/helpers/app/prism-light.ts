@@ -251,20 +251,49 @@ function shellVeilOpacity(): number {
 /** The shell's veil states: off, and at the quarter strength its ground gives it. */
 export const SHELL_VEIL = [0, shellVeilOpacity()] as const;
 
+export type PaletteName = 'earth' | 'prism';
+
+const SURFACE = "[data-surface='consumer']";
+
 /**
- * The palette as each theme resolves it, from `app/brand-theme.css`: the light
- * block, and in dark the light block with the dark block over it (the light
- * block also matches in dark — brand-theme.css note 3).
+ * Whether a compound selector is `<html>` alone, and if so what it asks of its
+ * classes. `null` for anything with a descendant in it.
  */
-export function paletteScopes(): { light: Map<string, string>; dark: Map<string, string> } {
-  const rules = parseRules(
-    stripCssComments(readFileSync(path.join(process.cwd(), 'app', 'brand-theme.css'), 'utf8'))
-  );
-  const block = (selector: string) => {
-    const found = rules.find((rule) => rule.selector === selector);
-    if (!found) throw new Error(`no rule in brand-theme.css with selector \`${selector}\``);
-    return customProperties(found.body);
-  };
-  const light = block("[data-surface='consumer']");
-  return { light, dark: new Map([...light, ...block("[data-surface='consumer'].dark")]) };
+function rootConditions(compound: string): string[] | null {
+  if (!compound.startsWith(SURFACE)) return null;
+  const rest = compound.slice(SURFACE.length);
+  const parts = rest.match(/:not\(\.[\w-]+\)|\.[\w-]+/g) ?? [];
+  return parts.join('') === rest ? parts : null;
+}
+
+/**
+ * The custom properties `<html>` resolves to for a version and a theme: every
+ * rule that matches it, by specificity and then source order, as a browser
+ * applies them. `within` adds a descendant's own rules (the dusk sky).
+ */
+export function resolveRootTokens(
+  rules: readonly Rule[],
+  { palette, theme }: { palette: PaletteName; theme: 'light' | 'dark' },
+  within?: string
+): Map<string, string> {
+  const classes = new Set([`palette-${palette}`, theme]);
+  const cascade = (descendant: string) =>
+    rules
+      .flatMap((rule) =>
+        rule.selector.split(',').flatMap((selector) => {
+          const compound = selector.trim();
+          if (!compound.endsWith(descendant)) return [];
+          const root = compound.slice(0, compound.length - descendant.length);
+          const conditions = rootConditions(root);
+          if (!conditions) return [];
+          const matches = conditions.every((condition) => {
+            const name = condition.match(/\.([\w-]+)/)?.[1] ?? '';
+            return classes.has(name) !== condition.startsWith(':not');
+          });
+          return matches ? [{ weight: conditions.length, body: rule.body }] : [];
+        })
+      )
+      .sort((a, b) => a.weight - b.weight)
+      .flatMap(({ body }) => [...customProperties(body)]);
+  return new Map([...cascade(''), ...(within ? cascade(` ${within}`) : [])]);
 }

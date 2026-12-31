@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { resolvePalette } from '@/lib/app/theme/palette';
+
 /**
  * App-defined server environment variables.
  *
@@ -42,4 +44,14 @@ import { z } from 'zod';
  *
  * Full guide: CUSTOMIZATION.md §4 · .context/environment/overview.md
  */
-export const appEnvSchema = z.object({});
+export const appEnvSchema = z.object({
+  // Which palette the site and the app show (t-204). Never fails the boot:
+  // missing or unknown is Lelañea's.
+  LELANEA_PALETTE: z
+    .string()
+    .optional()
+    .transform(resolvePalette)
+    .describe(
+      'The live palette: "earth" (Lelañea\'s, the default) or "prism" (the one before it).'
+    ),
+});

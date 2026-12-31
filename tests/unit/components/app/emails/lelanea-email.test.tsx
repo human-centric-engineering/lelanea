@@ -20,62 +20,81 @@ import path from 'node:path';
 
 import { render } from '@react-email/render';
 import { Text } from '@react-email/components';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
-  EMAIL_PALETTE,
-  EMAIL_PALETTE_DARK,
+  CardLink,
+  EMAIL_PALETTES,
   LelaneaEmail,
+  styles,
 } from '@/components/app/emails/lelanea-email';
+import {
+  contrastRatio,
+  parseRules,
+  resolveRootTokens,
+  stripCssComments,
+  token,
+} from '@/tests/helpers/app/prism-light';
 
-const css = readFileSync(path.join(process.cwd(), 'app', 'brand-theme.css'), 'utf8');
+const RULES = parseRules(
+  stripCssComments(readFileSync(path.join(process.cwd(), 'app', 'brand-theme.css'), 'utf8'))
+);
 
-/** Every declaration of a token in the theme, in file order. */
-function declarations(name: string): string[] {
-  const found = [...css.matchAll(new RegExp(`--color-${name}:\\s*([^;]+);`, 'g'))].map((m) =>
-    m[1].trim()
-  );
-  if (found.length === 0) throw new Error(`app/brand-theme.css declares no --color-${name}`);
-  return found;
-}
+const THEME_KEYS = [
+  ['background', 'ground'],
+  ['card', 'popover'],
+  ['heading', 'heading'],
+  ['foreground', 'foreground'],
+  ['muted', 'muted-foreground'],
+] as const;
 
-/** The first declaration: the light value. */
-const lightToken = (name: string) => declarations(name)[0];
+describe.each(['earth', 'prism'] as const)(
+  'LelaneaEmail — the %s palette is the theme',
+  (palette) => {
+    const light = resolveRootTokens(RULES, { palette, theme: 'light' });
+    const dark = resolveRootTokens(RULES, { palette, theme: 'dark' });
 
-/**
- * The last declaration: the `.dark` override. The theme declares each token
- * once for light and once in the dark block, so "last" is "dark" — pinned by
- * the count below, so a third declaration cannot silently make this read the
- * wrong one.
- */
-function darkToken(name: string): string {
-  const all = declarations(name);
-  expect(all, `--color-${name} should be declared exactly twice (light, dark)`).toHaveLength(2);
-  return all[1];
-}
+    it.each([
+      ...THEME_KEYS,
+      ['primary', 'primary'],
+      ['primaryForeground', 'primary-foreground'],
+      ['link', palette === 'prism' ? 'primary' : 'detail-ink'],
+      ['divider', 'divider'],
+    ] as const)('%s is --color-%s', (key, name) => {
+      expect(EMAIL_PALETTES[palette].light[key]).toBe(token(light, `--color-${name}`));
+    });
 
-describe('LelaneaEmail — the palette is the theme', () => {
-  it.each([
-    ['background', 'ground'],
-    ['card', 'popover'],
-    ['heading', 'heading'],
-    ['foreground', 'foreground'],
-    ['muted', 'muted-foreground'],
-    ['primary', 'primary'],
-    ['primaryForeground', 'primary-foreground'],
-    ['divider', 'divider'],
-  ] as const)('%s is --color-%s', (key, token) => {
-    expect(EMAIL_PALETTE[key]).toBe(lightToken(token));
+    it.each(THEME_KEYS)('dark %s is the .dark --color-%s', (key, name) => {
+      expect(EMAIL_PALETTES[palette].dark[key]).toBe(token(dark, `--color-${name}`));
+    });
+  }
+);
+
+describe('LelaneaEmail — which version it wears', () => {
+  it('wears Lelañea’s with no setting', () => {
+    expect(styles.button.backgroundColor).toBe('#a75e36');
+    expect(styles.link.color).toBe(EMAIL_PALETTES.earth.light.link);
   });
 
-  it.each([
-    ['background', 'ground'],
-    ['card', 'popover'],
-    ['heading', 'heading'],
-    ['foreground', 'foreground'],
-    ['muted', 'muted-foreground'],
-  ] as const)('dark %s is the .dark --color-%s', (key, token) => {
-    expect(EMAIL_PALETTE_DARK[key]).toBe(darkToken(token));
+  it('wears the prism when the deployment does', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/env', () => ({ env: { LELANEA_PALETTE: 'prism' } }));
+    const email = await import('@/components/app/emails/lelanea-email');
+    expect(email.styles.button.backgroundColor).toBe('#8f5446');
+    vi.doUnmock('@/lib/env');
+    vi.resetModules();
+  });
+
+  it('writes a link that can be read on the card, light and dark', async () => {
+    const { light, dark } = EMAIL_PALETTES.earth;
+    expect(dark.link).toBe(
+      token(resolveRootTokens(RULES, { palette: 'earth', theme: 'dark' }), '--color-detail-ink')
+    );
+    expect(contrastRatio(light.link, light.card)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark.link, dark.card)).toBeGreaterThanOrEqual(4.5);
+
+    const html = await render(<CardLink href="https://example.com">here</CardLink>);
+    expect(html).toContain('lelanea-link');
   });
 });
 

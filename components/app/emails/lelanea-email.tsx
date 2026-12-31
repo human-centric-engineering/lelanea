@@ -14,6 +14,8 @@ import {
 
 import { emailLotusSize } from '@/components/app/ui/lotus-sizes';
 import { BRAND } from '@/lib/brand';
+import { resolvePalette } from '@/lib/app/theme/palette';
+import { env } from '@/lib/env';
 
 /**
  * Lelanea's email chrome — the frame every leaf-owned auth email renders inside.
@@ -28,10 +30,11 @@ import { BRAND } from '@/lib/brand';
  * Email has no `var()`, so the values from `app/brand-theme.css` are copied
  * here by name — `--color-ground`, `--color-popover`, `--color-heading`,
  * `--color-foreground`, `--color-muted-foreground`, `--color-primary`,
- * `--color-primary-foreground`, `--color-divider` — and the dark set beside
- * them for the clients that honour `prefers-color-scheme`. A change to the
- * theme is a change here too; the test pins the light values to the CSS so
- * the two cannot drift apart unnoticed.
+ * `--color-primary-foreground`, `--color-detail-ink`, `--color-divider` — and
+ * the dark set beside them for the clients that honour `prefers-color-scheme`.
+ * Both versions of the palette are here, and the setting that picks the pages'
+ * picks the emails' (t-204). A change to the theme is a change here too; the
+ * test pins every value to the CSS so the two cannot drift apart unnoticed.
  *
  * The ground is `--color-ground`, not `--color-background`: in the prism the
  * page's background token is glass over a lit ground, and an email has no light
@@ -59,26 +62,60 @@ import { BRAND } from '@/lib/brand';
  * Georgia, which is what the brand's own `--font-serif` stack falls to.
  */
 
-/** Light values, from `app/brand-theme.css`. Pinned by the test. */
-export const EMAIL_PALETTE = {
-  background: '#f1e6da',
-  card: '#fbf7f3',
-  heading: '#1f1a1c',
-  foreground: '#3a3236',
-  muted: '#5c5357',
-  primary: '#8f5446',
-  primaryForeground: '#fff8f2',
-  divider: 'rgba(92, 74, 82, 0.12)',
+/**
+ * Both versions of the palette, from `app/brand-theme.css`. Pinned by the test.
+ *
+ * `link` is `--color-detail-ink`: copper is a fill, and never written in. The
+ * prism's links were its primary in both themes, and are kept as they shipped.
+ */
+export const EMAIL_PALETTES = {
+  earth: {
+    light: {
+      background: '#f1e6da',
+      card: '#fbf7f3',
+      heading: '#1f1a1c',
+      foreground: '#3a3236',
+      muted: '#5c5357',
+      primary: '#a75e36',
+      primaryForeground: '#fff8f2',
+      link: '#82493c',
+      divider: 'rgba(92, 74, 82, 0.12)',
+    },
+    dark: {
+      background: '#29241f',
+      card: '#383029',
+      heading: '#f4eae0',
+      foreground: '#f4eae0',
+      muted: '#c9b7a5',
+      link: '#c5a78a',
+    },
+  },
+  prism: {
+    light: {
+      background: '#f1e6da',
+      card: '#fbf7f3',
+      heading: '#1f1a1c',
+      foreground: '#3a3236',
+      muted: '#5c5357',
+      primary: '#8f5446',
+      primaryForeground: '#fff8f2',
+      link: '#8f5446',
+      divider: 'rgba(92, 74, 82, 0.12)',
+    },
+    dark: {
+      background: '#2c2421',
+      card: '#3a302c',
+      heading: '#fbf3ea',
+      foreground: '#eadbcd',
+      muted: '#c2ad9b',
+      link: '#8f5446',
+    },
+  },
 } as const;
 
-/** Dark values, from the same file's `.dark` block. Pinned by the test too. */
-export const EMAIL_PALETTE_DARK = {
-  background: '#2c2421',
-  card: '#3a302c',
-  heading: '#fbf3ea',
-  foreground: '#eadbcd',
-  muted: '#c2ad9b',
-} as const;
+/** The live version's, by the same setting the pages follow. */
+const { light: EMAIL_PALETTE, dark: EMAIL_PALETTE_DARK } =
+  EMAIL_PALETTES[resolvePalette(env.LELANEA_PALETTE)];
 
 const FONT_SANS =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -107,6 +144,7 @@ export function LelaneaEmail({ preview, baseUrl, reason, children }: LelaneaEmai
             .lelanea-heading { color: ${EMAIL_PALETTE_DARK.heading} !important; }
             .lelanea-text { color: ${EMAIL_PALETTE_DARK.foreground} !important; }
             .lelanea-muted { color: ${EMAIL_PALETTE_DARK.muted} !important; }
+            .lelanea-link { color: ${EMAIL_PALETTE_DARK.link} !important; }
           }
         `}</style>
       </Head>
@@ -209,7 +247,7 @@ export const styles = {
   } satisfies React.CSSProperties,
 
   link: {
-    color: EMAIL_PALETTE.primary,
+    color: EMAIL_PALETTE.link,
     textDecoration: 'underline',
   } satisfies React.CSSProperties,
 
@@ -222,7 +260,7 @@ export const styles = {
 /** A link styled for the card, so templates do not each restate the colour. */
 export function CardLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} style={styles.link}>
+    <Link href={href} style={styles.link} className="lelanea-link">
       {children}
     </Link>
   );
