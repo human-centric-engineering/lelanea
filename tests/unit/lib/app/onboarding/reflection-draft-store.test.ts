@@ -266,7 +266,8 @@ describe('who can read a draft', () => {
       .sort();
 
   it('is one module, at the table', () => {
-    expect(filesWith('appDiscoveryDraft\\b')).toEqual([
+    // Not `\b`: git on macOS has none with `-E`, and would find nothing.
+    expect(filesWith('appDiscoveryDraft([^A-Za-z0-9_]|$)')).toEqual([
       'lib/app/onboarding/reflection-draft-store.ts',
     ]);
     expect(filesWith('app_discovery_draft')).toEqual([
