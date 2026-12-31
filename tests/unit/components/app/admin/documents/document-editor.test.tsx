@@ -121,8 +121,8 @@ describe('DocumentEditor', () => {
   it('names a place that cannot be opened, without a link', () => {
     open(view(null, { shownIn: documentPlaces('the_mission') }));
     const shown = within(screen.getByRole('region', { name: 'Shown in' }));
-    expect(shown.getByText('The first visit after joining').closest('a')).toBeNull();
-    expect(shown.getByText('Shown to each person once.')).toBeInTheDocument();
+    expect(shown.getByText(/^The Heart Behind Lelanea, the second screen/).closest('a')).toBeNull();
+    expect(shown.getByText(/Its own title is not shown there/)).toBeInTheDocument();
   });
 
   it('works out the values to fill in from the words, whole, and offers no box for them', async () => {
