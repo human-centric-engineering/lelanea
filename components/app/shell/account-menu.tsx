@@ -18,6 +18,7 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { EVENTS, useAnalytics } from '@/lib/analytics';
 import { METER_NAME, USAGE_PAGE } from '@/lib/app/usage/usage-view';
+import { keepBeforeSignOut } from '@/components/app/onboarding/use-reflection';
 import { authClient } from '@/lib/auth/client';
 import { isPlatformAdmin } from '@/lib/auth/roles';
 import { logger } from '@/lib/logging';
@@ -164,6 +165,8 @@ export function AccountMenu({ user, initials, slim, onNavigate }: AccountMenuPro
     setIsSigningOut(true);
     setSignOutFailed(false);
     try {
+      // What is typed in a reflection is saved a moment after a pause (t-208).
+      await keepBeforeSignOut();
       await authClient.signOut({
         fetchOptions: {
           onSuccess: async () => {

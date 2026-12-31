@@ -73,9 +73,11 @@ import {
   errorName,
   finishReflectionDraft,
   getReflectionDrafts,
+  removeDraftOfAnswer,
   saveReflectionDraft,
 } from '@/lib/app/onboarding/reflection-draft-store';
 import { REMOVED_SOURCE_TYPE } from '@/lib/app/slots/removed';
+import { prisma } from '@/lib/db/client';
 
 const ME = 'user_1';
 const PLAIN = { id: 'q01', slotSlug: 'discovery_q01' };
@@ -196,6 +198,15 @@ describe('finishReflectionDraft', () => {
   });
 });
 
+it('removes an unfinished change with the answer it changes, and nothing for another note', async () => {
+  await save('The answer, and more', 'm1', [null]);
+  await save('Theirs', 'm2', [null], { user: 'user_2' });
+  await removeDraftOfAnswer(prisma, { userId: ME, slotSlug: 'q01' });
+  expect(rows).toHaveLength(2);
+  await removeDraftOfAnswer(prisma, { userId: ME, slotSlug: 'discovery_q01' });
+  expect(rows).toEqual([expect.objectContaining({ userId: 'user_2' })]);
+});
+
 describe('getReflectionDrafts', () => {
   const state = (answers: DiscoveryState['answers'] = {}, questions: unknown[] = [PLAIN, ASKS]) =>
     ({ set: { questions }, answers }) as unknown as DiscoveryState;
@@ -265,6 +276,12 @@ describe('who can read a draft', () => {
       'components/app/onboarding/discovery-view.tsx',
       'lib/app/leaf-data-export.ts',
       'lib/app/leaf-org-export.ts',
+      // Removes one with its answer, and reads none.
+      'lib/app/slots/delete-note.ts',
+    ]);
+    expect(filesWith('removeDraftOfAnswer')).toEqual([
+      'lib/app/onboarding/reflection-draft-store.ts',
+      'lib/app/slots/delete-note.ts',
     ]);
   });
 });

@@ -4,7 +4,7 @@
  * half, and **the only code that touches `app_discovery_draft`**.
  *
  * **A draft is not an answer.** It moves nothing on, and nothing that speaks to
- * the AI, the notes, the memory index or an admin may import this module:
+ * the AI, the notes, the memory index or an admin may read one here:
  * `tests/unit/lib/app/onboarding/reflection-draft-store.test.ts` holds the list
  * of who does.
  *
@@ -33,6 +33,10 @@ import {
   type ReflectionDraft,
   type SaveReflectionDraft,
 } from '@/lib/app/onboarding/discovery';
+import {
+  DISCOVERY_SLOT_PREFIX,
+  isDiscoverySlotSlug,
+} from '@/lib/app/onboarding/discovery-slot-names';
 import type { DiscoveryQuestionToAsk } from '@/lib/app/onboarding/discovery-slots';
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
 import { isRemoved } from '@/lib/app/slots/removed';
@@ -189,6 +193,19 @@ export async function getReflectionDrafts(
     }
   }
   return drafts;
+}
+
+/**
+ * The person removed an answer in Lelanea's notes: what they had not finished
+ * changing it to goes with it. Does nothing for a note that is not an answer.
+ */
+export async function removeDraftOfAnswer(
+  tx: Pick<typeof prisma, 'appDiscoveryDraft'>,
+  { userId, slotSlug }: { userId: string; slotSlug: string }
+): Promise<void> {
+  if (!isDiscoverySlotSlug(slotSlug)) return;
+  const questionId = slotSlug.slice(DISCOVERY_SLOT_PREFIX.length);
+  await tx.appDiscoveryDraft.deleteMany({ where: { userId, questionId } });
 }
 
 /** The Art. 15 collector's read: everything kept, whether or not it is still asked. */

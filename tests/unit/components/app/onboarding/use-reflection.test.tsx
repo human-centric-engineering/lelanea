@@ -28,6 +28,7 @@ import {
   SAVE_AFTER_MS,
   SAVE_GAP_MS,
   forgetReflections,
+  keepBeforeSignOut,
   keepReflections,
 } from '@/components/app/onboarding/use-reflection';
 import { APIClientError } from '@/lib/api/client';
@@ -302,6 +303,69 @@ describe('leaving the page', () => {
   });
 });
 
+describe('saves that arrive out of order or go unanswered', () => {
+  it('goes on saving after a long time offline, over a save of its own it had not heard of', async () => {
+    put.mockRejectedValue(new Error('offline'));
+    render(element());
+    type('Landed, unheard');
+    await wait(SAVE_AFTER_MS);
+    const landed = sent().savedAs;
+    for (let i = 0; i < 30; i += 1) {
+      type(`try ${i}`);
+      await wait(30_000);
+    }
+    expect(sent().read).not.toContain(landed);
+
+    put.mockReset();
+    put.mockRejectedValueOnce(moved(stored('Landed, unheard', landed, 1)));
+    put.mockResolvedValue({ outcome: 'saved', savedAt: AT(31) });
+    let left: string | null | undefined;
+    void keepReflections('me', ['q1']).then((id) => (left = id));
+    await wait(0);
+    expect(left).toBeNull();
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(sent()).toMatchObject({ words: 'try 29' });
+    expect(sent().read).toContain(landed);
+    expect(screen.queryByText(REFLECTION_COPY.moved)).toBeNull();
+  });
+
+  it('takes deleted words away again when an older save puts them back', async () => {
+    const first = slowSave();
+    render(element());
+    type('Said, then unsaid');
+    await wait(SAVE_AFTER_MS);
+    type('');
+    put.mockResolvedValue({ outcome: 'removed' });
+    fireEvent(window, new Event('pagehide'));
+    await wait(0);
+    await act(async () => first.land());
+    await wait(SAVE_GAP_MS);
+    expect(put).toHaveBeenCalledTimes(3);
+    expect(sent().words).toBe('');
+    expect(sent().read).toContain(sent(0).savedAs);
+  });
+});
+
+describe('signing out', () => {
+  it('saves what is typed first, and waits only so long', async () => {
+    render(element());
+    let done = false;
+    await keepBeforeSignOut();
+    expect(put).not.toHaveBeenCalled();
+    type('The last sentence');
+    await act(() => keepBeforeSignOut());
+    expect(sent().words).toBe('The last sentence');
+
+    slowSave();
+    type('The last sentence, stuck');
+    void keepBeforeSignOut().then(() => (done = true));
+    await wait(2999);
+    expect(done).toBe(false);
+    await wait(1);
+    expect(done).toBe(true);
+  });
+});
+
 describe('two devices', () => {
   const laptop = stored('From the laptop', 'mark-laptop', 40);
 
@@ -353,6 +417,16 @@ describe('two devices', () => {
     type('Typed here');
     rerender(element({ draft: stored('Newer still', 'mark-3', 50) }));
     expect(box()).toHaveValue('Typed here');
+  });
+
+  it('shows the answer when another device finished the draft shown here', async () => {
+    const { rerender } = render(element({ draft: stored('Half', 'mark-1', 1) }));
+    rerender(element({ saved: { words: 'Half, and the whole of it.' } }));
+    expect(box()).toHaveValue('Half, and the whole of it.');
+    expect(line()).toBe('');
+    type('Half, and the whole of it. Changed');
+    await wait(SAVE_AFTER_MS);
+    expect(sent().read).toEqual([null, 'mark-1']);
   });
 
   it('shows an answer changed elsewhere when nothing is unfinished here', () => {

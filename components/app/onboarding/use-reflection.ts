@@ -58,6 +58,7 @@ export const LONGEST_WAIT_MS = 10_000;
 const TRY_AGAIN_MS = [5000, 10_000, 20_000, 30_000];
 /** How long an answer waits for a save already sent. */
 const WAIT_FOR_SAVE_MS = 10_000;
+const WAIT_AT_SIGN_OUT_MS = 3000;
 /**
  * A browser finishes at most 64 KiB of such requests for a page that has gone.
  * The longest reflection fits in any script. One that did not would be sent as an
@@ -223,8 +224,14 @@ function meet(
     return;
   }
   if (saysTheSame(entry.answer ?? NOTHING, answer ?? NOTHING)) return;
-  const showingAnswer = untouched && entry.draft === null;
-  show(entry, { answer, ...(showingAnswer && { text: answer ?? NOTHING }) });
+  if (untouched && !stored) {
+    // Finished, changed or removed elsewhere, and no draft left: what is here is
+    // the older of the two. Its saves are still named, so were a draft there
+    // after all (it could not be read), it is ours to write over.
+    show(entry, { ...fill(answer, undefined), read: [NOTHING_KEPT, ...entry.read] });
+    return;
+  }
+  show(entry, { answer });
 }
 
 // ============================================================================
@@ -290,7 +297,16 @@ async function send(entry: Entry): Promise<boolean> {
       body,
       options: { keepalive: new Blob([JSON.stringify(body)]).size < KEEPALIVE_BYTES },
     });
-    if (place() === -1) return true;
+    if (place() === -1) {
+      // A removal sent after this one got there first, so this put the words
+      // back. They are taken away again.
+      if (draft && entry.draft === null) {
+        entry.draft = draft;
+        entry.read = [sent, ...entry.read];
+        schedule(entry);
+      }
+      return true;
+    }
     const parsed = savedSchema.safeParse(answered);
     entry.read = entry.read.slice(place());
     entry.draft = draft;
@@ -331,8 +347,19 @@ async function send(entry: Entry): Promise<boolean> {
 
 /** Refused: `current` is what is kept there now, and none of it was read here. */
 function onMoved(entry: Entry, current: ReflectionDraft | null): boolean {
-  // A later save of ours is what is there: that one answers for both.
-  if (current && entry.read.some((sent) => sent.mark === current.savedAs)) return true;
+  // Ours after all: a save whose answer never came, and which was not named
+  // because it was too long ago or not yet sent. The next is written over it.
+  const ours = current ? entry.read.findIndex((sent) => sent.mark === current.savedAs) : -1;
+  if (current && ours !== -1) {
+    entry.draft = current;
+    entry.read = entry.read.slice(ours);
+    entry.seenAt = current.savedAt;
+    entry.failures = 0;
+    entry.retryAt = -Infinity;
+    show(entry, { status: isWaiting(entry) ? 'idle' : 'saved', kept: true });
+    schedule(entry);
+    return true;
+  }
   if (current === null) {
     // Finished or emptied elsewhere. There is nothing to write over, so what is
     // here is kept as new.
@@ -372,10 +399,13 @@ async function keepNow(entry: Entry): Promise<boolean> {
 
 function sendWhatIsLeft(): void {
   for (const entry of entries.values()) {
-    if (!entry.keeps || entry.other || !isWaiting(entry)) continue;
-    // Already on its way, in a request that outlives the page.
-    if (entry.sending && sameDraft(entry.sending.draft, draftOf(entry))) continue;
-    void send(entry);
+    if (!entry.keeps || entry.other) continue;
+    // What is on its way arrives after the page has gone, so that is what the
+    // server will have: words deleted since it was sent still have to go.
+    const settled = entry.sending
+      ? sameDraft(entry.sending.draft, draftOf(entry))
+      : !isWaiting(entry);
+    if (!settled) void send(entry);
   }
 }
 
@@ -431,6 +461,19 @@ export async function keepReflections(
   );
   const failed = kept.indexOf(false);
   return failed === -1 ? null : questionIds[failed];
+}
+
+/**
+ * Someone is signing out, and after that the server would refuse their words.
+ * Never holds them up for long: words that cannot be saved now are not saved.
+ */
+export async function keepBeforeSignOut(): Promise<void> {
+  const waiting = [...entries.values()].filter((entry) => entry.keeps && isWaiting(entry));
+  if (waiting.length === 0) return;
+  await Promise.race([
+    Promise.all(waiting.map(keepNow)),
+    new Promise((resolve) => setTimeout(resolve, WAIT_AT_SIGN_OUT_MS)),
+  ]);
 }
 
 function subscribe(listener: () => void): () => void {

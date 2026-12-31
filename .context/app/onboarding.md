@@ -209,6 +209,8 @@ logged.
 | The question leaves the set                            | The row stays, unread, and is there if the question returns. It is in the person's export, and goes with the account                                     |
 | A yes-or-no question becomes a plain one               | The words stay and the choice is dropped                                                                                                                 |
 | A plain question becomes a yes-or-no one               | The words stay, and show once yes or no is chosen                                                                                                        |
+| The answer is removed in Lelanea's notes               | An unfinished change to it goes too, in the same transaction: it is mostly the same words                                                                |
+| Someone signs out                                      | What is typed is saved first, waiting three seconds at most                                                                                              |
 | The account is deleted                                 | The foreign key cascades                                                                                                                                 |
 
 - **What a save names.** Each save makes a mark (`savedAs`) and names every mark it
@@ -241,12 +243,12 @@ The statement is on the screen until something has been answered, wherever that
 happens, and always in the module's area. **Every claim must be true of the code.**
 Changing one of these means changing the words, in the page editor:
 
-| It says                                           | Because                                                                                                                             |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Lelanea, the AI, reads your answers               | `answers-context.ts` puts them in every turn. Unfinished words are not answers, and it never reads them                             |
-| Kept until you remove them or delete your account | no job deletes a slot value; `deleteNote` (`lib/app/slots/delete-note.ts`) wipes every version; the foreign key cascades on erasure |
-| You can change one, and earlier versions are kept | `answerDiscoveryQuestion` appends a version and never overwrites                                                                    |
-| An administrator can reveal them, on record       | the slot browser masks `sensitive` values, and revealing writes `framework.slot_values.reveal` to the audit log                     |
+| It says                                           | Because                                                                                                                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lelanea, the AI, reads your answers               | `answers-context.ts` puts them in every turn. Unfinished words are not answers, and it never reads them                                                        |
+| Kept until you remove them or delete your account | no job deletes a slot value; `deleteNote` (`lib/app/slots/delete-note.ts`) wipes every version, and any unfinished change; the foreign key cascades on erasure |
+| You can change one, and earlier versions are kept | `answerDiscoveryQuestion` appends a version and never overwrites                                                                                               |
+| An administrator can reveal them, on record       | the slot browser masks `sensitive` values, and revealing writes `framework.slot_values.reveal` to the audit log                                                |
 
 ## The name: Self-Inquiry (t-207)
 
