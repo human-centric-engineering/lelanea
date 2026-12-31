@@ -594,8 +594,8 @@
  * on one of her short turns, which is already set as its own standfirst, and
  * not on the legal documents, where an ornament would read as decoration over
  * a disclosure. The
- * primary orange rather than the accent ink: the accent measures 2.9:1 on the
- * oyster, short of the 3:1 large text needs, and the primary clears 4.5.
+ * token is its own (`app/brand-theme.css`), because neither the accent ink nor
+ * the primary fill clears the 3:1 large text needs in every theme.
  */
 .dropcap > :global(p:first-child)::first-letter {
   float: left;
@@ -603,7 +603,7 @@
   font-family: var(--font-serif);
   font-size: 4.2em;
   line-height: 0.8;
-  color: var(--color-primary);
+  color: var(--color-dropcap);
 }
 
 @media (max-width: 620px) {

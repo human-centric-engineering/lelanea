@@ -1222,7 +1222,13 @@ const SEAM_DEFAULTS: SeamDefault[] = [
   {
     seam: 'lib/app/env.ts',
     risk: 'a stray key would make an unset env var fail boot on every install',
-    assert: () => expect(appEnvSchema.parse({})).toEqual({}),
+    // FILLED BY THIS LEAF. Upstream this row asserts `{}`. Lelanea declares one
+    // key, the live palette (t-204). Unset or unknown parses to the default, so
+    // the risk this row guards still cannot happen.
+    assert: () => {
+      expect(appEnvSchema.parse({})).toEqual({ LELANEA_PALETTE: 'earth' });
+      expect(appEnvSchema.parse({ LELANEA_PALETTE: 'teal' })).toEqual({ LELANEA_PALETTE: 'earth' });
+    },
   },
   {
     seam: 'lib/app/eslint.config.mjs',

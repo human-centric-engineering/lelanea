@@ -9,11 +9,125 @@ Lelanea's colours and typefaces reach the page through **one fork-owned
 stylesheet and one font module**, with no platform layout or page rewritten to
 carry them.
 
-| File                  | Owner                                                          | Does                                                        |
-| --------------------- | -------------------------------------------------------------- | ----------------------------------------------------------- |
-| `app/brand-theme.css` | ours (a Sunrise seam, shipped empty)                           | Declares every token, scoped to `[data-surface='consumer']` |
-| `app/fonts.ts`        | ours (new file)                                                | Loads the three families through `next/font/google`         |
-| `app/layout.tsx`      | Sunrise — [divergence rows 1 and 8](./platform-divergences.md) | Applies the font classes to `<html>`; sets `metadataBase`   |
+| File                       | Owner                                                          | Does                                                                  |
+| -------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `app/brand-theme.css`      | ours (a Sunrise seam, shipped empty)                           | Declares every token, scoped to `[data-surface='consumer']`           |
+| `app/fonts.ts`             | ours (new file)                                                | Loads the three families, and carries the palette's class to `<html>` |
+| `lib/app/theme/palette.ts` | ours                                                           | Which version of the palette is live                                  |
+| `app/layout.tsx`           | Sunrise — [divergence rows 1 and 8](./platform-divergences.md) | Applies the font classes to `<html>`; sets `metadataBase`             |
+
+## The two versions, and how to switch
+
+The palette comes in two versions (t-204, 31 Dec 2026):
+
+- **`earth`** is Lelañea's own, and is live by default.
+- **`prism`** is the palette it replaced, kept exactly as it shipped.
+
+One deployment variable picks one:
+
+```bash
+LELANEA_PALETTE=prism    # the palette before hers
+LELANEA_PALETTE=earth    # hers; the same as leaving it unset
+```
+
+**To switch:** set it where the app is deployed and restart, or redeploy on
+Vercel. No code changes. A missing or unknown value means `earth`, and never
+stops the app starting. There is no switch for members and none in the admin.
+
+**How it reaches the page.** `lib/app/env.ts` reads the variable on the server.
+`app/fonts.ts` adds the class `palette-prism` to the string of font classes that
+`app/layout.tsx` already prints on `<html>`. So Sunrise's file needs no second
+edit, and the class is in the page's first bytes: nothing flashes. The default
+adds no class. `/admin` matches no rule in the stylesheet, whatever the class.
+
+**In the stylesheet**, `earth` is the base and `prism` overrides it. The light
+themes differ only in the main button, so the prism's light block is short: when
+you change any other light token, restate the old value there. The prism's dark
+block is whole, so nothing done to Lelañea's can reach it.
+`tests/unit/app/brand-theme.test.ts` holds the prism to
+`tests/fixtures/app/prism-palette.json`, a record of what was on `main`. Never
+regenerate that file to make the test pass.
+
+**When the prism is no longer wanted**, delete its two blocks, the
+`:not(.palette-prism)` parts, the fixture and its tests, the `prism` half of
+`EMAIL_PALETTES`, and the setting.
+
+## Lelañea's palette
+
+| Name             | Value     | What it is for     | Where it lands in dark                                                          |
+| ---------------- | --------- | ------------------ | ------------------------------------------------------------------------------- |
+| Deep Earth       | `#29241F` | The ground         | `--color-ground`                                                                |
+| Warm Umber       | `#383029` | Cards and surfaces | `--color-card` (as glass), `--color-popover` (solid)                            |
+| Burnished Copper | `#A75E36` | Main actions       | `--color-primary`, in both themes                                               |
+| Earthy Mauve     | `#A5848D` | The second accent  | `--color-secondary-wash`; lifted for ink and deepened for fills, see below      |
+| Champagne        | `#C5A78A` | Geometric details  | `--color-accent-ink`, `--color-detail-ink`, `--color-bar`, and the thin borders |
+| Soft Ivory       | `#F4EAE0` | Type               | `--color-foreground`, `--color-heading`                                         |
+
+**Which token to use** in a new screen:
+
+| For                                       | Token                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------- |
+| A raised card                             | `bg-card`                                                           |
+| Its thin border                           | `border-[var(--color-card-border)]`                                 |
+| Geometric detail: a line, a ring, an icon | `var(--color-accent-ink)`                                           |
+| Small lettering in the detail colour      | `var(--color-detail-ink)`, safe at any size in both themes          |
+| The second accent, written or drawn       | `var(--color-secondary-ink)`                                        |
+| Quiet text                                | `text-muted-foreground`                                             |
+| The main button                           | `<Button>` from `components/app/ui/button.tsx`, its default variant |
+
+**What contrast decided.** Measured [over the light](#contrast-over-the-light),
+not on flat colours:
+
+- **Copper is a fill and never an ink.** It is 2.14:1 at its tightest on a dark
+  card and under 4.5:1 on the light grounds. Sunrise's `text-primary` writes in
+  it, on the sign-in card among others, so a rule in the stylesheet sends that
+  class to `--color-detail-ink`.
+- **The button's label is `#FFF8F2`**, 4.64:1. Soft Ivory is 4.12:1.
+- **Mauve takes the iris's place** in dark: links, navigation, focus, the wash
+  behind the page you are on, and the member's own words. The named mauve is
+  3.13:1 at its tightest, enough for a mark and not for words. So the ink is
+  `#D2B5BD` and the fill, under its label, `#7D6069`.
+- **The usage plot is champagne**, and paler under the pointer. Copper would be
+  2.52:1 there.
+- **The status colours keep their values.** They say what a thing means. Only
+  the purple moved, towards violet, because beside mauve links the old one could
+  not be told apart.
+- **shadcn's own buttons take our hover.** Theirs is copper at 90%, which lets a
+  light ground through and drops the label below 4.5:1.
+
+**The light theme** keeps its grounds, its type and its iris, and takes the
+copper for the main button. Two things follow from that: a link written in the
+primary's colour takes the detail ink, `#82493C`, a shade deeper than before, and
+so does a drop cap.
+
+Worst cases in dark, over the site's light and then the shell's:
+
+| Ground                    |  Body | Quiet | Mauve ink | Champagne |
+| ------------------------- | ----: | ----: | --------: | --------: |
+| Bare ground, in the veil  |  9.21 |  5.62 |      5.77 |      4.82 |
+| `--color-background`      | 10.00 |  6.11 |      6.27 |      5.24 |
+| `--color-card`            |  8.82 |  5.38 |      5.52 |      4.62 |
+| `--color-muted`           |  9.20 |  5.62 |      5.76 |      4.82 |
+| `--color-popover`         | 10.90 |  6.65 |      6.83 |      5.71 |
+| `--app-background`, shell |  9.21 |  5.62 |      5.77 |      4.82 |
+| `--app-card`, shell       |  8.99 |  5.49 |      5.63 |      4.71 |
+| `--app-muted`, shell      |  9.20 |  5.62 |      5.76 |      4.82 |
+| `--read-background`       | 11.90 |  7.26 |      7.45 |      6.23 |
+| `--read-card`             | 10.39 |  6.35 |      6.51 |      5.45 |
+| `--read-muted`            | 12.51 |  7.64 |      7.84 |      6.55 |
+
+### Colours copied outside the stylesheet
+
+- **Emails move.** `components/app/emails/lelanea-email.tsx` holds both versions
+  and wears the live one, by the same setting. A test pins every value.
+- **The social card stays.** It is drawn in the light theme's ground, heading and
+  quiet text, and Lelañea's palette changes none of them. It has no button.
+- **The icons and the lotus marks stay.** The favicon, the apple icon, the small
+  lotus beside the wordmark and the email's lotus are the mark, not the theme.
+  They are baked once for both themes, and Lelañea's logo is to replace them. The
+  apple icon's tile is the light ground, which has not moved.
+- **The flower drawn in light moves**, because it is painted live: mauve petals
+  paling to ivory in dark. In light mode it opens on the dusk sky, unchanged.
 
 ## How a page gets branded
 
@@ -81,6 +195,11 @@ from `@theme` at build time, and `@theme` lives in Sunrise's `globals.css`.
   with a utility that will lose. Colour is exempt — they set none.
 
 ## Where the values come from
+
+> From here to the end this document describes the **prism**, whose light and
+> glass both versions share. Its light theme is live in both, except the main
+> button. Its dark values are live only in the `prism` version; Lelañea's are
+> [above](#lelañeas-palette).
 
 **The prism prototype is the authority** (t-177, 3 Nov 2026):
 [`.context/app/planning/design/prism/index.html`](./planning/design/prism/index.html) — the
@@ -282,7 +401,7 @@ measured).
 
 A temporary picker (t-180) let Lelañea try the light in other tints. The owner
 had it removed on 30 December 2026, before a choice was recorded, so the palette
-in `app/brand-theme.css` stands. The tints it offered, each measured over this
+stood until Lelañea sent her own (t-204). The tints it offered, each measured over this
 model, are in git history, in the picker's stylesheet at commit `6ea87bb90`.
 
 ## The three contrast rulings (t-18)

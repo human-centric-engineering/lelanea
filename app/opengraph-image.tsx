@@ -56,6 +56,9 @@ export const dynamic = 'force-dynamic';
  * `tests/unit/app/opengraph-image.test.tsx`, which parses the stylesheet — so
  * a palette change fails there rather than shipping a card that no longer
  * matches the site.
+ *
+ * One set for both versions of the palette (t-204): they share the light
+ * theme's ground and type, and the card has no button.
  */
 export const OG_COLORS = {
   background: '#f1e6da',
