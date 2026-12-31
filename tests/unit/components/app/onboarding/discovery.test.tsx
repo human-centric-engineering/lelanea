@@ -829,6 +829,19 @@ describe('save and return later', () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves even when what it saved was the last answer, and offers the journey next time', async () => {
+    const user = userEvent.setup();
+    const props = baseProps({ questions: [Q1] });
+    const { container, unmount } = render(<Discovery {...props} />);
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'The last one.');
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await waitFor(() => expect(container.firstChild).toBeNull());
+    unmount();
+
+    render(<Discovery {...props} />);
+    expect(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeInTheDocument();
+  });
+
   it('writes no new version of an answer nobody changed', async () => {
     const user = userEvent.setup();
     render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
@@ -950,6 +963,12 @@ describe('DiscoveryView', () => {
 
     const link = screen.getByRole('link', { name: DISCOVERY_COPY.goTo('Curiosity of self') });
     expect(link).toHaveAttribute('href', '/app/modules/curiosity-of-self');
+  });
+
+  it('renders nothing, and says so in the log, when the screen’s words cannot be read', async () => {
+    vi.spyOn(fakePageStore(), 'getPageWords').mockRejectedValueOnce(new Error('no row'));
+    expect(await DiscoveryView({ userId: 'user_1', where: 'app', state: stateFor() })).toBeNull();
+    expect(loggerMock.error).toHaveBeenCalledOnce();
   });
 
   it('renders nothing for a set with no questions', async () => {

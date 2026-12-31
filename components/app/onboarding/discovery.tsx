@@ -178,6 +178,8 @@ export function Discovery({
     () => new Set([...skippedOnServer, ...localFor(userId).skipped])
   );
   const [away, setAway] = React.useState(() => variant !== 'module' && localFor(userId).away);
+  /** Pressed "Save and return later" here, which holds even when that finished the set. */
+  const [left, setLeft] = React.useState(false);
   const [offerTaken, setOfferTaken] = React.useState(false);
   const begun = handedOff || localFor(userId).begun;
   /** The question the person chose to open: from the list, or with Back. */
@@ -284,6 +286,7 @@ export function Discovery({
     ) : null;
 
   const onLeave = (): void => {
+    setLeft(true);
     goAway();
     apiClient.post(DISCOVERY_ROUTE, { body: { action: 'leave' } }).catch((caught: unknown) => {
       logger.warn('Discovery leave did not land', { error: String(caught) });
@@ -349,7 +352,7 @@ export function Discovery({
   // skipped ones wait in the module's area; they are not pushed here again.
   // What is left is the step into the journey, until it is taken.
   if (!current && !beginStep) return null;
-  if (current && away) return null;
+  if (left || (current && away)) return null;
 
   const offering = variant === 'offer' && !offerTaken;
   const introducing = variant === 'first' && preamble !== null && !movedOn;

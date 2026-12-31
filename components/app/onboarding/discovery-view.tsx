@@ -15,6 +15,7 @@ import { modulePath } from '@/lib/app/journey/paths';
 import { moduleNameFor } from '@/lib/app/modules/name';
 import { getDiscoverySet, type DiscoveryQuestionToAsk } from '@/lib/app/onboarding/discovery-slots';
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
+import { logger } from '@/lib/logging';
 
 /** A question as the client surface takes it: only what it shows. */
 function asProps(q: DiscoveryQuestionToAsk): DiscoveryQuestionProps {
@@ -54,6 +55,9 @@ function selfInquiryContent({ words, marks }: ShownWords<'self_inquiry'>): SelfI
  * The state comes in already read (`getDiscoveryState`), because both callers
  * need it for something else first: `/app` to know whether anything is left,
  * the module page to know whether this module is the one that asks them.
+ *
+ * If the screen's words cannot be read, this logs and renders nothing, as
+ * `FirstRunView` does: the conversation is left, not an error page.
  */
 export async function DiscoveryView({
   userId,
@@ -67,13 +71,21 @@ export async function DiscoveryView({
   if (state.set.questions.length === 0) return null;
   if (where === 'app' && state.position.finished && state.handedOff) return null;
 
+  let content: SelfInquiryContent;
+  try {
+    content = selfInquiryContent(await getShownWords('self_inquiry'));
+  } catch (error) {
+    logger.error('Self-Inquiry could not be shown', error, { userId });
+    return null;
+  }
+
   const partial = state.set.pacing.allowPartialCompletion;
 
   return (
     <Discovery
       userId={userId}
       variant={where === 'module' ? 'module' : state.started && partial ? 'offer' : 'first'}
-      content={selfInquiryContent(await getShownWords('self_inquiry'))}
+      content={content}
       preamble={state.started ? null : state.set.preamble.text}
       questions={state.set.questions.map(asProps)}
       answers={state.answers}
