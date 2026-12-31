@@ -16,14 +16,11 @@ import { APP_SCREENS, type AppScreenId, type PageField } from '@/lib/app/content
 import type { ShownWords } from '@/lib/app/content/page-preview';
 import type { StoredWords } from '@/lib/app/content/page-words';
 
-const INK = '#2f3437';
-
+/** No colours: the browser's own black on white is as plain as a sketch gets. */
 const STYLES = {
   body: {
     margin: 0,
     padding: '14px 24px 28px',
-    background: '#ffffff',
-    color: INK,
     font: '16px/1.55 system-ui, sans-serif',
   },
   label: { margin: '0 0 14px', fontSize: 13, textAlign: 'center' },
@@ -31,7 +28,7 @@ const STYLES = {
     boxSizing: 'border-box',
     minHeight: 600,
     padding: '72px 26px 48px',
-    border: `2px solid ${INK}`,
+    border: '2px solid currentColor',
     borderRadius: 40,
     display: 'flex',
     flexDirection: 'column',
@@ -40,7 +37,12 @@ const STYLES = {
   },
   text: { margin: 0 },
   title: { margin: 0, fontSize: 24, lineHeight: 1.25, fontWeight: 600 },
-  button: { margin: 0, padding: '11px 18px', border: `1.5px solid ${INK}`, borderRadius: 999 },
+  button: {
+    margin: 0,
+    padding: '11px 18px',
+    border: '1.5px solid currentColor',
+    borderRadius: 999,
+  },
   link: { margin: 0, textDecoration: 'underline' },
 } satisfies Record<string, CSSProperties>;
 
