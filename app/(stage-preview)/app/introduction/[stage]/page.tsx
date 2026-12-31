@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { SelfInquiryStagePreview } from '@/components/app/onboarding/discovery-view';
 import { Invitation } from '@/components/app/onboarding/invitation';
 import { loadInvitation } from '@/components/app/onboarding/invitation-view';
 import { StageScreen } from '@/components/app/onboarding/stage';
@@ -19,6 +20,7 @@ const STAGES: Readonly<Record<string, (search: PageSearchParams) => Promise<Reac
   invitation: async (search) => (
     <Invitation content={await loadInvitation(await getShownWords('invitation', search), null)} />
   ),
+  self_inquiry: (search) => SelfInquiryStagePreview({ search }),
 };
 
 /**

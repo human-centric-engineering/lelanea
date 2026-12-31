@@ -167,7 +167,7 @@ export async function answerDiscoveryQuestion(
       valueJson: value,
       confidence: 10,
       sourceType: SLOT_SOURCE_TYPE.direct,
-      reasoningNote: `The person's own answer to discovery question ${question.id}, written in onboarding.`,
+      reasoningNote: `The person's own answer to discovery question ${question.id}, written in Self-Inquiry.`,
       provenance,
     });
   } catch (error) {

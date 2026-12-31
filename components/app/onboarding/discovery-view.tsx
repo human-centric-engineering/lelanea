@@ -1,6 +1,41 @@
-import { Discovery, type DiscoveryQuestionProps } from '@/components/app/onboarding/discovery';
+import type * as React from 'react';
+
+import { Discovery } from '@/components/app/onboarding/discovery';
+import type {
+  DiscoveryQuestionProps,
+  SelfInquiryContent,
+} from '@/components/app/onboarding/self-inquiry';
+import { SelfInquiryPreview } from '@/components/app/onboarding/self-inquiry-preview';
+import {
+  getShownWords,
+  type PageSearchParams,
+  type ShownWords,
+} from '@/lib/app/content/page-preview';
+import { modulePath } from '@/lib/app/journey/paths';
+import { moduleNameFor } from '@/lib/app/modules/name';
+import { getDiscoverySet, type DiscoveryQuestionToAsk } from '@/lib/app/onboarding/discovery-slots';
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
-import { fallbackModuleName } from '@/lib/app/modules/definitions';
+
+/** A question as the client surface takes it: only what it shows. */
+function asProps(q: DiscoveryQuestionToAsk): DiscoveryQuestionProps {
+  return {
+    id: q.id,
+    number: q.number,
+    text: q.text,
+    ...(q.hint !== undefined && { hint: q.hint }),
+    ...(q.conditionalFollowUp !== undefined && { followUp: q.conditionalFollowUp }),
+    core: q.core,
+  };
+}
+
+/** The screen's words and marks as plain objects, which a client component can take. */
+function selfInquiryContent({ words, marks }: ShownWords<'self_inquiry'>): SelfInquiryContent {
+  return {
+    words,
+    marks: Object.fromEntries(Object.keys(words).map((key) => [key, marks.field(key)])),
+    privacy: marks.paragraphs(words.privacy),
+  };
+}
 
 /**
  * The discovery questions' server half: the person's state, read on the
@@ -20,7 +55,7 @@ import { fallbackModuleName } from '@/lib/app/modules/definitions';
  * need it for something else first: `/app` to know whether anything is left,
  * the module page to know whether this module is the one that asks them.
  */
-export function DiscoveryView({
+export async function DiscoveryView({
   userId,
   state,
   where,
@@ -28,34 +63,46 @@ export function DiscoveryView({
   userId: string;
   state: DiscoveryState;
   where: 'app' | 'module';
-}) {
+}): Promise<React.ReactNode> {
   if (state.set.questions.length === 0) return null;
   if (where === 'app' && state.position.finished && state.handedOff) return null;
 
   const partial = state.set.pacing.allowPartialCompletion;
 
-  const questions: DiscoveryQuestionProps[] = state.set.questions.map((q) => ({
-    id: q.id,
-    number: q.number,
-    text: q.text,
-    ...(q.hint !== undefined && { hint: q.hint }),
-    ...(q.conditionalFollowUp !== undefined && { followUp: q.conditionalFollowUp }),
-    core: q.core,
-  }));
-
   return (
     <Discovery
       userId={userId}
       variant={where === 'module' ? 'module' : state.started && partial ? 'offer' : 'first'}
+      content={selfInquiryContent(await getShownWords('self_inquiry'))}
       preamble={state.started ? null : state.set.preamble.text}
-      questions={questions}
+      questions={state.set.questions.map(asProps)}
       answers={state.answers}
       versions={state.versions}
       skipped={state.position.skipped}
       partial={partial}
-      moduleHref={`/app/modules/${state.set.moduleSlug}`}
-      moduleName={fallbackModuleName(state.set.moduleSlug)}
+      moduleHref={modulePath(state.set.moduleSlug)}
+      moduleName={moduleNameFor(state.set.moduleSlug)}
       handedOff={state.handedOff}
+    />
+  );
+}
+
+/**
+ * The screen for the page editor (t-207): the headings, the preamble and the
+ * first question that opens straight to a reflection, all as they are stored.
+ */
+export async function SelfInquiryStagePreview({ search }: { search: PageSearchParams }) {
+  const shown = await getShownWords('self_inquiry', search);
+  const { questions, preamble, moduleSlug } = await getDiscoverySet();
+  const question = questions.find((q) => !q.conditionalFollowUp) ?? questions[0];
+  return (
+    <SelfInquiryPreview
+      content={selfInquiryContent(shown)}
+      preamble={preamble.text}
+      question={question ? asProps(question) : null}
+      of={questions.length}
+      moduleName={moduleNameFor(moduleSlug)}
+      borrowed={shown.marks.borrowed('questions')}
     />
   );
 }

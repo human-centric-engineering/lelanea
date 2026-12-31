@@ -70,7 +70,7 @@ describe('RememberModule — the remembered slug', () => {
 
 describe('RememberModule — the recents list', () => {
   const stored = () =>
-    JSON.parse(window.localStorage.getItem('lelanea.workspace.recents') ?? '[]') as {
+    JSON.parse(window.localStorage.getItem('lelanea.workspace.recents.v2') ?? '[]') as {
       slug: string;
       label: string;
     }[];

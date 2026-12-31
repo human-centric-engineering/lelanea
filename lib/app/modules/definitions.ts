@@ -86,11 +86,22 @@ export function moduleSlugFromId(id: string): string {
 }
 
 /**
+ * A slug that would spell a name members no longer meet (t-207): module 00 is
+ * called Self-Inquiry, and keeps the slug its journeys and answers are filed
+ * under. Its row still owns the name; this is only for when the row cannot be read.
+ */
+const NAMES_UNLIKE_THEIR_SLUG: ReadonlyMap<string, string> = new Map([
+  ['onboarding', 'Self-Inquiry'],
+]);
+
+/**
  * A name spelled from the slug, for a module whose row could not be read:
  * `curiosity-of-self` → `Curiosity of self`. Honest about where it came from —
  * it is the identity, readable, not a guess at her title.
  */
 export function fallbackModuleName(slug: string): string {
+  const named = NAMES_UNLIKE_THEIR_SLUG.get(slug);
+  if (named !== undefined) return named;
   const words = slug.replaceAll('-', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

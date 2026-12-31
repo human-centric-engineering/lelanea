@@ -104,8 +104,7 @@ export const ANSWERS_FRAMING = {
     none: 'They have not answered any yet. Do not ask them to.',
   },
   after: {
-    heading:
-      'What this person wrote in the discovery questions during onboarding, in their own words',
+    heading: 'What this person wrote in the discovery questions as they began, in their own words',
     lines: [
       'This is the baseline they gave you. When it helps, quote their own words back to them rather than paraphrasing.',
       'If this conversation has only just begun, open by picking up something they wrote here, in their own words, and ask what they would like to start from.',

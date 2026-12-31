@@ -64,7 +64,7 @@ export interface PageDefinition {
   /** Words this page shows and does not own, and which content collection edits them. */
   borrows: readonly {
     what: string;
-    collection: 'documents' | 'journey';
+    collection: 'documents' | 'journey' | 'questions';
     /** The one document it shows, by id. */
     document?: string;
     /** It shows all of it, so the file that does is listed (`admin/readers.ts`). */
@@ -194,6 +194,37 @@ export const PAGE_DEFINITIONS = [
         whole: true,
       },
     ],
+  },
+  {
+    id: 'self_inquiry',
+    surface: 'desktop',
+    name: 'The Beginning of Self-Inquiry',
+    when: 'The questions a new member answers. The headings show once, before the first question.',
+    previewPath: '/app/introduction/self_inquiry',
+    fields: [
+      { ...line('eyebrow', 'Line above the headline', 50), plain: true },
+      { ...line('headline', 'Headline', 50), plain: true },
+      { ...line('opening_question', 'Line under the headline', 100), plain: true },
+      { ...line('return_note', 'Line under the preamble', 100), plain: true },
+      text('privacy', 'How answers are kept and used', 700),
+      { ...line('section_name', 'Name beside each question', 24), plain: true },
+      { ...line('reflection_label', 'Label above the answer', 40), plain: true },
+      {
+        ...line(
+          'placeholder',
+          'Prompt inside the empty answer',
+          60,
+          'Shown faintly inside the answer box until someone types.'
+        ),
+        plain: true,
+      },
+      { ...line('no_length', 'Line under the answer', 60), plain: true },
+      { ...line('button', 'Button', 32), plain: true },
+      { ...line('return_later', 'Link that saves and leaves', 40), plain: true },
+      { ...line('back', 'Link to the question before', 32), plain: true },
+      { ...line('skip', 'Link that skips a question', 32), plain: true },
+    ],
+    borrows: [{ what: 'Lelañea’s questions and the preamble', collection: 'questions' }],
   },
   {
     id: 'welcome_email',

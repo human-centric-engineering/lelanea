@@ -131,6 +131,8 @@ import { getFacilitationBindingByRole } from '@/lib/framework/facilitation/agent
 import { logger } from '@/lib/logging';
 import { slotVocabulary } from '@/lib/app/slots/vocabulary';
 import { loadResourceOffering } from '@/lib/app/resources/offering';
+import { ONBOARDING_NODE_KEY } from '@/lib/app/journey/map-definition';
+import { moduleNameFor } from '@/lib/app/modules/name';
 import { loadAnswersContext } from '@/lib/app/onboarding/answers-context';
 import type { ContextRequest } from '@/lib/orchestration/chat/context-builder';
 import { getLeanings, promptStampFor, type PromptStamp } from '@/lib/app/voice/leanings-store';
@@ -418,9 +420,22 @@ export async function loadFacilitationVoiceContext(
       error: err instanceof Error ? err.message : String(err),
     });
   }
-  return [voice, await leaningsBlock(seat, request.userId ?? ''), answers]
+  return [voice, await leaningsBlock(seat, request.userId ?? ''), questionsNameNote(), answers]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/**
+ * What to call the questions' part of the journey (t-207). The journey tools
+ * return map keys, and that part's key is still `onboarding`, a word members do
+ * not meet: without this the AI would say it aloud.
+ */
+function questionsNameNote(): string {
+  const name = moduleNameFor(ONBOARDING_NODE_KEY);
+  return [
+    'What to call the first part of the journey',
+    `The part of the journey that holds the discovery questions is called ${name}. A tool may call it "${ONBOARDING_NODE_KEY}": that is an internal key. Always say ${name} to the person, and never that key.`,
+  ].join('\n');
 }
 
 /**
