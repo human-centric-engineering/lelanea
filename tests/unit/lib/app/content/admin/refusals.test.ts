@@ -38,6 +38,7 @@ import * as questions from '@/lib/app/content/admin/questions';
 import * as resources from '@/lib/app/content/admin/resources';
 
 const EDITOR = 'editor';
+const by = (revisionRead: number) => ({ revisionRead, askAgain: false, editorId: EDITOR });
 
 async function seed(fake: ContentDbFake) {
   const client = fake.client as unknown as PrismaClient;
@@ -76,7 +77,7 @@ function liveVideoIds(): string[] {
 describe('an item that does not exist', () => {
   it.each([
     ['a document', () => documents.listDocumentHistory('nope')],
-    ['a document revision', () => documents.restoreDocumentRevision('the_mission', 99, 1, EDITOR)],
+    ['a document revision', () => documents.restoreDocumentRevision('the_mission', 99, by(1))],
     ['a tier', () => journey.listTierHistory('nope')],
     ['a module', () => journey.listModuleHistory('nope')],
     ['a tier revision', () => journey.restoreTierRevision('foundations', 99, 1, EDITOR)],
@@ -206,7 +207,6 @@ describe('the one document delete that is allowed', () => {
         subtitle: null,
         category: 'about',
         surface: 'about_note',
-        placeholders: [],
         renderStyle: null,
         renderNote: null,
         blocks: storedDocumentBlocksSchema.parse(
@@ -215,8 +215,7 @@ describe('the one document delete that is allowed', () => {
         ),
         version: '1.0',
       },
-      1,
-      EDITOR
+      by(1)
     );
     await expect(documents.deleteDocument('a_new_note', 1, EDITOR)).rejects.toMatchObject({
       status: 409,

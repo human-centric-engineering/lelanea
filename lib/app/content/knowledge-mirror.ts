@@ -131,11 +131,11 @@ export function isMirrored(document: Pick<FoundationalDocumentDetail, 'category'
  * Drop a merge field together with the comma that sets it off.
  *
  * `Welcome, {{first_name}}.` → `Welcome.` and `You, {{first_name}}, are` →
- * `You are`. A retrieved passage is quoted to a person, and a literal
+ * `You are`, and `Dear {{first_name}}` → `Dear`. A retrieved passage is quoted to a person, and a literal
  * `{{first_name}}` in the agent's reply would be worse than the name's absence.
  */
 function withoutMergeFields(text: string): string {
-  return text.replace(/,\s*\{\{\w+\}\}(,)?/g, '');
+  return text.replace(/,?\s*\{\{\w+\}\},?/g, '');
 }
 
 function renderBlock(block: StoredDocumentBlock): string {

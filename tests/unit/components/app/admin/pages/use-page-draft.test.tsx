@@ -8,12 +8,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  draftsKept,
-  SAVE_AFTER_MS,
-  SAVE_GAP_MS,
-  usePageDraft,
-} from '@/components/app/admin/pages/use-page-draft';
+import { draftsKept, SAVE_AFTER_MS, SAVE_GAP_MS } from '@/components/app/admin/drafts/use-draft';
+import { usePageDraft } from '@/components/app/admin/pages/use-page-draft';
 import type { PageEditorView } from '@/lib/app/content/admin/page-editor';
 import { pageDefinition } from '@/lib/app/content/page-definitions';
 import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
@@ -93,6 +89,40 @@ describe('saving while typing', () => {
     put.mockResolvedValueOnce(ok(view('Three', 3)));
     await act(async () => void (await hook.result.current.flush()));
     expect(put.mock.calls).toEqual([['One'], ['Two'], ['Three']]);
+  });
+
+  it('sends the same words once, even if the server kept them differently', async () => {
+    const hook = start();
+    put.mockImplementation(() => Promise.resolve(ok(view('Kept another way'))));
+    await typeAndSend(hook, 'One');
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_GAP_MS));
+    expect(put.mock.calls).toEqual([['One']]);
+    expect(hook.result.current.status).toBe('saved');
+  });
+});
+
+describe('words that publishing would put right', () => {
+  const stored = { ...view(null), published: { ...HOME, headline: 'Dear [first name]' } };
+
+  it('can be published as they are, and looking at them saves nothing', async () => {
+    const looked = start(stored);
+    expect(looked.result.current.correctable).toBe(true);
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(false);
+    looked.unmount();
+    await settle();
+    expect(put).not.toHaveBeenCalled();
+
+    const hook = start(stored);
+    put.mockResolvedValueOnce(ok({ ...view('Dear {{first_name}}'), published: stored.published }));
+    await act(async () => void (await hook.result.current.flush()));
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.correctable).toBe(false);
+  });
+
+  it('is not said of words that are right', () => {
+    expect(start().result.current.correctable).toBe(false);
   });
 });
 

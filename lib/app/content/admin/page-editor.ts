@@ -27,6 +27,18 @@
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/api/errors';
 import { prisma } from '@/lib/db/client';
 import { executeTransaction } from '@/lib/db/utils';
+import {
+  deleteDraft,
+  draftMoved,
+  nothingToRestore,
+  PAGE_DRAFT,
+  requireDraft,
+  storedDraft,
+  writeDraft,
+  type Draft,
+  type DraftItem,
+  type DraftRef,
+} from '@/lib/app/content/admin/drafts';
 import { changedFieldsOf } from '@/lib/app/content/admin/keyed-import';
 import {
   editorEmails,
@@ -50,8 +62,6 @@ import {
   type StoredWords,
 } from '@/lib/app/content/page-words';
 
-const KIND = 'page';
-
 export interface PageSummary {
   id: string;
   /** When the published words last changed. */
@@ -59,19 +69,8 @@ export interface PageSummary {
   draft: { updatedAt: Date; editorEmail: string | null } | null;
 }
 
-/** The one draft a request read: a page's next draft has another id. */
-export interface PageDraftRef {
-  id: string;
-  version: number;
-}
-
-export interface PageDraft extends PageDraftRef {
-  words: StoredWords;
-  updatedAt: Date;
-  editorEmail: string | null;
-  /** The published words have changed since this draft was started. */
-  behind: boolean;
-}
+export type PageDraftRef = DraftRef;
+export type PageDraft = Draft<StoredWords>;
 
 export interface PageEditorView {
   id: string;
@@ -81,15 +80,11 @@ export interface PageEditorView {
   draft: PageDraft | null;
 }
 
-interface DraftRow {
-  id: string;
-  itemSlug: string;
-  body: unknown;
-  baseRevision: number;
-  version: number;
-  editorId: string | null;
-  updatedAt: Date;
-}
+const draftOf = (page: PageDefinition): DraftItem => ({
+  kind: PAGE_DRAFT,
+  id: page.id,
+  name: page.name,
+});
 
 export interface PageRevisionEntry extends RevisionEntry<StoredWords> {
   note: string | null;
@@ -107,10 +102,6 @@ async function storedPage(client: Tx | typeof prisma, page: PageDefinition) {
     throw new NotFoundError(`${page.name} has no words here. Run the seed or the migrations.`);
   }
   return { id: row.id, revision: row.revision, words: parsePageWords(row.slug, row.words) };
-}
-
-function storedDraft(client: Tx | typeof prisma, id: string): Promise<DraftRow | null> {
-  return client.appContentDraft.findFirst({ where: { kind: KIND, itemSlug: id } });
 }
 
 /**
@@ -141,18 +132,10 @@ function changedKeys(page: PageDefinition, before: StoredWords, after: StoredWor
   );
 }
 
-function draftMoved(page: PageDefinition): ConflictError {
-  return new ConflictError(
-    `The draft of ${page.name} has changed since you opened it, in another tab or by someone else, so nothing was saved. ` +
-      'Copy anything you want to keep, reload to see the latest words, and make your change again.',
-    { reason: 'draft_moved' }
-  );
-}
-
 async function toView(page: PageDefinition): Promise<PageEditorView> {
   const [stored, draft] = await Promise.all([
     storedPage(prisma, page),
-    storedDraft(prisma, page.id),
+    storedDraft(prisma, draftOf(page)),
   ]);
   const emails = await editorEmails([draft?.editorId ?? null]);
   return {
@@ -174,7 +157,7 @@ async function toView(page: PageDefinition): Promise<PageEditorView> {
 export async function listPages(): Promise<PageSummary[]> {
   const [rows, drafts] = await Promise.all([
     prisma.appPage.findMany(),
-    prisma.appContentDraft.findMany({ where: { kind: KIND } }),
+    prisma.appContentDraft.findMany({ where: { kind: PAGE_DRAFT } }),
   ]);
   const emails = await editorEmails(drafts.map((draft) => draft.editorId));
   return PAGE_DEFINITIONS.flatMap(({ id }) => {
@@ -206,15 +189,7 @@ export async function getDraftWords(id: string): Promise<StoredWords> {
   return view.draft?.words ?? view.published;
 }
 
-/** Delete the draft that was read, or refuse because it has moved. */
-async function deleteDraft(tx: Tx, page: PageDefinition, read: PageDraftRef): Promise<void> {
-  const { count } = await tx.appContentDraft.deleteMany({
-    where: { kind: KIND, itemSlug: page.id, id: read.id, version: read.version },
-  });
-  if (count !== 1) throw draftMoved(page);
-}
-
-async function writeDraft(
+function keepDraft(
   tx: Tx,
   page: PageDefinition,
   stored: { revision: number; words: StoredWords },
@@ -222,27 +197,13 @@ async function writeDraft(
   read: PageDraftRef | null,
   editorId: string
 ): Promise<void> {
-  if (changedKeys(page, stored.words, words).length === 0) {
-    if (read !== null) await deleteDraft(tx, page, read);
-    else if (await storedDraft(tx, page.id)) throw draftMoved(page);
-    return;
-  }
-  if (read === null) {
-    // `skipDuplicates`, so losing a race to create is a refusal and not a 500.
-    const { count } = await tx.appContentDraft.createMany({
-      data: [
-        { kind: KIND, itemSlug: page.id, body: words, baseRevision: stored.revision, editorId },
-      ],
-      skipDuplicates: true,
-    });
-    if (count !== 1) throw draftMoved(page);
-    return;
-  }
-  const { count } = await tx.appContentDraft.updateMany({
-    where: { kind: KIND, itemSlug: page.id, id: read.id, version: read.version },
-    data: { body: words, version: read.version + 1, editorId },
+  return writeDraft(tx, draftOf(page), {
+    body: words,
+    unchanged: changedKeys(page, stored.words, words).length === 0,
+    baseRevision: stored.revision,
+    read,
+    editorId,
   });
-  if (count !== 1) throw draftMoved(page);
 }
 
 /** Keep these words as the page's draft. Nothing a visitor sees changes. */
@@ -264,7 +225,7 @@ export async function savePageDraft(
     if (read.draft === null && stored.revision !== read.revisionRead) {
       throw revisionMoved(page.name, stored.revision, read.revisionRead);
     }
-    await writeDraft(tx, page, stored, tidyPageWords(page, words), read.draft, editorId);
+    await keepDraft(tx, page, stored, tidyPageWords(page, words), read.draft, editorId);
   });
   return toView(page);
 }
@@ -276,8 +237,8 @@ export async function discardPageDraft(
 ): Promise<{ view: PageEditorView; changed: string[] }> {
   const page = requirePage(id);
   const { draft, published } = await toView(page);
-  if (!draft) throw draftMoved(page);
-  await executeTransaction((tx) => deleteDraft(tx, page, read));
+  if (!draft) throw draftMoved(draftOf(page));
+  await executeTransaction((tx) => deleteDraft(tx, draftOf(page), read));
   return { view: await toView(page), changed: changedKeys(page, published, draft.words) };
 }
 
@@ -303,11 +264,7 @@ export async function publishPageDraft(
     if (stored.revision !== read.revisionRead) {
       throw revisionMoved(page.name, stored.revision, read.revisionRead);
     }
-    const draft = await storedDraft(tx, page.id);
-    if (!draft || draft.id !== read.draft.id || draft.version !== read.draft.version) {
-      throw draftMoved(page);
-    }
-
+    const draft = await requireDraft(tx, draftOf(page), read.draft);
     const words = tidyPageWords(page, onCurrentFields(page, draft.body, stored.words));
     const problems = wordProblems(page, words);
     if (problems.length > 0) {
@@ -347,7 +304,7 @@ export async function publishPageDraft(
         editorId,
       },
     });
-    await deleteDraft(tx, page, read.draft);
+    await deleteDraft(tx, draftOf(page), read.draft);
     return { changed, changes: toChanges(stored.words, words, changed) };
   });
   return { view: await toView(page), ...outcome };
@@ -365,7 +322,12 @@ export async function listPageHistory(id: string): Promise<PageRevisionEntry[]> 
   return entries.map((entry) => ({ ...entry, note: notes.get(entry.revision) ?? null }));
 }
 
-/** Put an old version's words into the draft, to be reviewed and published. */
+/**
+ * Put an old version's words into the draft, to be reviewed and published.
+ *
+ * @throws ConflictError when they are the published words: writing those would
+ *   delete the draft, and whatever anyone had in it.
+ */
 export async function restorePageVersion(
   id: string,
   revision: number,
@@ -377,9 +339,11 @@ export async function restorePageVersion(
     const stored = await storedPage(tx, page);
     const old = await tx.appPageRevision.findFirst({ where: { pageId: stored.id, revision } });
     if (!old) throw new NotFoundError(`${page.name} has no version ${revision}.`);
-    const words = onCurrentFields(page, old.words, stored.words);
-    await writeDraft(tx, page, stored, words, read, editorId);
-    return changedKeys(page, stored.words, words);
+    const words = tidyPageWords(page, onCurrentFields(page, old.words, stored.words));
+    const changed = changedKeys(page, stored.words, words);
+    if (changed.length === 0) throw await nothingToRestore(tx, draftOf(page), read, revision);
+    await keepDraft(tx, page, stored, words, read, editorId);
+    return changed;
   });
   return { view: await toView(page), changed };
 }

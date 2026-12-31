@@ -283,6 +283,7 @@ function matches(row: Row, where: Where | undefined, spec: ModelSpec): boolean {
       if ('startsWith' in test) {
         return typeof row[field] === 'string' && row[field].startsWith(test.startsWith as string);
       }
+      if ('gt' in test) return (row[field] as number) > (test.gt as number);
       if ('not' in test) return !same(row[field], test.not);
     }
     return same(row[field], condition);

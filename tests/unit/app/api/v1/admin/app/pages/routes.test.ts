@@ -389,6 +389,28 @@ describe('restoring', () => {
     expect((await getPage()).revision).toBe(3);
   });
 
+  it('refuses to restore what is published already, and leaves the draft alone', async () => {
+    const { words } = db.current!.rows('appPageRevision').find((row) => row.pageSlug === 'home')!;
+    const { headline, ...others } = words as Record<string, string>;
+    // Only tidying tells it from the published words.
+    await change(
+      'appPageRevision',
+      { pageSlug: 'home' },
+      { words: { ...others, headline: ` ${headline} ` } }
+    );
+    await saveWords({ headline: 'Ours' }, null);
+    const { draft } = await getPage();
+    const refused = await answer(
+      await restore(
+        req('POST', '/home/restore', { revision: 1, draft: await draftAt(1) }),
+        of('home')
+      )
+    );
+    expect(refused.status).toBe(409);
+    expect(refused.error?.details?.reason).toBe('nothing_to_restore');
+    expect((await getPage()).draft).toEqual(draft);
+  });
+
   it('fills a field added since with the published words', async () => {
     const version = db.current!.rows('appPageRevision').find((row) => row.pageSlug === 'home')!;
     const { quote: _gone, ...older } = version.words as Record<string, string>;

@@ -15,7 +15,7 @@ import {
   splitParagraph,
   writeField,
 } from '@/components/app/admin/pages/page-dom';
-import { diffWords } from '@/components/app/admin/pages/word-diff';
+import { diffWords } from '@/components/app/admin/drafts/word-diff';
 
 const INTRO = { key: 'intro', shape: 'text' } as const;
 

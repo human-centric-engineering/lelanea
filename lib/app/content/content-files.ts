@@ -40,6 +40,7 @@ import type {
   FoundationalDocumentDetail,
   FoundationalSeed,
 } from '@/lib/app/content/document-view';
+import { documentPlaceholders, withBlockMergeFields } from '@/lib/app/content/document-words';
 import {
   storedPhasesSchema,
   storedPhaseTiersSchema,
@@ -90,6 +91,10 @@ function fileCarriesSections(file: FoundationalDocumentsFile): boolean {
  *
  * Every document takes its own `version` where the file gives one, and the
  * collection's otherwise, which is what the gate enforced before t-86.
+ *
+ * The file's own `placeholders` are ignored: they are worked out from the words
+ * (t-201), so importing an export from before then cannot bring back a list that
+ * does not match, or a `[First Name]` nobody fills in.
  */
 export function foundationalSeedFromFile(
   file: FoundationalDocumentsFile,
@@ -117,6 +122,7 @@ export function foundationalSeedFromFile(
     // every document is suggested exactly once.
     documents: collection.suggestedOrder.map((id, position) => {
       const document = byId.get(id)!;
+      const blocks = withBlockMergeFields(blocksOf(document.id, document.blocks));
       return {
         id: document.id,
         position,
@@ -125,10 +131,10 @@ export function foundationalSeedFromFile(
         category: document.category,
         surface: document.surface,
         requiresAcknowledgement: document.requiresAcknowledgement ?? false,
-        placeholders: [...(document.placeholders ?? [])],
+        placeholders: documentPlaceholders(blocks),
         renderStyle: document.renderStyle ?? null,
         renderNote: document.renderNote ?? null,
-        blocks: blocksOf(document.id, document.blocks),
+        blocks,
         version: document.version ?? collection.version,
         locale: collection.locale,
       };

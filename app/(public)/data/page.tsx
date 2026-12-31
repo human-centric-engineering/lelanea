@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { AuthoredBlocks, InlineText } from '@/components/app/content/authored-document';
+import {
+  applyFirstName,
+  AuthoredBlocks,
+  InlineText,
+} from '@/components/app/content/authored-document';
 import { PageText } from '@/components/app/content/page-text';
 import { DataPromises } from '@/components/app/site/data-promises';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
@@ -264,7 +268,7 @@ export default async function DataPage({ searchParams }: { searchParams?: PageSe
                 <li key={line} className={styles.listRow}>
                   <CrossIcon />
                   <span>
-                    <InlineText text={line} />
+                    <InlineText text={applyFirstName(line, null)} />
                   </span>
                 </li>
               ))}
@@ -285,7 +289,7 @@ export default async function DataPage({ searchParams }: { searchParams?: PageSe
           <div className="text-muted-foreground mt-3 text-[15px]">
             {isNotNote.map((line, index) => (
               <p key={index} className="mb-3 last:mb-0">
-                <InlineText text={line} />
+                <InlineText text={applyFirstName(line, null)} />
               </p>
             ))}
           </div>
@@ -332,7 +336,7 @@ export default async function DataPage({ searchParams }: { searchParams?: PageSe
           <div>
             <Eyebrow as="p">coaching and therapy</Eyebrow>
             <h2 className="brand-display mt-[14px] text-[clamp(28px,3.1vw,38px)]">
-              {coachingHeading}
+              <InlineText text={applyFirstName(coachingHeading, null)} />
             </h2>
           </div>
           <AuthoredBlocks

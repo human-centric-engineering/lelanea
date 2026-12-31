@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 
 import { InlineText } from '@/components/app/content/authored-document';
+import { linesOf } from '@/lib/app/content/page-definitions';
 
 /**
  * One paragraph of a page's own words (f-page-editor t-199): `**bold**` as the
@@ -11,7 +12,7 @@ import { InlineText } from '@/components/app/content/authored-document';
  * email client too.
  */
 export function PageText({ text }: { text: string }): React.ReactNode {
-  return text.split('\n').map((line, index) => (
+  return linesOf(text).map((line, index) => (
     <Fragment key={index}>
       {index > 0 && <br />}
       <InlineText text={line} />

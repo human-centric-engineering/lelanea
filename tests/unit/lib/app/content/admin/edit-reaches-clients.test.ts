@@ -93,6 +93,12 @@ import type { DocumentEdit } from '@/lib/app/content/admin/validation';
 
 const EDITOR = 'admin-editor-id';
 const MEMBER = 'member-id';
+/** A document write as the admin, against the revision read. */
+const by = (revisionRead: number, askAgain = false) => ({
+  revisionRead,
+  askAgain,
+  editorId: EDITOR,
+});
 const EMAIL_PROPS = {
   name: 'Ada',
   email: 'ada@example.com',
@@ -140,7 +146,6 @@ async function editOf(id: string): Promise<{ edit: DocumentEdit; revision: numbe
       subtitle: document.subtitle,
       category: document.category,
       surface: document.surface,
-      placeholders: [...document.placeholders],
       renderStyle: document.renderStyle,
       renderNote: document.renderNote,
       blocks: document.blocks.map((block) => ({ ...block })),
@@ -167,7 +172,7 @@ describe('documents', () => {
     const at = firstParagraph(edit.blocks);
     edit.blocks[at] = { ...edit.blocks[at], type: 'paragraph', text: 'Edited in the admin.' };
 
-    const result = await updateDocument('the_mission', edit, revision, EDITOR);
+    const result = await updateDocument('the_mission', edit, by(revision));
     const after = await documentFromApi('the_mission');
 
     expect(result.changed).toEqual(['blocks']);
@@ -182,7 +187,7 @@ describe('documents', () => {
     edit.title = 'The Mission, edited';
     mirror.reconcileKnowledgeMirror.mockClear();
 
-    await updateDocument('the_mission', edit, revision, EDITOR);
+    await updateDocument('the_mission', edit, by(revision));
 
     const revisions = db
       .current!.rows('appFoundationalDocumentRevision')
@@ -223,17 +228,17 @@ describe('documents', () => {
       return settled;
     });
 
-    await updateDocument('the_mission', { ...edit, title: 'Mine' }, revision, EDITOR);
+    await updateDocument('the_mission', { ...edit, title: 'Mine' }, by(revision));
 
     expect(mirror.reconcileKnowledgeMirror).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a save made against a revision someone else has moved on from', async () => {
     const { edit, revision } = await editOf('the_mission');
-    await updateDocument('the_mission', { ...edit, title: 'First' }, revision, EDITOR);
+    await updateDocument('the_mission', { ...edit, title: 'First' }, by(revision));
 
     await expect(
-      updateDocument('the_mission', { ...edit, title: 'Second' }, revision, EDITOR)
+      updateDocument('the_mission', { ...edit, title: 'Second' }, by(revision))
     ).rejects.toMatchObject({
       status: 409,
       details: { reason: 'revision_moved' },
@@ -244,7 +249,7 @@ describe('documents', () => {
   it('a save that changes nothing writes nothing', async () => {
     const { edit, revision } = await editOf('the_mission');
     const before = db.current!.fingerprint();
-    const result = await updateDocument('the_mission', edit, revision, EDITOR);
+    const result = await updateDocument('the_mission', edit, by(revision));
     expect(result.changed).toEqual([]);
     expect(db.current!.fingerprint()).toBe(before);
   });
@@ -256,7 +261,7 @@ describe('documents', () => {
     );
 
     await expect(
-      updateDocument('disclaimer', { ...edit, blocks: unkeyed }, revision, EDITOR)
+      updateDocument('disclaimer', { ...edit, blocks: unkeyed }, by(revision))
     ).rejects.toMatchObject({
       status: 409,
       message: expect.stringContaining('the data page'),
@@ -285,7 +290,7 @@ describe('documents', () => {
       { type: 'heading', level: 2, text: 'A new opening', section: 'invitation' },
       { type: 'paragraph', text: 'Rewritten in the admin.', section: 'welcome' },
     ];
-    await updateDocument('the_initiation', edit, revision, EDITOR);
+    await updateDocument('the_initiation', edit, by(revision));
 
     expect(JSON.stringify((await documentFromApi('the_initiation')).data)).toContain(
       'Rewritten in the admin.'
@@ -303,7 +308,7 @@ describe('documents', () => {
       text: 'Welcome, {{first_name}}. Edited.',
     };
 
-    await updateDocument('the_initiation', edit, revision, EDITOR);
+    await updateDocument('the_initiation', edit, by(revision));
     const document = (await documentFromApi('the_initiation')).data.document as {
       blocks: unknown[];
       renderStyle: string;
@@ -337,7 +342,7 @@ describe('the acknowledgement gate', () => {
 
     const at = firstParagraph(edit.blocks);
     edit.blocks[at] = { ...edit.blocks[at], type: 'paragraph', text: 'A reworded clause.' };
-    const result = await updateDocument('disclaimer', edit, revision, EDITOR);
+    const result = await updateDocument('disclaimer', edit, by(revision, true));
 
     expect(result.mintedVersion).toBe('1.2');
     expect((await documentFromApi('disclaimer')).data.document).toMatchObject({ version: '1.2' });
@@ -351,8 +356,7 @@ describe('the acknowledgement gate', () => {
     const result = await updateDocument(
       'terms_of_use',
       { ...edit, surface: 'terms_page' },
-      revision,
-      EDITOR
+      by(revision)
     );
     expect(result.mintedVersion).toBeNull();
     expect(result.document.version).toBe(edit.version);
@@ -363,16 +367,14 @@ describe('the acknowledgement gate', () => {
     const edited = await updateDocument(
       'terms_of_use',
       { ...edit, title: 'Terms, edited' },
-      revision,
-      EDITOR
+      by(revision, true)
     );
     expect(edited.mintedVersion).toBe('1.2');
 
     const restored = await restoreDocumentRevision(
       'terms_of_use',
       1,
-      edited.document.revision,
-      EDITOR
+      by(edited.document.revision, true)
     );
 
     expect(restored.document).toMatchObject({ title: edit.title, version: '1.3', revision: 3 });

@@ -54,7 +54,12 @@ export interface PageDefinition {
   path?: string;
   fields: readonly PageField[];
   /** Words this page shows and does not own, and which content collection edits them. */
-  borrows: readonly { what: string; collection: 'documents' | 'journey' }[];
+  borrows: readonly {
+    what: string;
+    collection: 'documents' | 'journey';
+    /** The one document it shows, by id. */
+    document?: string;
+  }[];
 }
 
 const line = (key: string, label: string, room: number, offPage?: string): PageField => ({
@@ -125,6 +130,7 @@ export const PAGE_DEFINITIONS = [
       {
         what: 'The Disclaimer: what Lelanea is, what it is not, coaching, and crisis help',
         collection: 'documents',
+        document: 'disclaimer',
       },
     ],
   },
@@ -163,10 +169,36 @@ export function pageDefinition(id: string): PageDefinition | undefined {
   return PAGE_DEFINITIONS.find((page) => page.id === id);
 }
 
-/** A `text` field's paragraphs: a blank line starts a new one. */
+const PARAGRAPH_BREAK = /\n[^\S\n]*\n\s*/;
+
+/**
+ * Words' paragraphs: a blank line starts a new one, and bold running across it
+ * goes on in the next.
+ */
 export function paragraphsOf(words: string): string[] {
-  return words
-    .split(/\n[^\S\n]*\n\s*/)
+  return boldWithin(words, PARAGRAPH_BREAK, '\n\n')
+    .split(PARAGRAPH_BREAK)
     .map((paragraph) => paragraph.trim())
     .filter((paragraph) => paragraph !== '');
+}
+
+/** One paragraph's lines, with bold running across a line break going on in the next. */
+export function linesOf(paragraph: string): string[] {
+  return boldWithin(paragraph, /\n/, '\n').split('\n');
+}
+
+/**
+ * Bold is drawn within one paragraph or line, so a pair of `**` with a break
+ * between them would show as asterisks. Each side of the break gets its own.
+ *
+ * Words must touch the inside of both markers. Any other `**`, such as a
+ * footnote's, is only asterisks and stays as typed.
+ */
+function boldWithin(text: string, breaks: RegExp, join: string): string {
+  return text.replace(/\*\*(?=\S)([^*]+)(?<=\S)\*\*/g, (_pair, inside: string) =>
+    inside
+      .split(breaks)
+      .map((piece) => (piece.trim() === '' ? piece : `**${piece.trim()}**`))
+      .join(join)
+  );
 }
