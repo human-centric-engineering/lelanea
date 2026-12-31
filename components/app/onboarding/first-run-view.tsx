@@ -1,22 +1,23 @@
 import type * as React from 'react';
 
-import { AuthoredBlocks, CATEGORY_LABEL } from '@/components/app/content/authored-document';
 import { FirstRun, type FirstRunStep } from '@/components/app/onboarding/first-run';
+import { loadHeart } from '@/components/app/onboarding/heart-view';
 import { loadInvitation } from '@/components/app/onboarding/invitation-view';
 import { getShownWords } from '@/lib/app/content/page-preview';
-import { requireDocument } from '@/lib/app/content/sections';
 import { firstNameFrom } from '@/lib/app/onboarding/first-name';
-import {
-  isOnboardingRead,
-  type FirstRunBeat,
-  type OnboardingRead,
-} from '@/lib/app/onboarding/first-run';
+import type { FirstRunBeat } from '@/lib/app/onboarding/first-run';
 import { logger } from '@/lib/logging';
 
-function readIdOf(beat: FirstRunBeat): OnboardingRead | null {
-  if (beat === 'initiation') return null;
-  const id = beat.slice('read:'.length);
-  return isOnboardingRead(id) ? id : null;
+async function loadStep(beat: FirstRunBeat, firstName: string | null): Promise<FirstRunStep> {
+  switch (beat) {
+    case 'initiation':
+      return {
+        beat,
+        invitation: await loadInvitation(await getShownWords('invitation'), firstName),
+      };
+    case 'heart':
+      return { beat, heart: await loadHeart(await getShownWords('heart'), firstName) };
+  }
 }
 
 /**
@@ -31,7 +32,7 @@ function readIdOf(beat: FirstRunBeat): OnboardingRead | null {
  * blank name, or the platform's `'User'` stand-in, is no name, and
  * `applyFirstName` closes the sentence over the gap.
  *
- * If a document or the Invitation's words cannot be read (an unseeded database, a row that fails
+ * If a document or a stage's words cannot be read (an unseeded database, a row that fails
  * validation), this logs and renders nothing, leaving the conversation. A
  * welcome that cannot be shown must not become an error page over the shell,
  * and nothing is recorded, so it is shown on a later entry.
@@ -52,32 +53,7 @@ export async function FirstRunView({
 
   let steps: FirstRunStep[];
   try {
-    steps = await Promise.all(
-      pending.map(async (beat): Promise<FirstRunStep> => {
-        const readId = readIdOf(beat);
-        if (readId === null) {
-          return {
-            beat: 'initiation',
-            invitation: await loadInvitation(await getShownWords('invitation'), firstName),
-          };
-        }
-        const doc = await requireDocument(readId);
-        return {
-          beat: `read:${readId}`,
-          eyebrow: CATEGORY_LABEL[doc.category],
-          title: doc.title,
-          subtitle: doc.subtitle,
-          body: (
-            <AuthoredBlocks
-              blocks={doc.blocks}
-              renderStyle={doc.renderStyle}
-              firstName={firstName}
-              baseLevel={2}
-            />
-          ),
-        };
-      })
-    );
+    steps = await Promise.all(pending.map((beat) => loadStep(beat, firstName)));
   } catch (error) {
     logger.error('First-run sequence could not be loaded', error, { pending });
     // Not `children`: the questions come after the welcome, never instead of it.

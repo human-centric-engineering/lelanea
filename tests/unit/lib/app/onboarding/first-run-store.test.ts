@@ -27,7 +27,13 @@ vi.mock('@/lib/framework/facilitation/journey/progress', () => ({
 }));
 
 import { JOURNEY_MAP_SLUG, ONBOARDING_NODE_KEY } from '@/lib/app/journey/map-definition';
-import { FIRST_RUN_BEATS, pendingBeats } from '@/lib/app/onboarding/first-run';
+import {
+  FIRST_RUN_BEATS,
+  NOTHING_RECORDED,
+  offeredKeyFor,
+  ONBOARDING_READS,
+  pendingBeats,
+} from '@/lib/app/onboarding/first-run';
 import { getFirstRunProgress, recordFirstRunBeat } from '@/lib/app/onboarding/first-run-store';
 
 const USER = 'user_1';
@@ -67,26 +73,26 @@ describe('recordFirstRunBeat', () => {
     expect(pendingBeats((await getFirstRunProgress(USER))!)).toEqual(FIRST_RUN_BEATS);
 
     await recordFirstRunBeat(USER, 'initiation');
-    await recordFirstRunBeat(USER, 'read:the_heart_behind_lelanea');
-
     // A reload reads the ledger again from scratch.
-    expect(pendingBeats((await getFirstRunProgress(USER))!)).toEqual([
-      'read:the_mission',
-      'read:about_the_creator',
-      'read:the_lineage_of_lelanea',
-    ]);
+    expect(pendingBeats((await getFirstRunProgress(USER))!)).toEqual(['heart']);
 
-    for (const beat of FIRST_RUN_BEATS.slice(2)) await recordFirstRunBeat(USER, beat);
+    await recordFirstRunBeat(USER, 'heart');
     expect(pendingBeats((await getFirstRunProgress(USER))!)).toEqual([]);
   });
 
-  it('records a beat once, keeping the time it was first recorded', async () => {
-    await recordFirstRunBeat(USER, 'read:the_mission');
-    const first = node.progress?.['read_offered_at:the_mission'];
+  it('writes nothing for someone the old steps already offered all four', async () => {
+    node.progress = Object.fromEntries(ONBOARDING_READS.map((read) => [offeredKeyFor(read), 't']));
+    await expect(recordFirstRunBeat(USER, 'heart')).resolves.toBe('already');
+    expect(mocks.recordNodeProgress).not.toHaveBeenCalled();
+  });
 
-    await expect(recordFirstRunBeat(USER, 'read:the_mission')).resolves.toBe('already');
+  it('records a beat once, keeping the time it was first recorded', async () => {
+    await recordFirstRunBeat(USER, 'heart');
+    const first = node.progress?.heart_shown_at;
+
+    await expect(recordFirstRunBeat(USER, 'heart')).resolves.toBe('already');
     expect(mocks.recordNodeProgress).toHaveBeenCalledTimes(1);
-    expect(node.progress?.['read_offered_at:the_mission']).toBe(first);
+    expect(node.progress?.heart_shown_at).toBe(first);
   });
 
   it('keeps what else the module has recorded on the node', async () => {
@@ -112,19 +118,13 @@ describe('recordFirstRunBeat', () => {
 describe('getFirstRunProgress', () => {
   it('is nothing recorded for someone with no journey yet', async () => {
     mocks.getJourney.mockResolvedValue(null);
-    await expect(getFirstRunProgress(USER)).resolves.toEqual({
-      initiationShown: false,
-      readsOffered: [],
-    });
+    await expect(getFirstRunProgress(USER)).resolves.toEqual(NOTHING_RECORDED);
     expect(mocks.getNodeStates).not.toHaveBeenCalled();
   });
 
   it('is nothing recorded when onboarding has no node state', async () => {
     mocks.getNodeStates.mockResolvedValue([]);
-    await expect(getFirstRunProgress(USER)).resolves.toEqual({
-      initiationShown: false,
-      readsOffered: [],
-    });
+    await expect(getFirstRunProgress(USER)).resolves.toEqual(NOTHING_RECORDED);
   });
 
   it('reads the person’s own journey, as them', async () => {

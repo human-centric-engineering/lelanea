@@ -65,10 +65,35 @@ const migration = (name: string) =>
 const quoted = (sql: string, tag: string) =>
   new RegExp(`\\$${tag}\\$([\\s\\S]*)\\$${tag}\\$`).exec(sql)?.[1] ?? '';
 
+describe('the Heart page’s words', () => {
+  it('say what Lelañea’s layout and the owner’s rulings say', () => {
+    expect(words('heart')).toEqual({
+      eyebrow: 'The Foundations',
+      headline: 'The Heart Behind Lelanea',
+      tagline: 'Every creation begins with an intention.',
+      intro: 'Explore the philosophy, people, and wisdom that have shaped this experience.',
+      intention_title: 'The Intention',
+      intention_line: 'The understanding from which Lelanea emerged.',
+      mission_title: 'The Mission',
+      mission_line: 'What we aspire to cultivate.',
+      guide_title: 'Meet Your Guide',
+      guide_line: 'The experiences and work behind Lelanea.',
+      lineage_title: 'The Lineage of Lelanea',
+      lineage_line: 'The wisdom that informs our exploration.',
+      disclaimer_link: 'Disclaimer',
+      terms_link: 'Terms of use',
+      button: 'Begin your self-exploration',
+      resources_note: 'These readings are always available to you in Resources.',
+      close_piece: 'Back',
+    });
+  });
+});
+
 describe('the data migrations', () => {
   const sql = migration('20261230120100_app_page_words_data');
   const screensSql = migration('20261231110000_app_screen_words');
   const invitationSql = migration('20270101100000_app_invitation_words');
+  const heartSql = migration('20270101110000_app_heart_words');
   const greetingSql = migration('20261230140000_app_welcome_email_greeting');
 
   it('leave an existing database with exactly what the seed writes', () => {
@@ -87,8 +112,11 @@ describe('the data migrations', () => {
     const invitation = JSON.parse(quoted(invitationSql, 't205')) as typeof embedded;
     expect(invitation.map((page) => page.id)).toEqual(['invitation']);
 
+    const heart = JSON.parse(quoted(heartSql, 't206')) as typeof embedded;
+    expect(heart.map((page) => page.id)).toEqual(['heart']);
+
     const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
-    expect([...embedded, ...screens, ...invitation].sort(byId)).toEqual(
+    expect([...embedded, ...screens, ...invitation, ...heart].sort(byId)).toEqual(
       buildPagesSeed().sort(byId)
     );
   });
@@ -96,6 +124,7 @@ describe('the data migrations', () => {
   it.each([
     ['App screens', screensSql],
     ['the Invitation', invitationSql],
+    ['the Heart page', heartSql],
   ])('add %s only where missing, and leave a fresh database to the seed', (_what, added) => {
     expect(added).toContain("set_config('app.bypass_rls', 'on', true)");
     // An org with no pages gets none: a row here would make the seed skip the rest.
@@ -110,13 +139,14 @@ describe('the data migrations', () => {
     ]);
   });
 
-  it('adds the Invitation last, and never names the welcome statement’s tables', () => {
+  it('add the introduction last, and never name the tables Lelañea’s documents are in', () => {
     // It fills only an org that already has pages, so it must run after they are written.
     expect('20270101100000_app_invitation_words' > '20261231110000_app_screen_words').toBe(true);
-    // The welcome statement is Lelañea's. This names no table it is kept in.
-    expect(invitationSql.replace(/^--.*$/gm, '')).not.toMatch(
-      /app_foundational_document|app_document/
-    );
+    expect('20270101110000_app_heart_words' > '20270101100000_app_invitation_words').toBe(true);
+    // The documents are Lelañea's. These name no table one is kept in.
+    for (const added of [invitationSql, heartSql]) {
+      expect(added.replace(/^--.*$/gm, '')).not.toMatch(/app_foundational_document|app_document/);
+    }
   });
 
   it('greet people in the rewritten welcome statement, leaving an edited row alone', () => {

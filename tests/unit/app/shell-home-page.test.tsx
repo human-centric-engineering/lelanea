@@ -61,7 +61,7 @@ vi.mock('@/components/app/onboarding/discovery-view', () => ({
 }));
 
 import ShellHomePage from '@/app/(lelanea)/app/page';
-import { ONBOARDING_READS } from '@/lib/app/onboarding/first-run';
+import { NOTHING_RECORDED } from '@/lib/app/onboarding/first-run';
 
 async function renderPage() {
   return render(await ShellHomePage());
@@ -70,7 +70,7 @@ async function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getServerSession.mockResolvedValue({ user: { id: 'user_1', name: 'Maya Reyes' } });
-  mocks.getFirstRunProgress.mockResolvedValue({ initiationShown: false, readsOffered: [] });
+  mocks.getFirstRunProgress.mockResolvedValue(NOTHING_RECORDED);
   mocks.getDiscoveryState.mockResolvedValue(DISCOVERY);
 });
 
@@ -81,21 +81,16 @@ describe('the shell clean view', () => {
   it('is the first run for someone who has not been welcomed, with their name', async () => {
     const { getByTestId } = await renderPage();
     const view = getByTestId('first-run-view');
-    expect(getByTestId('pending')).toHaveTextContent('initiation read:the_heart_behind_lelanea');
+    expect(getByTestId('pending')).toHaveTextContent('initiation heart');
     expect(view).toHaveAttribute('data-user-name', 'Maya Reyes');
     expect(view).toHaveAttribute('data-user-id', 'user_1');
     expect(mocks.getFirstRunProgress).toHaveBeenCalledWith('user_1');
   });
 
   it('resumes where the person left off', async () => {
-    mocks.getFirstRunProgress.mockResolvedValue({
-      initiationShown: true,
-      readsOffered: ['the_heart_behind_lelanea', 'the_mission'],
-    });
+    mocks.getFirstRunProgress.mockResolvedValue({ initiation: true, heart: false });
     const { getByTestId } = await renderPage();
-    expect(getByTestId('pending').textContent).toBe(
-      'read:about_the_creator read:the_lineage_of_lelanea'
-    );
+    expect(getByTestId('pending').textContent).toBe('heart');
   });
 
   it('hands the first run the discovery questions to follow its last beat (t-104)', async () => {
@@ -109,20 +104,14 @@ describe('the shell clean view', () => {
   });
 
   it('is the discovery questions once every beat is behind the person (t-104)', async () => {
-    mocks.getFirstRunProgress.mockResolvedValue({
-      initiationShown: true,
-      readsOffered: [...ONBOARDING_READS],
-    });
+    mocks.getFirstRunProgress.mockResolvedValue({ initiation: true, heart: true });
     const { getByTestId, queryByTestId } = await renderPage();
     expect(queryByTestId('first-run-view')).toBeNull();
     expect(getByTestId('discovery-view')).toHaveTextContent(JSON.stringify(DISCOVERY));
   });
 
-  it('renders nothing when the reads are behind the person and the questions cannot be read', async () => {
-    mocks.getFirstRunProgress.mockResolvedValue({
-      initiationShown: true,
-      readsOffered: [...ONBOARDING_READS],
-    });
+  it('renders nothing when the first run is behind the person and the questions cannot be read', async () => {
+    mocks.getFirstRunProgress.mockResolvedValue({ initiation: true, heart: true });
     mocks.getDiscoveryState.mockResolvedValue(null);
     const { container } = await renderPage();
     expect(container.firstChild).toBeNull();

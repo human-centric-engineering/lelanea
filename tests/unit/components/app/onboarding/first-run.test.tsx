@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
 /**
- * The first-run sequence: the Invitation (t-205), then each read offered in turn
- * (t-103), each skippable, each recorded as the person moves past it.
+ * The first-run sequence: the Invitation (t-205), then the Heart Behind Lelanea
+ * (t-206), each recorded as the person moves past it. What the Heart page does
+ * with its pieces is `heart.test.tsx`.
  *
  * `FirstRunView` renders with her real documents, served as the seed stores
  * them, so the greeting asserted is the authored one. The API client is
@@ -44,11 +45,7 @@ vi.mock('@/components/app/ui/consent-clearance', () => ({
   useConsentBannerClearance: () => clearance.current,
 }));
 
-import {
-  FIRST_RUN_COPY,
-  FIRST_RUN_ROUTE,
-  forgetPassedBeats,
-} from '@/components/app/onboarding/first-run';
+import { FIRST_RUN_ROUTE, forgetPassedBeats } from '@/components/app/onboarding/first-run';
 import { FirstRunView } from '@/components/app/onboarding/first-run-view';
 import { fakePageStore } from '@/tests/helpers/app/content-stores';
 import * as sections from '@/lib/app/content/sections';
@@ -138,7 +135,7 @@ describe('the Invitation', () => {
 
   it('leaves the narration playing when the statement opens, and stops it on moving on', async () => {
     const user = userEvent.setup();
-    const { container } = await renderView('Maya', ['initiation', 'read:the_mission']);
+    const { container } = await renderView('Maya', ['initiation', 'heart']);
     await user.click(screen.getByRole('button', { name: 'Play A personal welcome' }));
     await user.click(screen.getByRole('button', { name: OPEN }));
     expect(container.querySelector('audio')!.paused).toBe(false);
@@ -158,73 +155,69 @@ describe('the Invitation', () => {
   });
 });
 
-describe('the reads, in sequence', () => {
-  it('follows the Invitation with each read, in order, and records each as it is passed', async () => {
+const BEGIN_HEART = 'Begin your self-exploration';
+const heartHeading = () =>
+  screen.queryByRole('heading', { level: 1, name: 'The Heart Behind Lelanea' });
+
+describe('the Heart page, in sequence', () => {
+  it('follows the Invitation, with focus on its heading, and the questions follow it', async () => {
     const user = userEvent.setup();
-    await renderView('Maya');
+    const element = await FirstRunView({
+      userId: 'user_1',
+      pending: FIRST_RUN_BEATS,
+      userName: 'Maya',
+      children: <p>The questions</p>,
+    });
+    render(<>{element}</>);
+    expect(heartHeading()).toBeNull();
 
     await user.click(screen.getByRole('button', { name: BEGIN }));
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'The Heart Behind Lelanea' })
-    ).toHaveFocus();
+    expect(heartHeading()).toHaveFocus();
+    expect(screen.getByText('Stage 2 of 3')).toBeInTheDocument();
+    expect(screen.queryByText('The questions')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: FIRST_RUN_COPY.skip }));
-    expect(screen.getByRole('heading', { level: 1, name: 'The Mission' })).toBeInTheDocument();
+    // Nothing opened, and it moves on.
+    await user.click(screen.getByRole('button', { name: BEGIN_HEART }));
+    expect(screen.getByText('The questions')).toBeInTheDocument();
+    expect(heartHeading()).toBeNull();
+    expect(recorded()).toEqual(['initiation', 'heart']);
+  });
 
-    await user.click(screen.getByRole('button', { name: FIRST_RUN_COPY.skip }));
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'About the Creator' })
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: FIRST_RUN_COPY.skip }));
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'The Lineage of Lelanea' })
-    ).toBeInTheDocument();
-
-    expect(recorded()).toEqual([
-      'initiation',
-      'read:the_heart_behind_lelanea',
-      'read:the_mission',
-      'read:about_the_creator',
+  it('is recorded once, with a request a reload does not cancel', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderView('Maya', ['heart']);
+    expect(post).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: BEGIN_HEART }));
+    expect(post.mock.calls).toEqual([
+      [FIRST_RUN_ROUTE, { body: { beat: 'heart' }, options: { keepalive: true } }],
     ]);
-    expect(post.mock.calls[0]?.[0]).toBe(FIRST_RUN_ROUTE);
-  });
-
-  it('offers each read before showing it, and opens it on request', async () => {
-    const user = userEvent.setup();
-    await renderView('Maya', ['read:the_mission']);
-
-    expect(screen.queryByTestId('first-run-read-body')).toBeNull();
-    expect(post).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: FIRST_RUN_COPY.read }));
-    const body = screen.getByTestId('first-run-read-body');
-    expect(body).toHaveFocus();
-    expect(body.textContent?.length).toBeGreaterThan(200);
-    // Opening it is not moving past it.
-    expect(post).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: FIRST_RUN_COPY.continue }));
-    expect(recorded()).toEqual(['read:the_mission']);
-  });
-
-  it('ends by rendering nothing, which leaves the conversation', async () => {
-    const user = userEvent.setup();
-    const { container } = await renderView('Maya', ['read:the_lineage_of_lelanea']);
-    await user.click(screen.getByRole('button', { name: FIRST_RUN_COPY.skip }));
+    // Nothing follows here, which leaves the conversation.
     expect(container.firstChild).toBeNull();
+  });
+
+  it('starts each stage, and what follows them, at the top', async () => {
+    const top = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const user = userEvent.setup();
+    await renderView('Maya');
+    expect(top).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: BEGIN }));
+    await user.click(screen.getByRole('button', { name: BEGIN_HEART }));
+    expect(top.mock.contexts).toHaveLength(2);
+    for (const element of top.mock.contexts) {
+      expect(element).toHaveAttribute('data-testid', 'first-run');
+    }
   });
 
   it('does not replay what was passed when /app is shown again from the router cache', async () => {
     const user = userEvent.setup();
-    const first = await renderView('Maya', ['initiation', 'read:the_mission']);
+    const first = await renderView('Maya', ['initiation', 'heart']);
     await user.click(screen.getByRole('button', { name: BEGIN }));
     first.unmount();
 
     // Back to `/app`: the same server output as before, remounted.
-    await renderView('Maya', ['initiation', 'read:the_mission']);
+    await renderView('Maya', ['initiation', 'heart']);
     expect(screen.queryByText('Welcome, Maya')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'The Mission' })).toBeInTheDocument();
+    expect(heartHeading()).toBeInTheDocument();
   });
 
   it('skips only what this person passed, not someone signed in after them on the same page', async () => {
@@ -240,15 +233,15 @@ describe('the reads, in sequence', () => {
   it('moves on even when the beat does not land', async () => {
     post.mockRejectedValue(new Error('offline'));
     const user = userEvent.setup();
-    await renderView('Maya', ['initiation', 'read:the_mission']);
+    await renderView('Maya', ['initiation', 'heart']);
     await user.click(screen.getByRole('button', { name: BEGIN }));
-    expect(screen.getByRole('heading', { level: 1, name: 'The Mission' })).toBeInTheDocument();
+    expect(heartHeading()).toBeInTheDocument();
   });
 
   it('loads only what is still to come', async () => {
     const spy = vi.spyOn(sections, 'requireDocument');
-    await renderView('Maya', ['read:about_the_creator']);
-    expect(spy.mock.calls.map(([id]) => id)).toEqual(['about_the_creator']);
+    await renderView('Maya', ['heart']);
+    expect(spy.mock.calls.map(([id]) => id)).not.toContain('the_initiation');
     expect(screen.queryByText('Welcome, Maya')).toBeNull();
   });
 });
@@ -283,13 +276,5 @@ describe('the cookie banner', () => {
   it('reserves nothing when there is no banner', async () => {
     await renderView('Maya', ['initiation']);
     expect(screen.getByTestId('first-run').style.paddingBottom).toBe('');
-  });
-});
-
-describe('the copy', () => {
-  it('names no count', () => {
-    for (const line of Object.values(FIRST_RUN_COPY)) {
-      expect(line).not.toMatch(/\b(\d+|one|two|three|four|five)\b/i);
-    }
   });
 });
