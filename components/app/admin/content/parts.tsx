@@ -10,7 +10,7 @@
  * every collection, so one rendering serves all four editors.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Download, History, Upload } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -296,6 +296,22 @@ export function HistoryButton({
 
 const UNPARSEABLE = Symbol('unparseable');
 
+/** What an import panel is waiting for. Its inputs are held until it is null. */
+export type ImportRequest = 'preview' | 'apply' | null;
+
+/**
+ * Tells a late answer from a current one (t-203). Call it when something is
+ * asked for, and again whenever a choice that request was made with changes:
+ * every earlier caller's check then answers false, and its answer is dropped.
+ */
+export function useSupersede(): () => () => boolean {
+  const latest = useRef(0);
+  return () => {
+    const mine = ++latest.current;
+    return () => mine === latest.current;
+  };
+}
+
 export function PlanView({ plan }: { plan: ContentImportPlan }) {
   return (
     <div className="space-y-3 text-sm">
@@ -390,6 +406,9 @@ function fileEndpoints(source: FileSource) {
  * the admin may tick a box to remove it instead; ticking or unticking drops the
  * preview, so the plan on screen is always the one apply will run. Without it
  * (the journey, which cannot lose anything) there is no box.
+ *
+ * The file and the box are held while a preview or an apply runs, and a preview
+ * whose choices have changed since it was asked for is never shown (t-203).
  */
 export function ImportExportPanel({
   fileName,
@@ -408,7 +427,9 @@ export function ImportExportPanel({
   const [text, setText] = useState('');
   const [plan, setPlan] = useState<ContentImportPlan | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<ImportRequest>(null);
+  const supersede = useSupersede();
+  const busy = running !== null;
   const [removeAbsent, setRemoveAbsent] = useState(false);
   const endpoints = fileEndpoints(source);
   const panelId = `${(source.collection ?? what).replace(/[^a-z0-9]+/gi, '-')}-file`;
@@ -433,18 +454,31 @@ export function ImportExportPanel({
     if (!result.ok) setNotice({ tone: 'error', text: result.message });
   }
 
-  async function chooseFile(file: File | undefined) {
+  /** A choice changed: the plan on screen, or on its way, was made with the old one. */
+  function dropPreview() {
+    setRunning(null);
     setPlan(null);
+    return supersede();
+  }
+
+  async function chooseFile(file: File | undefined) {
+    const isCurrent = dropPreview();
     setNotice(null);
-    setText(file ? await file.text() : '');
+    // Emptied before the read, so the last file cannot be previewed during it.
+    setText('');
+    if (!file) return;
+    const read = await file.text();
+    if (isCurrent()) setText(read);
   }
 
   async function preview() {
     const file = parsed();
     if (file === UNPARSEABLE) return;
-    setBusy(true);
+    const isCurrent = supersede();
+    setRunning('preview');
     const result = await send<{ plan: ContentImportPlan }>('POST', endpoints.preview, body(file));
-    setBusy(false);
+    if (!isCurrent()) return;
+    setRunning(null);
     if (result.ok) {
       setPlan(result.data.plan);
       setNotice(null);
@@ -457,9 +491,9 @@ export function ImportExportPanel({
   async function apply() {
     const file = parsed();
     if (file === UNPARSEABLE) return;
-    setBusy(true);
+    setRunning('apply');
     const result = await send<{ plan: ContentImportPlan }>('POST', endpoints.apply, body(file));
-    setBusy(false);
+    setRunning(null);
     if (!result.ok) {
       setNotice({ tone: 'error', text: result.message });
       return;
@@ -497,7 +531,12 @@ export function ImportExportPanel({
           <input
             type="file"
             accept="application/json,.json"
-            onChange={(event) => void chooseFile(event.target.files?.[0])}
+            disabled={busy}
+            onChange={(event) => {
+              // A file window opened before Apply was pressed can still answer during it.
+              if (running === 'apply') event.target.value = '';
+              else void chooseFile(event.target.files?.[0]);
+            }}
             className="text-sm"
           />
         </label>
@@ -524,10 +563,10 @@ export function ImportExportPanel({
             <input
               type="checkbox"
               checked={removeAbsent}
+              disabled={busy}
               onChange={(event) => {
                 setRemoveAbsent(event.target.checked);
-                // The plan on screen was made with the other setting.
-                setPlan(null);
+                dropPreview();
               }}
             />
             Also remove what the file leaves out

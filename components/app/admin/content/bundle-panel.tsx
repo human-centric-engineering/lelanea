@@ -8,7 +8,10 @@
  * whether to add their version history, then downloads one file. **Import**
  * reads a bundle, offers only the sections it holds, previews them together
  * (nothing is written) and applies them together or not at all. Changing any
- * choice drops the preview, so the plan on screen is always the one apply runs.
+ * choice drops the preview, so the plan on screen is always the one apply runs:
+ * the choices are held while a request runs, and a preview overtaken by a change
+ * or a close is never shown (t-203). The dialog stays open during an apply, so
+ * its outcome is always seen.
  *
  * @see lib/app/content/bundle/service.ts
  */
@@ -28,7 +31,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { downloadExport, send } from '@/components/app/admin/content/client';
-import { NoticeLine, PlanView, type Notice } from '@/components/app/admin/content/parts';
+import {
+  NoticeLine,
+  PlanView,
+  useSupersede,
+  type ImportRequest,
+  type Notice,
+} from '@/components/app/admin/content/parts';
 import {
   CONTENT_BUNDLE_IMPORT_ENDPOINT,
   CONTENT_BUNDLE_IMPORT_PREVIEW_ENDPOINT,
@@ -64,17 +73,19 @@ function SectionBox({
   checked,
   onChange,
   idPrefix,
+  disabled,
 }: {
   section: ContentBundleSection;
   checked: boolean;
   onChange: (checked: boolean) => void;
   idPrefix: string;
+  disabled?: boolean;
 }) {
   const copy = CONTENT_BUNDLE_SECTION_COPY[section];
   const id = `${idPrefix}-${section}`;
   return (
     <div className="flex items-center gap-2">
-      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+      <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
       <label htmlFor={id} className="text-sm">
         {copy.label}
       </label>
@@ -184,26 +195,38 @@ function ImportBundleDialog() {
   const [sections, setSections] = useState<ContentBundleSection[]>([]);
   const [removeAbsent, setRemoveAbsent] = useState(false);
   const [plan, setPlan] = useState<ContentBundlePlan | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<ImportRequest>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const supersede = useSupersede();
+  const busy = running !== null;
 
   const held = bundle ? CONTENT_BUNDLE_SECTIONS.filter((section) => bundle.sections[section]) : [];
+
+  /** A choice changed: the plan on screen, or on its way, was made with the old one. */
+  function dropPreview() {
+    setRunning(null);
+    setPlan(null);
+    return supersede();
+  }
 
   function reset() {
     setBundle(null);
     setSections([]);
     setRemoveAbsent(false);
-    setPlan(null);
     setNotice(null);
+    return dropPreview();
   }
 
   async function chooseFile(file: File | undefined) {
-    reset();
+    const isCurrent = reset();
     if (!file) return;
     let raw: unknown;
     try {
-      raw = JSON.parse(await file.text());
+      const text = await file.text();
+      if (!isCurrent()) return;
+      raw = JSON.parse(text);
     } catch {
+      if (!isCurrent()) return;
       setNotice({ tone: 'error', text: 'That is not valid JSON. Choose the whole file again.' });
       return;
     }
@@ -224,13 +247,15 @@ function ImportBundleDialog() {
   }
 
   async function preview() {
-    setBusy(true);
+    const isCurrent = supersede();
+    setRunning('preview');
     const result = await send<{ plan: ContentBundlePlan }>(
       'POST',
       CONTENT_BUNDLE_IMPORT_PREVIEW_ENDPOINT,
       body()
     );
-    setBusy(false);
+    if (!isCurrent()) return;
+    setRunning(null);
     if (result.ok) {
       setPlan(result.data.plan);
       setNotice(null);
@@ -241,13 +266,13 @@ function ImportBundleDialog() {
   }
 
   async function apply() {
-    setBusy(true);
+    setRunning('apply');
     const result = await send<{ plan: ContentBundlePlan }>(
       'POST',
       CONTENT_BUNDLE_IMPORT_ENDPOINT,
       body()
     );
-    setBusy(false);
+    setRunning(null);
     if (!result.ok) {
       setNotice({ tone: 'error', text: result.message });
       return;
@@ -276,6 +301,8 @@ function ImportBundleDialog() {
       <Dialog
         open={open}
         onOpenChange={(next) => {
+          // Closing would hide whether the import went in.
+          if (running === 'apply') return;
           setOpen(next);
           if (!next) reset();
         }}
@@ -294,7 +321,12 @@ function ImportBundleDialog() {
             <input
               type="file"
               accept="application/json,.json"
-              onChange={(event) => void chooseFile(event.target.files?.[0])}
+              disabled={busy}
+              onChange={(event) => {
+                // A file window opened before Apply was pressed can still answer during it.
+                if (running === 'apply') event.target.value = '';
+                else void chooseFile(event.target.files?.[0]);
+              }}
               className="text-sm"
             />
           </label>
@@ -318,9 +350,10 @@ function ImportBundleDialog() {
                     section={section}
                     idPrefix="bundle-import"
                     checked={sections.includes(section)}
+                    disabled={busy}
                     onChange={(on) => {
                       setSections((list) => toggle(list, section, on));
-                      setPlan(null);
+                      dropPreview();
                     }}
                   />
                 ))}
@@ -329,9 +362,10 @@ function ImportBundleDialog() {
                 <Checkbox
                   id="bundle-import-remove"
                   checked={removeAbsent}
+                  disabled={busy}
                   onCheckedChange={(on) => {
                     setRemoveAbsent(on);
-                    setPlan(null);
+                    dropPreview();
                   }}
                 />
                 <label htmlFor="bundle-import-remove" className="text-sm">
@@ -348,6 +382,11 @@ function ImportBundleDialog() {
           )}
 
           <NoticeLine notice={notice} />
+          {running === 'apply' && (
+            <p role="status" className="text-muted-foreground text-sm">
+              Importing. This window stays open until it finishes.
+            </p>
+          )}
 
           {plan && <BundlePlanView plan={plan} />}
 

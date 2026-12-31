@@ -1086,7 +1086,10 @@ refuses the whole file if any change is guarded. It **keeps what the file
 leaves out** unless the admin ticks "Also remove what the file leaves out"
 (t-100, the owner's ruling of 24 September 2026, the same shape t-92 gave the
 voice and crisis imports). The flag travels with the preview and the apply, so
-what was previewed is what applies. A kept item moves after the file's own, in
+what was previewed is what applies. On screen, the file and the choices are held
+while a preview or an apply runs, and a preview overtaken by a changed choice,
+or by closing the bundle's dialog, is dropped when it arrives (t-203). A kept
+item moves after the file's own, in
 its stored order, so positions stay contiguous. With the box ticked, a document
 is deleted (refused while anything reads it), a question is deleted, a
 resource retires and a words key is deleted, as before. The journey cannot lose
