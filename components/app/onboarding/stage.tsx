@@ -108,7 +108,7 @@ export function StagePanel({
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <span
           className={cn(
-            'text-[0.8125rem] leading-none tracking-[0.32em] text-[var(--color-accent-ink)] uppercase',
+            'text-[0.8125rem] leading-none tracking-[0.32em] text-[var(--color-detail-ink)] uppercase',
             // The tracking adds a gap after the last letter; this takes it back.
             '-mr-[0.32em]',
             wordmark === 'center' ? 'col-start-2' : 'col-start-1 justify-self-start'
