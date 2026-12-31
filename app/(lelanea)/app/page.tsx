@@ -38,8 +38,8 @@ export const metadata: Metadata = { title: 'The conversation' };
  *
  * ## Until then, the first run (§3.9, t-103)
  *
- * A person who has not yet moved past the Initiation and each read meets them
- * here, first. `/app` is where every signed-in visitor lands, and on `/app`
+ * A person who has not yet moved past the Invitation and the Heart page meets
+ * them here, first. `/app` is where every signed-in visitor lands, and on `/app`
  * `Panes` lays this page's output over the conversation as its own scroll
  * container: the welcome is the whole view, and when the last beat is behind
  * them it renders nothing and the conversation is what is left.
@@ -50,7 +50,7 @@ export const metadata: Metadata = { title: 'The conversation' };
  *
  * ## Then the discovery questions (t-104)
  *
- * After the last read, the first sitting of the discovery questions, which the
+ * After the Heart page, the first sitting of the discovery questions, which the
  * person can leave at any question. On a later visit the next question is
  * offered rather than asked, and once every one is answered or skipped this
  * renders nothing. The questions are always in Onboarding's own area too

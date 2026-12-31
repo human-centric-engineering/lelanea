@@ -89,11 +89,7 @@ export async function recordFirstRunBeat(
 ): Promise<RecordBeatOutcome> {
   try {
     const progress = await readLedger(userId);
-    const already =
-      beat === 'initiation'
-        ? progress.initiationShown
-        : progress.readsOffered.some((id) => `read:${id}` === beat);
-    if (already) return 'already';
+    if (progress[beat]) return 'already';
 
     const result = await recordNodeProgress(
       { userId },

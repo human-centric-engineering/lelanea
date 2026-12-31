@@ -11,12 +11,12 @@ import { AudioCard } from '@/components/app/shell/audio-card';
 import { TIMED_CARD_CLASS, TIMED_DISC_CLASS, VideoCard } from '@/components/app/shell/video-card';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
 import { apiClient } from '@/lib/api/client';
-import type { FoundationalDocumentIndex } from '@/lib/app/content/document-view';
 import { canPlayInPage } from '@/lib/app/content/audio-hosts';
 import type { ResourcesSelection } from '@/lib/app/content/resources';
 import type { LucideIcon } from 'lucide-react';
 import { MODULES_PATH_PREFIX } from '@/lib/app/journey/paths';
-import { ONBOARDING_READS, readPath, type OnboardingRead } from '@/lib/app/onboarding/first-run';
+import { ONBOARDING_READS, readPath } from '@/lib/app/onboarding/first-run';
+import type { ReadCard } from '@/lib/app/onboarding/heart';
 import { cn } from '@/lib/utils';
 
 /** The endpoint the drawer reads, minus the key. One place, so a test can name it. */
@@ -71,8 +71,8 @@ export const DOCUMENT_PAGES: Readonly<Record<string, string>> = {
   terms_of_use: '/terms',
 };
 
-/** The document index the drawer reads the reads' titles from. */
-export const DOCUMENTS_ENDPOINT = '/api/v1/app/content/documents';
+/** The four pieces under their names inside the app: the Heart page's cards (t-206). */
+export const READS_ENDPOINT = '/api/v1/app/onboarding/reads';
 
 /**
  * The permanent section's eyebrow: the reads' category, as the document header
@@ -81,24 +81,16 @@ export const DOCUMENTS_ENDPOINT = '/api/v1/app/content/documents';
  */
 export const READS_EYEBROW = 'about lelanea';
 
-/** One read as the drawer lists it: its title and subtitle from the index. */
-export interface ReadLink {
-  id: OnboardingRead;
-  title: string;
-  subtitle: string | null;
-}
-
 export type ReadsLoad =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'loaded'; reads: ReadLink[] }
+  | { status: 'loaded'; reads: ReadCard[] }
   | { status: 'failed' };
 
 /**
  * The reads, for the drawer's permanent section: fetched the first time the
- * drawer opens and kept, because they do not follow what is open. The titles
- * come from the document index, so an edited title is the drawer's too. A
- * failure is retried on the next open, as the selection's is.
+ * drawer opens and kept, because they do not follow what is open. A failure is
+ * retried on the next open, as the selection's is.
  */
 export function useReads(): ReadsLoad {
   const { drawer } = useShellLayout();
@@ -127,18 +119,8 @@ export function useReads(): ReadsLoad {
     };
     settle({ status: 'loading' });
     apiClient
-      .get<FoundationalDocumentIndex>(DOCUMENTS_ENDPOINT)
-      .then((index) => {
-        // In the order the first run offers them, not the index's.
-        const byId = new Map(index.documents.map((doc) => [doc.id, doc]));
-        const reads = ONBOARDING_READS.flatMap((id): ReadLink[] => {
-          const doc = byId.get(id);
-          return doc ? [{ id, title: doc.title, subtitle: doc.subtitle }] : [];
-        });
-        // An index with none of them (a database not yet seeded) is a failure,
-        // not an answer: kept as `loaded` it would never be asked for again.
-        settle(reads.length > 0 ? { status: 'loaded', reads } : { status: 'failed' });
-      })
+      .get<{ reads: ReadCard[] }>(READS_ENDPOINT)
+      .then(({ reads }) => settle({ status: 'loaded', reads }))
       .catch(() => settle({ status: 'failed' }));
   }, [open]);
 
@@ -493,11 +475,11 @@ function ResourcesSelectionBody({ selection }: { selection: ResourcesSelection }
 
 /**
  * The reads, always: the heart behind Lelanea, the mission, the creator, the
- * lineage. The first run offers each once and does not push them again (owner
- * ruling at claim), so this is where they stay. They open in the workspace.
+ * lineage, under their cards' titles on the Heart page (t-206). That page is
+ * met once and says they are kept here. They open in the workspace.
  *
  * Unlike the sections above, this does not follow what is open. Until the
- * index arrives it renders nothing rather than a second loading line, since
+ * list arrives it renders nothing rather than a second loading line, since
  * the panel's status line already speaks for the panel; a failure says so
  * quietly and retries on the next open.
  */
@@ -532,11 +514,9 @@ function ReadsSection({ load }: { load: ReadsLoad }) {
                   <span className="brand-display block text-[17.5px] text-[var(--color-heading)]">
                     {read.title}
                   </span>
-                  {read.subtitle === null ? null : (
-                    <span className="text-muted-foreground mt-1 block text-[12px] leading-[1.5]">
-                      {read.subtitle}
-                    </span>
-                  )}
+                  <span className="text-muted-foreground mt-1 block text-[12px] leading-[1.5]">
+                    {read.line}
+                  </span>
                 </span>
               </Link>
             </li>

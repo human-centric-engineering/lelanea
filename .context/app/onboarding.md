@@ -12,8 +12,10 @@ with it. What exists so far:
 | Weights                               | the questions editor, `/admin/app/content`                                          | t-101 |
 | The journey, started at the gate      | `lib/app/journey/start.ts`                                                          | t-102 |
 | The Onboarding module, `active`       | migration + seed `021-activate-onboarding`                                          | t-102 |
-| The welcome, then the reads           | `components/app/onboarding/first-run*.tsx`                                          | t-103 |
+| The stages in order, over the shell   | `components/app/onboarding/first-run*.tsx`                                          | t-103 |
 | Stage 1: the Invitation               | `components/app/onboarding/invitation*.tsx`                                         | t-205 |
+| Stage 2: the Heart Behind Lelanea     | `components/app/onboarding/heart*.tsx`, `reading-view.tsx`, `use-open-piece.ts`     | t-206 |
+| What the four pieces are called       | `lib/app/onboarding/heart.ts`, `app/api/v1/app/onboarding/reads`                    | t-206 |
 | What the three stages share           | `components/app/onboarding/stage.tsx`, `lib/app/onboarding/stages.ts`               | t-205 |
 | The narration and its player          | `lib/app/onboarding/narration.ts`, `components/app/onboarding/narration-player.tsx` | t-205 |
 | What has been shown, per person       | `lib/app/onboarding/first-run*.ts`                                                  | t-103 |
@@ -41,25 +43,24 @@ content lands (Values, now active with t-106: see below). The migration
 the seed unit `021-activate-onboarding` moves a fresh one, each only from
 `draft`. From then on status is the operator's, at Framework → Modules.
 
-## The first run: welcome, then the reads (t-103)
+## The first run: the Invitation, then the Heart page (t-103)
 
-On `/app`, a person who has not been through it meets the Invitation (below),
-welcomed by first name, and then each read in turn: the heart behind Lelanea,
-the mission, the creator, the lineage. Each read is offered, and can be read
-there or skipped. It covers the conversation until the last beat is behind
-them, then hands on to the discovery questions (below).
+On `/app`, a person who has not been through it meets the Invitation, welcomed by
+first name, and then one page with the four pieces behind Lelanea (both below).
+It covers the conversation until both are behind them, then hands on to the
+discovery questions (below).
 
 - **The name** goes through `firstNameFrom` (`lib/app/onboarding/first-name.ts`),
   the rule the welcome email shares: a blank name, or the platform's `'User'`
   stand-in, is no name, and `applyFirstName` closes the sentence over the gap.
 - **Each beat is recorded once**, on the onboarding node, through Daybreak's
-  `recordNodeProgress`: `initiation_shown_at`, and `read_offered_at:<id>` per
-  read. One flat key per beat, because the merge is shallow. A beat is recorded
-  when the person **moves past it** (Begin your exploration, Continue, or Not
-  now), not when it appears, and the client posts it to `POST /api/v1/app/onboarding/first-run`
-  without waiting, with `keepalive` so a reload straight after the click does
-  not cancel it. `GET` on the same route answers what is recorded and what
-  is still to come.
+  `recordNodeProgress`: `initiation_shown_at` and `heart_shown_at`. One flat key
+  per beat, because the merge is shallow. A beat is recorded when the person
+  **moves past it** by pressing the stage's button, not when it appears or when
+  a piece is opened. The client posts it to
+  `POST /api/v1/app/onboarding/first-run` without waiting, with `keepalive` so a
+  reload straight after the click does not cancel it. `GET` on the same route
+  answers what is recorded and what is still to come.
 - **A reload resumes.** The page reads the ledger on every render and renders
   only what is still pending. A ledger that cannot be read renders nothing
   rather than welcoming someone again.
@@ -67,10 +68,9 @@ them, then hands on to the discovery questions (below).
   recorded and is replayed once. The shell layout's `ensureJourneyStarted`
   backstop starts the journey on the next entry. The route never starts one
   itself: that belongs to passing the gate.
-- **Offered once, then kept.** Owner ruling at claim: a read is not pushed
-  again. The resources drawer lists every read permanently under "about
-  lelanea", and each opens in the workspace at `/app/read/<id>`, as does an
-  article that names one of them.
+- **Shown once, then kept.** Owner ruling at claim: a piece is not pushed again.
+  The resources drawer lists all four permanently under "about lelanea", and each
+  opens in the workspace at `/app/read/<id>`, as does an article that names one.
 - **Existing accounts** had nothing recorded before this, so each sees the
   first run once on its next visit to `/app`.
 - **The cookie banner** is fixed over the bottom of the page. The first run
@@ -80,8 +80,8 @@ them, then hands on to the discovery questions (below).
 ## Stage 1: the Invitation (t-205)
 
 The introduction has three stages (`INTRODUCTION_STAGES`): the Invitation, the
-Heart Behind Lelanea (t-206) and Self-Inquiry (t-207). The Invitation is built.
-It is the first beat, still recorded as `initiation_shown_at`.
+Heart Behind Lelanea (below) and Self-Inquiry (t-207). The Invitation is the
+first beat, still recorded as `initiation_shown_at`.
 
 - **The screen's words are a page's**, `invitation`, edited at
   `/admin/app/pages` ([`content.md`](./content.md#a-screen-with-no-address)).
@@ -102,7 +102,9 @@ It is the first beat, still recorded as `initiation_shown_at`.
   button stays, and tries again from where it stopped.
 - **The button works at once.** Nobody has to listen or read first.
 
-**What the stages share**, in `stage.tsx`:
+## What the stages share
+
+In `stage.tsx`:
 
 | Component     | Use                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -115,13 +117,46 @@ It is the first beat, still recorded as `initiation_shown_at`.
 When Lelañea's logo is ready, set `STAGE_LOGO` in `stage.tsx` and all three
 stages show it. Do not draw a stand-in.
 
+## Stage 2: the Heart Behind Lelanea (t-206)
+
+One page with four cards, each opening its piece over the page, and the
+Disclaimer and Terms as quieter links. Its words are the page `heart`.
+
+- **Who sees it.** It is behind someone who has `heart_shown_at`, or who has all
+  four of the keys the old steps wrote (`read_offered_at:<id>`). Until t-206 the
+  pieces were offered one after another, each recorded under its own key.
+  Someone with none or some of those keys sees the page once. Nothing writes the
+  old keys now, and nothing removes them (`progressFromLedger`).
+- **The button works with nothing opened**, and nothing marks what was read.
+- **Nothing here asks for agreement.** That is the gate's, before the
+  introduction.
+- **The open piece is in the address**, `/app#the_mission`
+  (`use-open-piece.ts`). Opening one adds a history entry, so Back closes it,
+  Forward opens it again and a reload finds it open. After `#` rather than in a
+  query, which Next's router takes as another page. The button and Escape go
+  back too, so no entry is left behind. If the address was opened with a piece in
+  it there is nothing of ours to go back to, and the `#` is dropped instead.
+- **Closing puts focus on the card that opened it, without scrolling.** After a
+  reload the page is at its top, so there it does scroll to the card.
+- **The view covers the window at every width**, over the shell and the cookie
+  banner, which could not be pressed behind it anyway.
+
+**One piece has one name inside the app: its card's title.** The first card is
+The Intention, though its document is titled The Heart Behind Lelanea, which is
+the page's own name. The reading view, the resources drawer
+(`GET /api/v1/app/onboarding/reads`) and `/app/read/<id>` all read it from the
+page's words through `lib/app/onboarding/heart.ts`, so an admin's edit reaches
+all of them. The public site and the public documents API keep the document's own
+title. An article in the resource library that names one of these documents keeps
+the title an admin typed for it.
+
 ## The discovery questions: asked, then offered, and always in Onboarding (t-104)
 
 The source asks that the questions not be rushed (`pacing.rushDiscouraged`,
 `allowPartialCompletion`), so they are answered over as many sittings as the
 person wants. Owner ruling, 30 Sept 2026, on where they live:
 
-- **The first sitting is on `/app`**, straight after the last read: the
+- **The first sitting is on `/app`**, straight after the Heart page: the
   preamble, a line saying they can break away any time and come back through
   Onboarding on the map, then each question in turn. **Leave for now** hands
   back the conversation.

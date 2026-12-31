@@ -44,7 +44,12 @@ describe('PagesList', () => {
       within(web)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'))
-    ).toEqual(['/admin/app/pages/home', '/admin/app/pages/data', '/admin/app/pages/invitation']);
+    ).toEqual([
+      '/admin/app/pages/home',
+      '/admin/app/pages/data',
+      '/admin/app/pages/invitation',
+      '/admin/app/pages/heart',
+    ]);
     expect(within(web).getByText('Draft')).toBeInTheDocument();
     expect(within(web).getByText(/by admin@example\.com/)).toBeInTheDocument();
     const app = screen.getByRole('region', { name: 'App' });

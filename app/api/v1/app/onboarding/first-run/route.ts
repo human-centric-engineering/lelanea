@@ -4,7 +4,7 @@
  * GET  /api/v1/app/onboarding/first-run — the beats recorded for the caller,
  *      and those still to come, in order.
  * POST /api/v1/app/onboarding/first-run — record that the caller has moved
- *      past one beat: `{ "beat": "initiation" }` or `{ "beat": "read:<id>" }`.
+ *      past one beat: `{ "beat": "initiation" }` or `{ "beat": "heart" }`.
  *
  * The web shell renders the sequence server-side (`app/(lelanea)/app/page.tsx`)
  * and posts here as the person moves through it; the GET is the same answer for
@@ -49,8 +49,7 @@ export const GET = withGatedAuth(async (request: NextRequest, session: AuthSessi
     if (progress === null) throw new Error('First-run progress could not be read');
     log.info('First-run progress read', {
       userId: session.user.id,
-      initiationShown: progress.initiationShown,
-      readsOffered: progress.readsOffered.length,
+      ...progress,
     });
     return successResponse({ ...progress, pending: pendingBeats(progress) });
   } catch (error) {

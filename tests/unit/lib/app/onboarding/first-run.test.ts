@@ -11,7 +11,9 @@ import {
   FIRST_RUN_BEATS,
   firstRunBeatSchema,
   NOTHING_RECORDED,
+  offeredKeyFor,
   ONBOARDING_READS,
+  type OnboardingRead,
   pendingBeats,
   progressFromLedger,
   progressKeyFor,
@@ -41,30 +43,27 @@ describe('the reads', () => {
 
 describe('the beats', () => {
   it('welcome first, then orient', () => {
-    expect(FIRST_RUN_BEATS).toEqual([
-      'initiation',
-      'read:the_heart_behind_lelanea',
-      'read:the_mission',
-      'read:about_the_creator',
-      'read:the_lineage_of_lelanea',
-    ]);
+    expect(FIRST_RUN_BEATS).toEqual(['initiation', 'heart']);
   });
 
   it('are each recorded under their own flat key, so a shallow merge loses none', () => {
-    const keys = FIRST_RUN_BEATS.map(progressKeyFor);
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(progressKeyFor('initiation')).toBe('initiation_shown_at');
-    expect(progressKeyFor('read:the_mission')).toBe('read_offered_at:the_mission');
+    expect(FIRST_RUN_BEATS.map(progressKeyFor)).toEqual(['initiation_shown_at', 'heart_shown_at']);
   });
 
-  it('accepts exactly those beats on the wire', () => {
+  it('accepts exactly those beats on the wire, and none of the old steps', () => {
     for (const beat of FIRST_RUN_BEATS) {
       expect(firstRunBeatSchema.safeParse({ beat }).success, beat).toBe(true);
     }
-    for (const beat of ['read:the_initiation', 'read:disclaimer', 'read:', 'welcome', '']) {
+    for (const beat of ['read:the_mission', 'invitation', 'welcome', '']) {
       expect(firstRunBeatSchema.safeParse({ beat }).success, beat).toBe(false);
     }
   });
+});
+
+/** What the four old steps left behind for someone who got as far as `reads`. */
+const offered = (...reads: OnboardingRead[]): Record<string, string> => ({
+  initiation_shown_at: '2026-09-30T10:00:00.000Z',
+  ...Object.fromEntries(reads.map((read) => [offeredKeyFor(read), '2026-09-30T10:05:00.000Z'])),
 });
 
 describe('progressFromLedger', () => {
@@ -75,41 +74,48 @@ describe('progressFromLedger', () => {
   });
 
   it('reads its own keys and ignores anything else the module records there', () => {
-    const progress = progressFromLedger({
-      initiation_shown_at: '2026-09-30T10:00:00.000Z',
-      'read_offered_at:the_mission': '2026-09-30T10:05:00.000Z',
-      discovery_started_at: '2026-09-30T10:10:00.000Z',
-    });
-    expect(progress).toEqual({ initiationShown: true, readsOffered: ['the_mission'] });
+    expect(
+      progressFromLedger({ heart_shown_at: 't', discovery_started_at: 't', welcomed: true })
+    ).toEqual({ initiation: false, heart: true });
   });
 
   it('counts a null tombstone as not recorded', () => {
-    expect(progressFromLedger({ initiation_shown_at: null }).initiationShown).toBe(false);
+    expect(progressFromLedger({ initiation_shown_at: null, heart_shown_at: null })).toEqual(
+      NOTHING_RECORDED
+    );
+    const { [offeredKeyFor('the_mission')]: _mission, ...rest } = offered(...ONBOARDING_READS);
+    expect(progressFromLedger({ ...rest, [offeredKeyFor('the_mission')]: null }).heart).toBe(false);
   });
 
-  it('lists the reads in the order they are offered, not the payload’s', () => {
-    const progress = progressFromLedger({
-      'read_offered_at:the_lineage_of_lelanea': 't',
-      'read_offered_at:the_heart_behind_lelanea': 't',
-    });
-    expect(progress.readsOffered).toEqual(['the_heart_behind_lelanea', 'the_lineage_of_lelanea']);
+  it('knows the keys the old steps wrote', () => {
+    // On members' rows already, so this spelling can never change.
+    expect(ONBOARDING_READS.map(offeredKeyFor)).toEqual([
+      'read_offered_at:the_heart_behind_lelanea',
+      'read_offered_at:the_mission',
+      'read_offered_at:about_the_creator',
+      'read_offered_at:the_lineage_of_lelanea',
+    ]);
   });
 });
 
-describe('pendingBeats', () => {
-  it('is every beat for someone new', () => {
-    expect(pendingBeats(NOTHING_RECORDED)).toEqual(FIRST_RUN_BEATS);
+describe('who meets the Heart page', () => {
+  const pendingFor = (ledger: unknown) => pendingBeats(progressFromLedger(ledger));
+
+  it('is someone new, after the Invitation', () => {
+    expect(pendingFor({})).toEqual(['initiation', 'heart']);
   });
 
-  it('resumes after what is recorded, skipping a read already offered', () => {
-    expect(
-      pendingBeats({ initiationShown: true, readsOffered: ['the_heart_behind_lelanea'] })
-    ).toEqual(['read:the_mission', 'read:about_the_creator', 'read:the_lineage_of_lelanea']);
+  it('is someone past the Invitation who was offered none of the old steps', () => {
+    expect(pendingFor(offered())).toEqual(['heart']);
   });
 
-  it('is empty once every beat is behind the person', () => {
-    expect(pendingBeats({ initiationShown: true, readsOffered: [...ONBOARDING_READS] })).toEqual(
-      []
-    );
+  it.each(ONBOARDING_READS)('is someone offered every old step but %s, once', (missing) => {
+    const ledger = offered(...ONBOARDING_READS.filter((read) => read !== missing));
+    expect(pendingFor(ledger)).toEqual(['heart']);
+    expect(pendingFor({ ...ledger, heart_shown_at: 't' })).toEqual([]);
+  });
+
+  it('is not someone offered all four', () => {
+    expect(pendingFor(offered(...ONBOARDING_READS))).toEqual([]);
   });
 });

@@ -66,8 +66,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(auth.api.getSession).mockResolvedValue(createSession());
   store.getFirstRunProgress.mockResolvedValue({
-    initiationShown: true,
-    readsOffered: ['the_heart_behind_lelanea'],
+    initiation: true,
+    heart: false,
   });
   store.recordFirstRunBeat.mockResolvedValue('recorded');
 });
@@ -78,9 +78,9 @@ describe('GET', () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as { data: unknown };
     expect(body.data).toEqual({
-      initiationShown: true,
-      readsOffered: ['the_heart_behind_lelanea'],
-      pending: ['read:the_mission', 'read:about_the_creator', 'read:the_lineage_of_lelanea'],
+      initiation: true,
+      heart: false,
+      pending: ['heart'],
     });
     expect(store.getFirstRunProgress).toHaveBeenCalledWith('user_test');
   });
@@ -100,11 +100,11 @@ describe('GET', () => {
 
 describe('POST', () => {
   it('records the beat for the caller', async () => {
-    const response = await POST(createRequest({ beat: 'read:the_mission' }, 'POST'));
+    const response = await POST(createRequest({ beat: 'heart' }, 'POST'));
     expect(response.status).toBe(200);
-    expect(store.recordFirstRunBeat).toHaveBeenCalledWith('user_test', 'read:the_mission');
+    expect(store.recordFirstRunBeat).toHaveBeenCalledWith('user_test', 'heart');
     const body = (await response.json()) as { data: unknown };
-    expect(body.data).toEqual({ beat: 'read:the_mission', recorded: true, already: false });
+    expect(body.data).toEqual({ beat: 'heart', recorded: true, already: false });
   });
 
   it('says so when the beat was already recorded', async () => {
@@ -122,7 +122,7 @@ describe('POST', () => {
     expect(body.data.recorded).toBe(false);
   });
 
-  it.each([{ beat: 'read:disclaimer' }, { beat: 'welcome' }, {}, { beat: 3 }])(
+  it.each([{ beat: 'read:the_mission' }, { beat: 'welcome' }, {}, { beat: 3 }])(
     'refuses %j without writing',
     async (payload) => {
       const response = await POST(createRequest(payload, 'POST'));

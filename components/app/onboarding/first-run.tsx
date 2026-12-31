@@ -2,48 +2,20 @@
 
 import * as React from 'react';
 
+import { Heart, type HeartContent } from '@/components/app/onboarding/heart';
 import { Invitation, type InvitationContent } from '@/components/app/onboarding/invitation';
 import { StageScreen } from '@/components/app/onboarding/stage';
-import { Button } from '@/components/app/ui/button';
 import { useConsentBannerClearance } from '@/components/app/ui/consent-clearance';
-import { Eyebrow } from '@/components/app/ui/eyebrow';
 import { apiClient } from '@/lib/api/client';
-import type { FirstRunBeat, OnboardingRead } from '@/lib/app/onboarding/first-run';
+import type { FirstRunBeat } from '@/lib/app/onboarding/first-run';
 import { logger } from '@/lib/logging';
-import { cn } from '@/lib/utils';
 
 /** The API each beat is recorded through as the person moves past it. */
 export const FIRST_RUN_ROUTE = '/api/v1/app/onboarding/first-run';
 
-/**
- * The build's words around the reads: plain, and about the mechanics only. The
- * Invitation's own words are a page's (`page-definitions.ts`).
- * Nothing here is presented as hers. No counts, so a read added or removed
- * never leaves a sentence saying how many there are.
- */
-export const FIRST_RUN_COPY = {
-  continue: 'Continue',
-  offer: 'Skip it if you like. It stays in Resources.',
-  read: 'Read it',
-  skip: 'Not now',
-} as const;
-
-/** The Invitation, stage 1 of the introduction. Its beat keeps the name it is recorded under. */
-export interface InitiationStep {
-  beat: 'initiation';
-  invitation: InvitationContent;
-}
-
-/** One read, offered: its header, and the document to open under it. */
-export interface ReadStep {
-  beat: `read:${OnboardingRead}`;
-  eyebrow: string;
-  title: string;
-  subtitle: string | null;
-  body: React.ReactNode;
-}
-
-export type FirstRunStep = InitiationStep | ReadStep;
+/** A stage still to come, with everything it shows. */
+export type FirstRunStep =
+  { beat: 'initiation'; invitation: InvitationContent } | { beat: 'heart'; heart: HeartContent };
 
 /**
  * The beats moved past since this page loaded.
@@ -88,9 +60,9 @@ function record(userId: string, beat: FirstRunBeat): void {
 }
 
 /**
- * The first-run sequence: the Invitation, then each read offered in turn
- * (t-103, §3.9). Renders over the conversation on `/app` until every beat is
- * behind the person, then renders `children`: the discovery questions
+ * The first-run sequence: the Invitation, then the Heart Behind Lelanea (t-103,
+ * t-205, t-206, §3.9). Renders over the conversation on `/app` until every beat
+ * is behind the person, then renders `children`: the discovery questions
  * (t-104), or nothing, which leaves the conversation.
  *
  * `steps` is only what is still to come. The server worked that out from the
@@ -101,8 +73,9 @@ function record(userId: string, beat: FirstRunBeat): void {
  *
  * A step replaces the one before it in place, so a keyboard or screen-reader
  * user would otherwise be left on a button that no longer exists. The new
- * step's heading takes focus, which also brings it to the top of the scroll
- * container. Not on the first render: nothing has moved yet.
+ * step's heading takes focus, and the page goes back to its top: every stage
+ * ends on its button, so it was left at the bottom. Not on the first render:
+ * nothing has moved yet.
  */
 export function FirstRun({
   userId,
@@ -120,101 +93,47 @@ export function FirstRun({
     fromServer.filter((step) => !passedBy(userId).has(step.beat))
   );
   const [index, setIndex] = React.useState(0);
-  const [opened, setOpened] = React.useState(false);
+  const screen = React.useRef<HTMLDivElement>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
-  const body = React.useRef<HTMLDivElement>(null);
-  const moved = React.useRef(false);
   // Each step ends on its button, and a first visit is when the cookie banner
   // is most likely still up over the bottom of the page (t-117).
   const clearance = useConsentBannerClearance();
 
   React.useEffect(() => {
-    if (!moved.current) return;
-    heading.current?.focus();
-    heading.current?.scrollIntoView({ block: 'start' });
+    if (index > 0) heading.current?.focus({ preventScroll: true });
   }, [index]);
-
-  React.useEffect(() => {
-    if (opened) body.current?.focus();
-  }, [opened]);
 
   const step = steps[index];
   if (!step) return <>{children}</>;
 
   const next = (): void => {
     record(userId, step.beat);
-    moved.current = true;
-    setOpened(false);
+    // Before the step goes, so what follows the last one starts at its top too.
+    screen.current?.scrollIntoView({ block: 'start' });
     setIndex((i) => i + 1);
   };
 
-  const clear = clearance > 0 ? { paddingBottom: clearance } : undefined;
-
-  // Nothing moves focus here: the Invitation is only ever the first step.
-  if (step.beat === 'initiation') {
-    return (
-      <StageScreen style={clear} data-testid="first-run">
+  return (
+    <StageScreen
+      ref={screen}
+      style={clearance > 0 ? { paddingBottom: clearance } : undefined}
+      data-testid="first-run"
+    >
+      {step.beat === 'initiation' ? (
+        // The first step there can be, so focus never moves to it.
         <Invitation
           content={step.invitation}
           onBegin={next}
           data-testid={`first-run-${step.beat}`}
         />
-      </StageScreen>
-    );
-  }
-
-  return (
-    <div className="bg-background min-h-full" style={clear} data-testid="first-run">
-      <div
-        key={step.beat}
-        className={cn(
-          'mx-auto flex w-full max-w-[42rem] flex-col gap-8',
-          'px-6 pt-[clamp(28px,5vw,56px)] pb-16 max-[480px]:px-4'
-        )}
-        data-testid={`first-run-${step.beat}`}
-      >
-        <header className="flex flex-col gap-2">
-          <Eyebrow as="p">{step.eyebrow}</Eyebrow>
-          <h1
-            ref={heading}
-            tabIndex={-1}
-            className="brand-display text-3xl text-[var(--color-heading)] outline-none sm:text-4xl"
-          >
-            {step.title}
-          </h1>
-          {step.subtitle === null ? null : (
-            <p className="text-muted-foreground text-lg">{step.subtitle}</p>
-          )}
-        </header>
-
-        {opened ? (
-          <>
-            <div
-              ref={body}
-              tabIndex={-1}
-              className="outline-none"
-              data-testid="first-run-read-body"
-            >
-              {step.body}
-            </div>
-            <Button type="button" size="lg" className="self-start" onClick={next}>
-              {FIRST_RUN_COPY.continue}
-            </Button>
-          </>
-        ) : (
-          <>
-            <p className="text-foreground max-w-prose">{FIRST_RUN_COPY.offer}</p>
-            <div className="flex flex-wrap gap-3">
-              <Button type="button" onClick={() => setOpened(true)}>
-                {FIRST_RUN_COPY.read}
-              </Button>
-              <Button type="button" variant="ghost" onClick={next}>
-                {FIRST_RUN_COPY.skip}
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+      ) : (
+        <Heart
+          content={step.heart}
+          onBegin={next}
+          headingRef={heading}
+          data-testid={`first-run-${step.beat}`}
+        />
+      )}
+    </StageScreen>
   );
 }
