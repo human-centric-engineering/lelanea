@@ -842,6 +842,58 @@ describe('save and return later', () => {
     expect(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin })).toBeInTheDocument();
   });
 
+  it('saves what was typed on another question too, and stays when that fails', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />
+    );
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'Left on two.');
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+
+    post.mockRejectedValueOnce(new Error('offline'));
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    await waitFor(() => expect(container.firstChild).toBeNull());
+    expect(post.mock.calls.slice(1).map(([, init]) => init.body)).toEqual([
+      { action: 'answer', questionId: 'q2', answer: 'Left on two.' },
+      { action: 'leave' },
+    ]);
+  });
+
+  it('says so on the question the person is on when another one’s words fail', async () => {
+    // Both have something to save: the failure comes before this one moves on.
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ variant: 'offer', skipped: ['q1'] })} />);
+    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.answerIt }));
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'On one.');
+    await user.click(screen.getByRole('button', { name: REFLECTION_COPY.returnToPlace }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'On two.');
+    post.mockRejectedValueOnce(new Error('offline'));
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+
+    expect(await screen.findByText(REFLECTION_COPY.saveFailed)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+    expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('On two.');
+  });
+
+  it('takes no more words while a save is on its way, so none are lost', async () => {
+    let land: (value: unknown) => void = () => undefined;
+    post.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps()} />);
+    const box = screen.getByLabelText(WORDS.reflection_label);
+    await user.type(box, 'Sent.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
+    await user.type(box, ' Too late.');
+    expect(box).toHaveValue('Sent.');
+    land({ version: 1 });
+    expect(await screen.findByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+  });
+
   it('writes no new version of an answer nobody changed', async () => {
     const user = userEvent.setup();
     render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);

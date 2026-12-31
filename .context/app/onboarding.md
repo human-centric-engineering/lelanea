@@ -140,8 +140,9 @@ asked and what saving does; `self-inquiry.tsx` draws it.
 - **Text typed and not saved** is kept in the page's memory by `useReflection` when
   someone goes back, skips or opens another question, and shown again with a line
   saying it is not saved. A reload loses it. t-208 is what will save it.
-- **Save and return later** saves what is typed as the answer, then leaves. If it
-  does not save, the person stays, with their words.
+- **Save and return later** saves what is typed as the answer, with anything left
+  unsaved on another question, then leaves. If it does not save, the person stays,
+  with their words. The box takes no more words while a save is on its way.
 - **A question's shape is hers.** A long one is set smaller, and a line break in
   the question, its hint or the preamble is kept.
 

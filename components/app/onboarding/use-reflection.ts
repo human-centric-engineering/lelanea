@@ -24,6 +24,16 @@ export function forgetReflections(): void {
   unsaved.clear();
 }
 
+/** What `userId` typed for `questionId` and has not saved, if anything. */
+export function unsavedReflection(userId: string, questionId: string): ReflectionDraft | undefined {
+  return unsaved.get(keyOf(userId, questionId));
+}
+
+/** It has been saved from outside its own box. */
+export function settleReflection(userId: string, questionId: string): void {
+  unsaved.delete(keyOf(userId, questionId));
+}
+
 export interface UseReflection extends ReflectionDraft {
   /** Typed earlier, and brought back unsaved. */
   restored: boolean;
@@ -67,7 +77,7 @@ export function useReflection(
   };
 
   const settle = (): void => {
-    unsaved.delete(key);
+    settleReflection(userId, questionId);
     setRestored(false);
   };
 

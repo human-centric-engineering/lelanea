@@ -15,7 +15,11 @@ import {
   type SelfInquiryContent,
 } from '@/components/app/onboarding/self-inquiry';
 import { StageButton, StagePanel, StageScreen } from '@/components/app/onboarding/stage';
-import { forgetReflections } from '@/components/app/onboarding/use-reflection';
+import {
+  forgetReflections,
+  settleReflection,
+  unsavedReflection,
+} from '@/components/app/onboarding/use-reflection';
 import { useOnboardingFinished } from '@/components/app/shell/use-shell-layout';
 import { useConsentBannerClearance } from '@/components/app/ui/consent-clearance';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
@@ -238,7 +242,6 @@ export function Discovery({
       version: parsed.success ? parsed.data.version : 0,
     };
     setAnswers((prev) => ({ ...prev, [question.id]: answer }));
-    open(null);
   };
 
   const onSkip = (question: DiscoveryQuestionProps): void => {
@@ -285,6 +288,24 @@ export function Discovery({
       />
     ) : null;
 
+  // "Save and return later" is a promise about everything typed here, not only
+  // the question on screen: Back may have left words waiting on another. Rejects
+  // when one does not land. Before the question on screen, because saving that one
+  // moves on from it, and a failure must be said where the person still is.
+  const saveOthers = async (): Promise<void> => {
+    for (const question of questions) {
+      if (question.id === currentId) continue;
+      const waiting = unsavedReflection(userId, question.id);
+      const words = waiting?.words.trim();
+      if (!waiting || !words || (question.followUp && !waiting.branch)) continue;
+      await save(question, {
+        words,
+        ...(question.followUp && waiting.branch ? { branch: waiting.branch } : {}),
+      });
+      settleReflection(userId, question.id);
+    }
+  };
+
   const onLeave = (): void => {
     setLeft(true);
     goAway();
@@ -313,12 +334,14 @@ export function Discovery({
         moduleName={moduleName}
         saveLabel={variant === 'module' && answered ? REFLECTION_COPY.saveRevision : undefined}
         onSave={(answer) => save(current, answer)}
+        onSaved={() => open(null)}
         onBack={previous === null ? undefined : () => open(previous)}
         onSkip={
           !partial || current.core || answered || skipped.has(current.id)
             ? undefined
             : () => onSkip(current)
         }
+        onBeforeLeave={saveOthers}
         onLeave={partial && variant !== 'module' ? onLeave : undefined}
         onReturnToPlace={
           resumeId !== null && resumeId !== current.id ? () => open(null) : undefined

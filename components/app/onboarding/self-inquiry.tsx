@@ -167,8 +167,10 @@ export function Reflection({
   moduleName,
   saveLabel,
   onSave,
+  onSaved,
   onBack,
   onSkip,
+  onBeforeLeave,
   onLeave,
   onReturnToPlace,
 }: {
@@ -185,8 +187,12 @@ export function Reflection({
   /** Said on the button in place of the page's own, where saving does not go on. */
   saveLabel?: string;
   onSave: (answer: DiscoveryAnswer) => Promise<void>;
+  /** The answer landed and the person is going on, not leaving. */
+  onSaved?: () => void;
   onBack?: () => void;
   onSkip?: () => void;
+  /** Rejects when something typed on another question did not save: the person stays. */
+  onBeforeLeave?: () => Promise<void>;
   onLeave?: () => void;
   onReturnToPlace?: () => void;
 }) {
@@ -203,14 +209,21 @@ export function Reflection({
   const prompt = followUp && branch ? (branch === 'yes' ? followUp.ifYes : followUp.ifNo) : null;
   const ready = words.trim().length > 0 && (!followUp || branch !== undefined);
 
-  /** Whether the words landed. */
-  const save = async (): Promise<boolean> => {
+  /**
+   * Save what is here, then go on or leave. A failure at either is said, and
+   * keeps the person here with their words.
+   */
+  const saveThen = async (leaving: boolean): Promise<void> => {
+    const needed = !leaving || (ready && reflection.changed);
     setSaving(true);
     setRefusal(null);
     try {
-      await onSave({ words: words.trim(), ...(followUp && branch ? { branch } : {}) });
-      reflection.settle();
-      return true;
+      if (leaving) await onBeforeLeave?.();
+      if (needed) {
+        await onSave({ words: words.trim(), ...(followUp && branch ? { branch } : {}) });
+        reflection.settle();
+      }
+      (leaving ? onLeave : onSaved)?.();
     } catch (caught) {
       logger.warn('Discovery answer did not save', {
         questionId: question.id,
@@ -221,16 +234,9 @@ export function Reflection({
           ? caught.message
           : REFLECTION_COPY.saveFailed
       );
-      return false;
     } finally {
       setSaving(false);
     }
-  };
-
-  /** Save and return later: what is typed is saved first, and a failure keeps them here. */
-  const leave = async (): Promise<void> => {
-    if (ready && reflection.changed && !(await save())) return;
-    onLeave?.();
   };
 
   return (
@@ -241,7 +247,7 @@ export function Reflection({
       data-testid={`discovery-question-${question.id}`}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !saving) void save();
+        if (ready && !saving) void saveThen(false);
       }}
     >
       <header className="flex flex-col gap-3">
@@ -304,6 +310,7 @@ export function Reflection({
                   name={`${baseId}-branch`}
                   value={option}
                   checked={branch === option}
+                  disabled={saving}
                   onChange={() => reflection.change({ branch: option })}
                 />
                 {option === 'yes' ? REFLECTION_COPY.yes : REFLECTION_COPY.no}
@@ -326,6 +333,7 @@ export function Reflection({
           <textarea
             id={boxId}
             value={words}
+            readOnly={saving}
             maxLength={MAX_ANSWER_LENGTH}
             placeholder={copy.placeholder}
             aria-describedby={cn(question.hint && hintId, noLengthId)}
@@ -362,7 +370,11 @@ export function Reflection({
           <ArrowRight aria-hidden="true" />
         </StageButton>
         {onLeave ? (
-          <QuietButton className="self-center" disabled={saving} onClick={() => void leave()}>
+          <QuietButton
+            className="self-center"
+            disabled={saving}
+            onClick={() => void saveThen(true)}
+          >
             <Bookmark size={16} strokeWidth={1.6} aria-hidden="true" className="flex-none" />
             <span {...marks.return_later}>{copy.return_later}</span>
           </QuietButton>
