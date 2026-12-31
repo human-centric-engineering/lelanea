@@ -208,6 +208,18 @@ export async function removeDraftOfAnswer(
   await tx.appDiscoveryDraft.deleteMany({ where: { userId, questionId } });
 }
 
+/**
+ * Every question anyone has begun on, by id and nothing else: an id with a draft
+ * is not free for a new question, or the old words would open under it.
+ */
+export async function questionIdsBegun(client: BegunReader): Promise<string[]> {
+  const begun = await client.appDiscoveryDraft.groupBy({ by: ['questionId'] });
+  return begun.map((row) => row.questionId);
+}
+
+/** The client, or a transaction, `questionIdsBegun` can read with. */
+export type BegunReader = Pick<typeof prisma, 'appDiscoveryDraft'>;
+
 /** The Art. 15 collector's read: everything kept, whether or not it is still asked. */
 export function findReflectionDraftsForSubject(subject: {
   userId: string;

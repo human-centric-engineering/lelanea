@@ -29,6 +29,7 @@
 import { useEffect } from 'react';
 import { z } from 'zod';
 
+import { DRAFT_ROUTE } from '@/components/app/onboarding/use-reflection';
 import { GATE_FALLBACK_LOCATION, GATE_REQUIRED } from '@/lib/app/gateway/gate-codes';
 
 const refusalSchema = z.object({
@@ -59,6 +60,10 @@ function requestUrl(input: RequestInfo | URL): string {
 function isOwnApi(input: RequestInfo | URL, origin: string): boolean {
   try {
     const url = new URL(requestUrl(input), origin);
+    // Not the save that runs while someone writes (t-208). They pressed nothing,
+    // and going now would take the words it could not keep. The box says they are
+    // not saved, and whatever they press next brings them to the gate.
+    if (url.pathname === DRAFT_ROUTE) return false;
     return url.origin === origin && url.pathname.startsWith('/api/v1/');
   } catch {
     return false;

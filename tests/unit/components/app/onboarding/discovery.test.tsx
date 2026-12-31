@@ -23,10 +23,10 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { post, put } = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn() }));
+const { post, put, get } = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn(), get: vi.fn() }));
 vi.mock('@/lib/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api/client')>();
-  return { ...actual, apiClient: { ...actual.apiClient, post, put } };
+  return { ...actual, apiClient: { ...actual.apiClient, post, put, get } };
 });
 
 const { clearance } = vi.hoisted(() => ({ clearance: { current: 0 } }));
@@ -138,6 +138,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   post.mockResolvedValue({ version: 1 });
   put.mockResolvedValue({ outcome: 'saved', savedAt: '2027-01-01T10:00:00.000Z' });
+  get.mockResolvedValue({ drafts: {} });
   getReflectionDrafts.mockResolvedValue({});
   clearance.current = 0;
   forgetDiscoveryPage();

@@ -229,6 +229,12 @@ logged.
   person and question, outside React: a skipped question still has a save to make,
   and a Back navigation can bring older server props. The server's copy fills a box
   first, and after that only when it is newer and nothing here is waiting.
+- **A reload just after typing.** The new page is drawn before the last save of the
+  old one lands, so the browser reads the drafts once more after loading.
+- **New terms while someone is writing.** The save is refused, but does not take them
+  to the gate as other refusals do (`gate-watch.tsx`): they would lose what it could
+  not keep. The next thing they press does.
+- **A question's id with a draft is not given out again** (`retiredQuestionIds`).
 - **One person's words stay theirs.** Every save, and every answer, names whose page
   it came from, and the route refuses it when someone else is signed in by now.
 - **The route** is `GET` and `PUT /api/v1/app/onboarding/discovery/draft`. It refuses

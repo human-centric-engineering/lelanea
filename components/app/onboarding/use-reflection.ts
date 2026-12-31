@@ -45,6 +45,7 @@ import {
   type ReflectionDraft,
   type SaveReflectionDraft,
 } from '@/lib/app/onboarding/discovery';
+import { GATE_REQUIRED } from '@/lib/app/gateway/gate-codes';
 import { logger } from '@/lib/logging';
 
 export const DRAFT_ROUTE = '/api/v1/app/onboarding/discovery/draft';
@@ -59,6 +60,8 @@ const TRY_AGAIN_MS = [5000, 10_000, 20_000, 30_000];
 /** How long an answer waits for a save already sent. */
 const WAIT_FOR_SAVE_MS = 10_000;
 const WAIT_AT_SIGN_OUT_MS = 3000;
+export const SIGN_OUT_UNSAVED =
+  'Something you wrote is not saved yet, and signing out may lose it. Sign out anyway?';
 /**
  * A browser finishes at most 64 KiB of such requests for a page that has gone.
  * The longest reflection fits in any script. One that did not would be sent as an
@@ -68,6 +71,7 @@ const WAIT_AT_SIGN_OUT_MS = 3000;
 const KEEPALIVE_BYTES = 60_000;
 
 const savedSchema = z.object({ savedAt: z.string().optional() });
+const draftsSchema = z.object({ drafts: z.record(z.string(), reflectionDraftSchema) });
 const movedSchema = z.object({ current: reflectionDraftSchema.nullable() });
 
 /**
@@ -128,6 +132,11 @@ const NOTHING_KEPT: Sent = { mark: null };
 
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
+/** Whose drafts have been read again since the page loaded, and what was there. */
+const readAgain = new Set<string>();
+const latest = new Map<string, ReflectionDraft>();
+/** Someone has chosen to sign out: the browser does not ask them again. */
+let signingOut = false;
 const keyOf = (userId: string, questionId: string) => `${userId} ${questionId}`;
 
 /** The draft these words need: none when there are none, or they are the answer. */
@@ -191,7 +200,9 @@ function entryFor(
   const key = keyOf(userId, questionId);
   let entry = entries.get(key);
   if (!entry) {
-    const filled = fill(answer, stored);
+    const reread = latest.get(key);
+    const newest = reread && reread.savedAt > (stored?.savedAt ?? '') ? reread : stored;
+    const filled = fill(answer, newest);
     entry = {
       ...filled,
       userId,
@@ -265,6 +276,8 @@ function named(read: readonly Sent[]): SaveReflectionDraft['read'] {
 /** Whether sending the same thing again could work. */
 function worthRetrying(caught: unknown): boolean {
   const status = caught instanceof APIClientError ? caught.status : undefined;
+  // New terms to agree to. They can be, in another tab, and this then lands.
+  if (caught instanceof APIClientError && caught.code === GATE_REQUIRED) return true;
   return status === undefined || status >= 500 || [401, 408, 429].includes(status);
 }
 
@@ -303,8 +316,9 @@ async function send(entry: Entry): Promise<boolean> {
       if (draft && entry.draft === null) {
         entry.draft = draft;
         entry.read = [sent, ...entry.read];
-        schedule(entry);
       }
+      // A pause that ended while this was on its way has had its save spent on it.
+      schedule(entry);
       return true;
     }
     const parsed = savedSchema.safeParse(answered);
@@ -320,7 +334,10 @@ async function send(entry: Entry): Promise<boolean> {
     schedule(entry);
     return true;
   } catch (caught) {
-    if (place() === -1) return true;
+    if (place() === -1) {
+      schedule(entry);
+      return true;
+    }
     const moved =
       caught instanceof APIClientError && caught.status === 409
         ? movedSchema.safeParse(caught.details)
@@ -413,6 +430,31 @@ function onVisibility(): void {
   if (document.visibilityState === 'hidden') sendWhatIsLeft();
 }
 
+/**
+ * Read what is kept once more, after the page has loaded. A page reloaded just
+ * after typing is drawn before the last save of the one it replaces has landed,
+ * so without this it would show the words before those, and take the person's own
+ * last sentence for another device's.
+ */
+async function readOnceMore(userId: string): Promise<void> {
+  if (readAgain.has(userId)) return;
+  readAgain.add(userId);
+  try {
+    const { drafts } = draftsSchema.parse(await apiClient.get<unknown>(DRAFT_ROUTE));
+    for (const [questionId, draft] of Object.entries(drafts)) {
+      const key = keyOf(userId, questionId);
+      latest.set(key, draft);
+      const entry = entries.get(key);
+      if (entry) meet(entry, entry.answer, draft);
+    }
+  } catch (caught) {
+    // Nothing is lost: a save over words not seen here is refused, and shown.
+    logger.warn('Unfinished reflections could not be read again', {
+      error: caught instanceof Error ? caught.name : typeof caught,
+    });
+  }
+}
+
 /** Listened for once, by whichever box is first. */
 function watchPage(): void {
   window.addEventListener('pagehide', sendWhatIsLeft);
@@ -427,7 +469,7 @@ function guardUnload(): void {
     (entry) =>
       entry.keeps && (entry.other !== null || (entry.status === 'failed' && isWaiting(entry)))
   );
-  if (stuck) window.addEventListener('beforeunload', ask);
+  if (stuck && !signingOut) window.addEventListener('beforeunload', ask);
   else window.removeEventListener('beforeunload', ask);
 }
 
@@ -439,6 +481,9 @@ function guardUnload(): void {
 export function forgetReflections(): void {
   for (const entry of entries.values()) clearTimer(entry);
   entries.clear();
+  readAgain.clear();
+  latest.clear();
+  signingOut = false;
   if (typeof window === 'undefined') return;
   guardUnload();
   window.removeEventListener('pagehide', sendWhatIsLeft);
@@ -465,15 +510,23 @@ export async function keepReflections(
 
 /**
  * Someone is signing out, and after that the server would refuse their words.
- * Never holds them up for long: words that cannot be saved now are not saved.
+ * Resolves to whether they may: at once with everything saved, and otherwise
+ * when they say so. Never holds them up for long.
  */
-export async function keepBeforeSignOut(): Promise<void> {
-  const waiting = [...entries.values()].filter((entry) => entry.keeps && isWaiting(entry));
-  if (waiting.length === 0) return;
-  await Promise.race([
-    Promise.all(waiting.map(keepNow)),
-    new Promise((resolve) => setTimeout(resolve, WAIT_AT_SIGN_OUT_MS)),
+export async function keepBeforeSignOut(): Promise<boolean> {
+  const waiting = [...entries.values()].filter(
+    (entry) => entry.keeps && (entry.other !== null || entry.running !== null || isWaiting(entry))
+  );
+  if (waiting.length === 0) return true;
+  const kept = await Promise.race([
+    Promise.all(waiting.map(keepNow)).then((all) => all.every(Boolean)),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), WAIT_AT_SIGN_OUT_MS)),
   ]);
+  if (!kept && !window.confirm(SIGN_OUT_UNSAVED)) return false;
+  // Asked once, here. Typing again, if signing out fails, brings the guard back.
+  signingOut = true;
+  guardUnload();
+  return true;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -544,6 +597,7 @@ export function useReflection({
   React.useEffect(() => {
     watchPage();
     meet(entryFor(userId, questionId, saved, stored, keeps), saved, stored);
+    if (keeps) void readOnceMore(userId);
   }, [userId, questionId, saved, stored, keeps]);
 
   return {
@@ -551,6 +605,7 @@ export function useReflection({
     restored,
     change: (part) => {
       const now = entry();
+      signingOut = false;
       now.text = { ...now.text, ...part };
       const settled = !isWaiting(now) && !now.running;
       if (now.status !== 'failed' && now.status !== 'moved') {

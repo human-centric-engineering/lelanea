@@ -166,7 +166,10 @@ export function AccountMenu({ user, initials, slim, onNavigate }: AccountMenuPro
     setSignOutFailed(false);
     try {
       // What is typed in a reflection is saved a moment after a pause (t-208).
-      await keepBeforeSignOut();
+      if (!(await keepBeforeSignOut())) {
+        setIsSigningOut(false);
+        return;
+      }
       await authClient.signOut({
         fetchOptions: {
           onSuccess: async () => {

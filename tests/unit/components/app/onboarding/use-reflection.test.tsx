@@ -10,10 +10,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { put } = vi.hoisted(() => ({ put: vi.fn() }));
+const { put, get } = vi.hoisted(() => ({ put: vi.fn(), get: vi.fn() }));
 vi.mock('@/lib/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api/client')>();
-  return { ...actual, apiClient: { ...actual.apiClient, put } };
+  return { ...actual, apiClient: { ...actual.apiClient, put, get } };
 });
 const loggerMock = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() }));
 vi.mock('@/lib/logging', () => ({ logger: loggerMock }));
@@ -24,9 +24,11 @@ import {
   type SelfInquiryContent,
 } from '@/components/app/onboarding/self-inquiry';
 import {
+  DRAFT_ROUTE,
   LONGEST_WAIT_MS,
   SAVE_AFTER_MS,
   SAVE_GAP_MS,
+  SIGN_OUT_UNSAVED,
   forgetReflections,
   keepBeforeSignOut,
   keepReflections,
@@ -99,10 +101,12 @@ function slowSave() {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  get.mockReset().mockResolvedValue({ drafts: {} });
   put.mockReset().mockResolvedValue({ outcome: 'saved', savedAt: AT(30) });
 });
 afterEach(() => {
   forgetReflections();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -329,6 +333,22 @@ describe('saves that arrive out of order or go unanswered', () => {
     expect(screen.queryByText(REFLECTION_COPY.moved)).toBeNull();
   });
 
+  it('still saves words typed while an older save hung', async () => {
+    const hung = slowSave();
+    render(element());
+    type('One');
+    await wait(SAVE_AFTER_MS);
+    type('One, two');
+    fireEvent(window, new Event('pagehide'));
+    await wait(0);
+    type('One, two, three');
+    await wait(SAVE_GAP_MS);
+    expect(put).toHaveBeenCalledTimes(2);
+    await act(async () => hung.fail(new Error('timed out')));
+    await wait(SAVE_GAP_MS);
+    expect(sent().words).toBe('One, two, three');
+  });
+
   it('takes deleted words away again when an older save puts them back', async () => {
     const first = slowSave();
     render(element());
@@ -346,7 +366,55 @@ describe('saves that arrive out of order or go unanswered', () => {
   });
 });
 
+describe('a page reloaded just after typing', () => {
+  it('reads what landed after it was drawn, once, before anything is typed', async () => {
+    get.mockResolvedValue({ drafts: { q1: stored('Half, and the last of it', 'mark-2', 20) } });
+    const page = render(element({ draft: stored('Half', 'mark-1', 1) }));
+    await wait(0);
+    expect(get).toHaveBeenCalledExactlyOnceWith(DRAFT_ROUTE);
+    expect(box()).toHaveValue('Half, and the last of it');
+    // Back to it, with the page's own older props.
+    page.unmount();
+    render(element({ draft: stored('Half', 'mark-1', 1) }));
+    await wait(0);
+    expect(box()).toHaveValue('Half, and the last of it');
+    expect(get).toHaveBeenCalledTimes(1);
+    type('Half, and the last of it. More');
+    await wait(SAVE_AFTER_MS);
+    expect(sent().read).toEqual(['mark-2']);
+  });
+
+  it('works without it, and logs no words', async () => {
+    get.mockRejectedValue(new Error('near "Half a thought"'));
+    render(element({ draft: stored('Half', 'mark-1', 1) }));
+    await wait(0);
+    expect(box()).toHaveValue('Half');
+    expect(JSON.stringify(loggerMock.warn.mock.calls)).not.toContain('Half a thought');
+  });
+});
+
 describe('signing out', () => {
+  it('asks once when something cannot be saved, and the browser does not ask again', async () => {
+    const guarded = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal('confirm', confirm);
+    put.mockRejectedValue(new Error('offline'));
+    render(element());
+    type('Stuck');
+    let may: boolean | undefined;
+    await act(async () => (may = await keepBeforeSignOut()));
+    expect(confirm).toHaveBeenCalledWith(SIGN_OUT_UNSAVED);
+    expect(may).toBe(false);
+    expect(guarded()).toBe(true);
+    await act(async () => (may = await keepBeforeSignOut()));
+    expect(may).toBe(true);
+    expect(guarded()).toBe(false);
+  });
+
   it('saves what is typed first, and waits only so long', async () => {
     render(element());
     let done = false;
@@ -356,6 +424,7 @@ describe('signing out', () => {
     await act(() => keepBeforeSignOut());
     expect(sent().words).toBe('The last sentence');
 
+    vi.stubGlobal('confirm', () => true);
     slowSave();
     type('The last sentence, stuck');
     void keepBeforeSignOut().then(() => (done = true));

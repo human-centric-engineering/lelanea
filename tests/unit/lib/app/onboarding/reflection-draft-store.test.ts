@@ -73,6 +73,7 @@ import {
   errorName,
   finishReflectionDraft,
   getReflectionDrafts,
+  questionIdsBegun,
   removeDraftOfAnswer,
   saveReflectionDraft,
 } from '@/lib/app/onboarding/reflection-draft-store';
@@ -207,6 +208,13 @@ it('removes an unfinished change with the answer it changes, and nothing for ano
   expect(rows).toEqual([expect.objectContaining({ userId: 'user_2' })]);
 });
 
+it('says which questions are begun, and nothing else', async () => {
+  const groupBy = vi.fn(() => Promise.resolve([{ questionId: 'q01' }]));
+  const client = { appDiscoveryDraft: { groupBy } } as unknown as typeof prisma;
+  expect(await questionIdsBegun(client)).toEqual(['q01']);
+  expect(groupBy).toHaveBeenCalledWith({ by: ['questionId'] });
+});
+
 describe('getReflectionDrafts', () => {
   const state = (answers: DiscoveryState['answers'] = {}, questions: unknown[] = [PLAIN, ASKS]) =>
     ({ set: { questions }, answers }) as unknown as DiscoveryState;
@@ -274,10 +282,16 @@ describe('who can read a draft', () => {
       'app/api/v1/app/onboarding/discovery/draft/route.ts',
       'app/api/v1/app/onboarding/discovery/route.ts',
       'components/app/onboarding/discovery-view.tsx',
+      // Which ids are taken, never a word or whose.
+      'lib/app/content/admin/questions.ts',
       'lib/app/leaf-data-export.ts',
       'lib/app/leaf-org-export.ts',
       // Removes one with its answer, and reads none.
       'lib/app/slots/delete-note.ts',
+    ]);
+    expect(filesWith('questionIdsBegun')).toEqual([
+      'lib/app/content/admin/questions.ts',
+      'lib/app/onboarding/reflection-draft-store.ts',
     ]);
     expect(filesWith('removeDraftOfAnswer')).toEqual([
       'lib/app/onboarding/reflection-draft-store.ts',

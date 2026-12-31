@@ -131,6 +131,8 @@ const MODELS: Record<string, ModelSpec> = {
   slotDefinition: { key: 'id', defaults: () => ({ ...stamped(), isActive: true }) },
   // And the answers filed under a slot, which also mark an id as used.
   slotValue: { key: 'id' },
+  // And what someone has begun and not finished (t-208).
+  appDiscoveryDraft: { key: 'id' },
   appResourceCollection: { key: 'id', ...named, defaults: stamped },
   appResource: {
     key: 'id',
