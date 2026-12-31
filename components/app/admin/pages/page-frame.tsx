@@ -24,9 +24,12 @@ import { cn } from '@/lib/utils';
 export const SCREENS = { computer: 1280, phone: 390 } as const;
 export type Screen = keyof typeof SCREENS;
 
-export function previewUrl(page: Pick<PageDefinition, 'id' | 'path'>): string {
-  return page.path
-    ? `${page.path}?${DRAFT_PREVIEW_PARAM}=${DRAFT_PREVIEW_VALUE}`
+type Previewed = Pick<PageDefinition, 'id' | 'path' | 'previewPath'>;
+
+export function previewUrl(page: Previewed): string {
+  const address = page.path ?? page.previewPath;
+  return address
+    ? `${address}?${DRAFT_PREVIEW_PARAM}=${DRAFT_PREVIEW_VALUE}`
     : pagePreviewEndpoint(page.id);
 }
 
@@ -39,7 +42,7 @@ export function PageFrame({
   frameRef,
   onReady,
 }: {
-  page: Pick<PageDefinition, 'id' | 'path'>;
+  page: Previewed;
   screen: Screen;
   title: string;
   className?: string;

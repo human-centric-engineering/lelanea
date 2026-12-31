@@ -55,6 +55,12 @@ function seedContentFiles(): string[] {
   );
 }
 
+/**
+ * Where the seed has named the person since that migration ran. Its own list is
+ * frozen, and it never saw these words, so they are named here one by one.
+ */
+const HERS_SINCE = ['Narrated by Lelañea'];
+
 describe('20261119100000_app_name_lelanea', () => {
   const keep = appNameKeepPhrases();
 
@@ -81,7 +87,7 @@ describe('20261119100000_app_name_lelanea', () => {
 
   it.each(seedContentFiles())('agrees with %s about which ñ are hers', (file) => {
     const text = readFileSync(path.join(ROOT, file), 'utf8');
-    expect(rename(text, keep)).toBe(text);
+    expect(rename(text, [...HERS_SINCE, ...keep])).toBe(text);
   });
 
   // The migration also rewrites text the seed takes from code, not from a

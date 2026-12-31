@@ -51,6 +51,15 @@ export function prepareHtml(html: string): string {
   doc
     .querySelectorAll('a, button, input, select, textarea, summary, [tabindex]')
     .forEach((element) => element.setAttribute('tabindex', '-1'));
+  // A browser does not let words be typed inside a button (Space presses it, and
+  // some give it no caret), so one that holds a field is drawn as a plain box.
+  doc.querySelectorAll('button').forEach((button) => {
+    if (!button.querySelector(`[${FIELD}]`)) return;
+    const box = doc.createElement('div');
+    for (const { name, value } of button.attributes) box.setAttribute(name, value);
+    box.append(...button.childNodes);
+    button.replaceWith(box);
+  });
   // The dotted lotus is drawn by script. This is how it says it is not running,
   // which shows the flat flower and the strapline under it.
   doc.querySelectorAll('canvas').forEach((canvas) => {

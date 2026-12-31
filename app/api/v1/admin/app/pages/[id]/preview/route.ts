@@ -2,8 +2,8 @@
  * An email or App screen with its draft words, as HTML (f-page-editor t-200).
  *
  * `GET /api/v1/admin/app/pages/:id/preview`, for the editor to show. Not a web
- * page: that is previewed at its own address, where it is the real page. An
- * email is the real one; an App screen is a labelled sketch (t-202).
+ * page: that is previewed at its own address, where it is the real page, and a
+ * stage of the introduction at the one `previewPath` names (t-205). An email is the real one; an App screen is a labelled sketch (t-202).
  * The name and address in it are stand-ins; nobody is sent anything. Its links
  * use the configured address, as a sent email's do: behind a proxy the request's
  * own origin is the server's, not the site's.

@@ -1,6 +1,7 @@
 /**
- * One thing plays at a time in the resources drawer: starting an audio piece
- * stops any other, and opening a video stops the audio (f-resources t-120).
+ * One thing plays at a time: starting an audio piece stops any other, and
+ * opening a video stops the audio (f-resources t-120). The resources drawer's
+ * pieces and the Invitation's narration (t-205) all answer to it.
  *
  * A window event rather than shared state, because the players are siblings in
  * lists the drawer re-renders and none of them owns the others. Each player

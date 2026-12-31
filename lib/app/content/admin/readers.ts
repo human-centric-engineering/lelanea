@@ -59,7 +59,14 @@ export const PLACES_BY_FILE: Readonly<Record<string, PlaceEntry>> = {
     name: 'The first visit after joining',
     href: null,
     note: 'Shown to each person once.',
-    documents: ['the_initiation', ...ONBOARDING_READS],
+    documents: ONBOARDING_READS,
+  },
+  'components/app/onboarding/invitation-view.tsx': {
+    surface: 'desktop',
+    name: 'The Invitation, the first screen after joining',
+    href: null,
+    note: 'Opened from a link on it. Lelañea’s narration reads these words, so changing them leaves the recording saying the old ones.',
+    documents: ['the_initiation'],
   },
   'app/(public)/lelanea/page.tsx': {
     surface: 'desktop',
@@ -110,7 +117,7 @@ export function documentPlaces(id: string): DocumentPlace[] {
       href: href?.replace('[id]', id) ?? null,
     }));
   const borrowed = BORROWING_PAGES.filter((page) =>
-    page.borrows.some((borrow) => borrow.document === id)
+    page.borrows.some((borrow) => borrow.document === id && !borrow.whole)
   ).map((page) => ({
     surface: page.surface,
     name: page.name,

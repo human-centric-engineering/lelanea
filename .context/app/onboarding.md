@@ -4,25 +4,28 @@ Description §3.9: the app welcomes, orients, gates and listens, then hands the
 person into the journey. §15 builds it one piece at a time, and this doc grows
 with it. What exists so far:
 
-| Piece                                 | Where                                                                            | Task  |
-| ------------------------------------- | -------------------------------------------------------------------------------- | ----- |
-| The discovery questions as data slots | `lib/app/onboarding/discovery-slots.ts`                                          | t-101 |
-| The names those slots use             | `lib/app/onboarding/discovery-slot-names.ts`                                     | t-101 |
-| The Core Set switch                   | `lib/app/onboarding/discovery-config.ts`                                         | t-101 |
-| Weights                               | the questions editor, `/admin/app/content`                                       | t-101 |
-| The journey, started at the gate      | `lib/app/journey/start.ts`                                                       | t-102 |
-| The Onboarding module, `active`       | migration + seed `021-activate-onboarding`                                       | t-102 |
-| The Initiation, then the reads        | `components/app/onboarding/first-run*.tsx`                                       | t-103 |
-| What has been shown, per person       | `lib/app/onboarding/first-run*.ts`                                               | t-103 |
-| The reads in the shell                | `app/(lelanea)/app/read/[id]/page.tsx`                                           | t-103 |
-| The questions, asked and resumable    | `components/app/onboarding/discovery*.tsx`                                       | t-104 |
-| Answers, skips, where a person is     | `lib/app/onboarding/discovery*.ts`                                               | t-104 |
-| The write route                       | `app/api/v1/app/onboarding/discovery`                                            | t-104 |
-| The answers in the conversation       | `lib/app/onboarding/answers-context.ts`                                          | t-105 |
-| Begin the journey: into Values        | `lib/app/onboarding/hand-off.ts`                                                 | t-106 |
-| The step, and its route               | `components/app/onboarding/begin-journey.tsx`, `app/api/v1/app/onboarding/begin` | t-106 |
-| The Values module, `active`           | migration + seed `022-activate-values`                                           | t-106 |
-| The AI opens the first conversation   | `lib/app/conversation/opening.ts`, `app/api/v1/app/conversation/opening`         | t-122 |
+| Piece                                 | Where                                                                               | Task  |
+| ------------------------------------- | ----------------------------------------------------------------------------------- | ----- |
+| The discovery questions as data slots | `lib/app/onboarding/discovery-slots.ts`                                             | t-101 |
+| The names those slots use             | `lib/app/onboarding/discovery-slot-names.ts`                                        | t-101 |
+| The Core Set switch                   | `lib/app/onboarding/discovery-config.ts`                                            | t-101 |
+| Weights                               | the questions editor, `/admin/app/content`                                          | t-101 |
+| The journey, started at the gate      | `lib/app/journey/start.ts`                                                          | t-102 |
+| The Onboarding module, `active`       | migration + seed `021-activate-onboarding`                                          | t-102 |
+| The welcome, then the reads           | `components/app/onboarding/first-run*.tsx`                                          | t-103 |
+| Stage 1: the Invitation               | `components/app/onboarding/invitation*.tsx`                                         | t-205 |
+| What the three stages share           | `components/app/onboarding/stage.tsx`, `lib/app/onboarding/stages.ts`               | t-205 |
+| The narration and its player          | `lib/app/onboarding/narration.ts`, `components/app/onboarding/narration-player.tsx` | t-205 |
+| What has been shown, per person       | `lib/app/onboarding/first-run*.ts`                                                  | t-103 |
+| The reads in the shell                | `app/(lelanea)/app/read/[id]/page.tsx`                                              | t-103 |
+| The questions, asked and resumable    | `components/app/onboarding/discovery*.tsx`                                          | t-104 |
+| Answers, skips, where a person is     | `lib/app/onboarding/discovery*.ts`                                                  | t-104 |
+| The write route                       | `app/api/v1/app/onboarding/discovery`                                               | t-104 |
+| The answers in the conversation       | `lib/app/onboarding/answers-context.ts`                                             | t-105 |
+| Begin the journey: into Values        | `lib/app/onboarding/hand-off.ts`                                                    | t-106 |
+| The step, and its route               | `components/app/onboarding/begin-journey.tsx`, `app/api/v1/app/onboarding/begin`    | t-106 |
+| The Values module, `active`           | migration + seed `022-activate-values`                                              | t-106 |
+| The AI opens the first conversation   | `lib/app/conversation/opening.ts`, `app/api/v1/app/conversation/opening`            | t-122 |
 
 ## The journey starts when the gate passes
 
@@ -40,8 +43,8 @@ the seed unit `021-activate-onboarding` moves a fresh one, each only from
 
 ## The first run: welcome, then the reads (t-103)
 
-On `/app`, a person who has not been through it meets the Initiation, read
-with their first name, and then each read in turn: the heart behind Lelanea,
+On `/app`, a person who has not been through it meets the Invitation (below),
+welcomed by first name, and then each read in turn: the heart behind Lelanea,
 the mission, the creator, the lineage. Each read is offered, and can be read
 there or skipped. It covers the conversation until the last beat is behind
 them, then hands on to the discovery questions (below).
@@ -52,9 +55,10 @@ them, then hands on to the discovery questions (below).
 - **Each beat is recorded once**, on the onboarding node, through Daybreak's
   `recordNodeProgress`: `initiation_shown_at`, and `read_offered_at:<id>` per
   read. One flat key per beat, because the merge is shallow. A beat is recorded
-  when the person **moves past it** (Continue, or Not now), not when it
-  appears, and the client posts it to `POST /api/v1/app/onboarding/first-run`
-  without waiting. `GET` on the same route answers what is recorded and what
+  when the person **moves past it** (Begin your exploration, Continue, or Not
+  now), not when it appears, and the client posts it to `POST /api/v1/app/onboarding/first-run`
+  without waiting, with `keepalive` so a reload straight after the click does
+  not cancel it. `GET` on the same route answers what is recorded and what
   is still to come.
 - **A reload resumes.** The page reads the ledger on every render and renders
   only what is still pending. A ledger that cannot be read renders nothing
@@ -72,6 +76,44 @@ them, then hands on to the discovery questions (below).
 - **The cookie banner** is fixed over the bottom of the page. The first run
   pads itself clear of it with `useConsentBannerClearance`, as the gate does
   (t-117).
+
+## Stage 1: the Invitation (t-205)
+
+The introduction has three stages (`INTRODUCTION_STAGES`): the Invitation, the
+Heart Behind Lelanea (t-206) and Self-Inquiry (t-207). The Invitation is built.
+It is the first beat, still recorded as `initiation_shown_at`.
+
+- **The screen's words are a page's**, `invitation`, edited at
+  `/admin/app/pages` ([`content.md`](./content.md#a-screen-with-no-address)).
+- **The welcome statement is the document** `the_initiation`, read from the
+  database and opened on the same screen. Its title is never shown: the screen
+  has its own heading, and a fresh install still holds the old title.
+- **The narration is `public/audio/the-invitation.mp3`**, Lelañea reading that
+  statement. Editing the statement does not change the recording. A new
+  recording takes the file, and `seconds` in `narration.ts`, which a test reads
+  out of the file.
+- **Nothing is downloaded before play**, so the line cannot be moved until then.
+  Seeking needs the server to answer `Range` requests with a 206.
+- **The progress is a plain line.** Bars would look like a measurement of the
+  sound.
+- **Opening the statement leaves the narration playing**, so it can be followed.
+  Moving on stops it.
+- **If the file fails**, the player says so and points at the statement. Its play
+  button stays, and tries again from where it stopped.
+- **The button works at once.** Nobody has to listen or read first.
+
+**What the stages share**, in `stage.tsx`:
+
+| Component     | Use                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `StageScreen` | the whole view: the shards of light, with the panel in the middle. Takes `style` for the cookie banner's room |
+| `StagePanel`  | `stage`, `wordmark` (`center` or `start`), `logo`. Draws the wordmark, the marker and the logo's place        |
+| `StageMarker` | the three bars, and "Stage 1 of 3" for a screen reader, both from `INTRODUCTION_STAGES`                       |
+| `StageButton` | the one main button: full width, fully rounded                                                                |
+
+**The logo's place is empty on purpose** (owner, 31 Dec 2026) and takes no room.
+When Lelañea's logo is ready, set `STAGE_LOGO` in `stage.tsx` and all three
+stages show it. Do not draw a stand-in.
 
 ## The discovery questions: asked, then offered, and always in Onboarding (t-104)
 

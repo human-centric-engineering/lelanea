@@ -1,7 +1,7 @@
 {
   "provenance": {
     "status": "mixed",
-    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build. The App screens’ words were drafted by the build, reusing the strapline and what the website already says in the same places."
+    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build. The App screens’ words were drafted by the build, reusing the strapline and what the website already says in the same places. The Invitation’s words follow her layout of December 2026; its line for when the audio will not play, and the one that closes the statement, were drafted by the build."
   },
   "pages": [
     {
@@ -33,6 +33,21 @@
         "promise3_title": "Export a full copy",
         "promise3_body": "A readable file containing everything held about you, available whether or not you have an active subscription.",
         "search_description": "An honest account of what Lelanea is, what it is not, and how your words are handled."
+      }
+    },
+    {
+      "id": "invitation",
+      "words": {
+        "headline": "The Invitation",
+        "welcome": "Welcome, {{first_name}}",
+        "intro": "Something within you has called you to this moment.",
+        "player_title": "A personal welcome",
+        "narrator": "Narrated by Lelañea",
+        "read_instead": "Prefer to read? View the welcome statement",
+        "close_statement": "Close the welcome statement",
+        "player_failed": "The audio could not be played. Press play to try again, or read the welcome statement below.",
+        "button": "Begin your exploration",
+        "pace": "Move at your own pace."
       }
     },
     {

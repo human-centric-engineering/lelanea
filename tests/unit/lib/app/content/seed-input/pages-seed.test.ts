@@ -68,6 +68,7 @@ const quoted = (sql: string, tag: string) =>
 describe('the data migrations', () => {
   const sql = migration('20261230120100_app_page_words_data');
   const screensSql = migration('20261231110000_app_screen_words');
+  const invitationSql = migration('20270101100000_app_invitation_words');
   const greetingSql = migration('20261230140000_app_welcome_email_greeting');
 
   it('leave an existing database with exactly what the seed writes', () => {
@@ -83,23 +84,39 @@ describe('the data migrations', () => {
     const screens = JSON.parse(quoted(screensSql, 't202')) as typeof embedded;
     expect(screens.map((page) => page.id)).toEqual(APP_SCREENS.map((screen) => screen.id));
 
-    expect([...embedded, ...screens]).toEqual(buildPagesSeed());
+    const invitation = JSON.parse(quoted(invitationSql, 't205')) as typeof embedded;
+    expect(invitation.map((page) => page.id)).toEqual(['invitation']);
+
+    const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+    expect([...embedded, ...screens, ...invitation].sort(byId)).toEqual(
+      buildPagesSeed().sort(byId)
+    );
   });
 
-  it('add App screens only where one is missing, and leave a fresh database to the seed', () => {
-    expect(screensSql).toContain("set_config('app.bypass_rls', 'on', true)");
+  it.each([
+    ['App screens', screensSql],
+    ['the Invitation', invitationSql],
+  ])('add %s only where missing, and leave a fresh database to the seed', (_what, added) => {
+    expect(added).toContain("set_config('app.bypass_rls', 'on', true)");
     // An org with no pages gets none: a row here would make the seed skip the rest.
-    expect(screensSql).toContain('SELECT DISTINCT "orgId" FROM "app_page"');
-    expect(screensSql).toMatch(
+    expect(added).toContain('SELECT DISTINCT "orgId" FROM "app_page"');
+    expect(added).toMatch(
       /NOT EXISTS \(\s*SELECT 1 FROM "app_page" AS "p"\s*WHERE "p"."orgId" = "holder"."orgId" AND "p"."slug" = "seed"."slug"/
     );
     // Nothing that is there is changed or removed.
-    expect(
-      screensSql.match(/^\s*(UPDATE|INSERT INTO|DELETE FROM|ALTER|DROP|TRUNCATE).*/gm)
-    ).toEqual([
+    expect(added.match(/^\s*(UPDATE|INSERT INTO|DELETE FROM|ALTER|DROP|TRUNCATE).*/gm)).toEqual([
       '  INSERT INTO "app_page" ("id", "slug", "words", "revision", "createdAt", "updatedAt", "orgId")',
       'INSERT INTO "app_page_revision" (',
     ]);
+  });
+
+  it('adds the Invitation last, and never names the welcome statement’s tables', () => {
+    // It fills only an org that already has pages, so it must run after they are written.
+    expect('20270101100000_app_invitation_words' > '20261231110000_app_screen_words').toBe(true);
+    // The welcome statement is Lelañea's. This names no table it is kept in.
+    expect(invitationSql.replace(/^--.*$/gm, '')).not.toMatch(
+      /app_foundational_document|app_document/
+    );
   });
 
   it('greet people in the rewritten welcome statement, leaving an edited row alone', () => {

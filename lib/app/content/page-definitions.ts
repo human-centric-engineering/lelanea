@@ -54,6 +54,12 @@ export interface PageDefinition {
   when: string;
   /** Where a visitor finds it, for a web page. */
   path?: string;
+  /**
+   * For a screen no address opens, such as a stage of the introduction, which
+   * each person sees once: the address that draws it for the editor. The page
+   * there answers only an admin (`app/(stage-preview)`).
+   */
+  previewPath?: string;
   fields: readonly PageField[];
   /** Words this page shows and does not own, and which content collection edits them. */
   borrows: readonly {
@@ -61,6 +67,8 @@ export interface PageDefinition {
     collection: 'documents' | 'journey';
     /** The one document it shows, by id. */
     document?: string;
+    /** It shows all of it, so the file that does is listed (`admin/readers.ts`). */
+    whole?: true;
   }[];
 }
 
@@ -141,6 +149,49 @@ export const PAGE_DEFINITIONS = [
         what: 'The Disclaimer: what Lelanea is, what it is not, coaching, and crisis help',
         collection: 'documents',
         document: 'disclaimer',
+      },
+    ],
+  },
+  {
+    id: 'invitation',
+    surface: 'desktop',
+    name: 'The Invitation',
+    when: 'The first screen after joining. Each person sees it until they begin, then never again.',
+    previewPath: '/app/introduction/invitation',
+    fields: [
+      { ...line('headline', 'Headline', 40), plain: true },
+      { ...line('welcome', 'Greeting', 50), plain: true, firstName: true },
+      { ...line('intro', 'Introduction', 140), plain: true },
+      { ...line('player_title', 'Player: title', 40), plain: true },
+      { ...line('narrator', 'Player: who is reading', 40), plain: true },
+      { ...line('read_instead', 'Link that opens the statement', 60), plain: true },
+      {
+        ...line(
+          'close_statement',
+          'Link that closes the statement',
+          60,
+          'Shown in place of the link above it while the statement is open.'
+        ),
+        plain: true,
+      },
+      {
+        ...line(
+          'player_failed',
+          'When the audio will not play',
+          160,
+          'Shown in the player only when the audio cannot be played.'
+        ),
+        plain: true,
+      },
+      { ...line('button', 'Button', 32), plain: true },
+      { ...line('pace', 'Line under the button', 60), plain: true },
+    ],
+    borrows: [
+      {
+        what: 'The welcome statement',
+        collection: 'documents',
+        document: 'the_initiation',
+        whole: true,
       },
     ],
   },
