@@ -211,6 +211,15 @@ describe('a document’s draft', () => {
     expect((await get()).draft).toBeNull();
   });
 
+  it('is gone once its words are typed back to what is published', async () => {
+    const { published } = await get();
+    await saveWords({ title: 'Ours' });
+    expect(db.current!.rows('appContentDraft')).toHaveLength(1);
+    const { data } = await saveWords({ title: published.title });
+    expect(data.document.draft).toBeNull();
+    expect(db.current!.rows('appContentDraft')).toEqual([]);
+  });
+
   it('is discarded and audited, and only the one that was read', async () => {
     await saveWords({ title: 'Ours' });
     const draft = refOf(await get())!;

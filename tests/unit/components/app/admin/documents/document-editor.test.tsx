@@ -286,6 +286,27 @@ describe('DocumentEditor', () => {
     await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Terms of Use'));
   });
 
+  it('closes the discard dialog on Escape, but not while its request runs', async () => {
+    const user = open(view({ title: 'Mine' }));
+    await user.click(button('Discard draft'));
+    await screen.findByRole('dialog', { name: /Discard the draft/ });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    let answer!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await user.click(button('Discard draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: /Discard the draft/ }));
+    await user.click(dialog.getByRole('button', { name: 'Discard draft' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Keep the draft' })).toBeDisabled();
+
+    answer(ok({ document: view() }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('explains sections, and names the ones that must stay', async () => {
     const user = open(
       view(null, {
