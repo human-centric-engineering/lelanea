@@ -17,6 +17,9 @@ import { getDiscoverySet, type DiscoveryQuestionToAsk } from '@/lib/app/onboardi
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
 import { logger } from '@/lib/logging';
 
+/** Said in the module's own area, which would otherwise be blank. */
+const UNREADABLE = 'The questions could not be shown just now. Try again in a moment.';
+
 /** A question as the client surface takes it: only what it shows. */
 function asProps(q: DiscoveryQuestionToAsk): DiscoveryQuestionProps {
   return {
@@ -56,8 +59,9 @@ function selfInquiryContent({ words, marks }: ShownWords<'self_inquiry'>): SelfI
  * need it for something else first: `/app` to know whether anything is left,
  * the module page to know whether this module is the one that asks them.
  *
- * If the screen's words cannot be read, this logs and renders nothing, as
- * `FirstRunView` does: the conversation is left, not an error page.
+ * If the screen's words cannot be read, this logs it. On `/app` it then renders
+ * nothing, as `FirstRunView` does, which leaves the conversation; the module's
+ * area says so.
  */
 export async function DiscoveryView({
   userId,
@@ -76,7 +80,7 @@ export async function DiscoveryView({
     content = selfInquiryContent(await getShownWords('self_inquiry'));
   } catch (error) {
     logger.error('Self-Inquiry could not be shown', error, { userId });
-    return null;
+    return where === 'app' ? null : <p className="text-muted-foreground">{UNREADABLE}</p>;
   }
 
   const partial = state.set.pacing.allowPartialCompletion;

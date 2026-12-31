@@ -46,6 +46,8 @@ export const REFLECTION_COPY = {
     `There is no right length and no right answer: write what is true for you now. You can come back and change it any time in ${module}, on the map.`,
   notSaved: 'Not saved.',
   saveFailed: 'Your answer did not save. It is still here, so you can try again.',
+  emptied:
+    'An answer cannot be saved empty, so the one you wrote before is still kept. You can remove it in Lelanea’s notes.',
   restored: 'You wrote this earlier and have not saved it yet.',
   returnToPlace: 'Go to where I left off',
   question: (number: number) => `Question ${String(number).padStart(2, '0')}`,
@@ -214,6 +216,11 @@ export function Reflection({
    * keeps the person here with their words.
    */
   const saveThen = async (leaving: boolean): Promise<void> => {
+    // Emptying a saved answer is asking for it to go. Leaving would keep it silently.
+    if (leaving && saved && words.trim() === '') {
+      setRefusal(REFLECTION_COPY.emptied);
+      return;
+    }
     const needed = !leaving || (ready && reflection.changed);
     setSaving(true);
     setRefusal(null);

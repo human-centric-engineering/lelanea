@@ -863,6 +863,16 @@ describe('save and return later', () => {
     ]);
   });
 
+  it('does not leave as though a saved answer had gone when its box is emptied', async () => {
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    await user.clear(screen.getByLabelText(WORDS.reflection_label));
+    await user.click(screen.getByRole('button', { name: WORDS.return_later }));
+    expect(screen.getByText(REFLECTION_COPY.emptied)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('says so on the question the person is on when another one’s words fail', async () => {
     // Both have something to save: the failure comes before this one moves on.
     const user = userEvent.setup();
@@ -1021,6 +1031,10 @@ describe('DiscoveryView', () => {
     vi.spyOn(fakePageStore(), 'getPageWords').mockRejectedValueOnce(new Error('no row'));
     expect(await DiscoveryView({ userId: 'user_1', where: 'app', state: stateFor() })).toBeNull();
     expect(loggerMock.error).toHaveBeenCalledOnce();
+
+    vi.spyOn(fakePageStore(), 'getPageWords').mockRejectedValueOnce(new Error('no row'));
+    render(await DiscoveryView({ userId: 'user_1', where: 'module', state: stateFor() }));
+    expect(screen.getByText(/could not be shown just now/)).toBeInTheDocument();
   });
 
   it('renders nothing for a set with no questions', async () => {
