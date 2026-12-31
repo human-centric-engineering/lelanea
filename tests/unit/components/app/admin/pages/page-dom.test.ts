@@ -139,6 +139,41 @@ describe('typing', () => {
     expect(readField(document, 'intro')).toBe('First\nand second lineNext paragraph');
   });
 
+  it('Enter at the end leaves an empty paragraph with a line to type on', () => {
+    const [, second] = fieldElements(document, 'intro');
+    caret(second.firstChild!, 'Next paragraph'.length);
+    splitParagraph(second);
+    const added = fieldElements(document, 'intro')[2];
+    expect(added.innerHTML).toMatch(/^<br\/?>$/);
+    // Empty paragraphs are not words.
+    expect(readField(document, 'intro')).toBe('First\nand second line\n\nNext paragraph');
+
+    // And Backspace there takes it away again.
+    caret(added, 0);
+    expect(joinToPrevious(added)).toBe(true);
+    expect(fieldElements(document, 'intro')).toHaveLength(2);
+  });
+
+  it('Backspace over a selection deletes it, and does not join', () => {
+    const [, second] = fieldElements(document, 'intro');
+    caret(second.firstChild!, 0, 4);
+    expect(joinToPrevious(second)).toBe(false);
+  });
+
+  it('does nothing when there is no caret', () => {
+    document.getSelection()!.removeAllRanges();
+    const [first] = fieldElements(document, 'intro');
+    splitParagraph(first);
+    insertPlainText(document, INTRO, 'Lost');
+    expect(readField(document, 'intro')).toBe('First\nand second line\n\nNext paragraph');
+  });
+
+  it('reads the blocks a browser makes of Enter, and the spaces it hardens', () => {
+    const [headline] = fieldElements(document, 'headline');
+    headline.innerHTML = 'One&nbsp;line<div>Two<strong> </strong></div>';
+    expect(readField(document, 'headline')).toBe('One line\nTwo ');
+  });
+
   it('pastes the words, on one line where the field is one line', () => {
     const [headline] = fieldElements(document, 'headline');
     caret(headline.firstChild!, 0, 3);

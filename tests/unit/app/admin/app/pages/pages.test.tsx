@@ -38,6 +38,14 @@ describe('the list', () => {
     expect(renderToStaticMarkup(await PagesAdminPage())).toContain('Listed 2');
   });
 
+  it('says so when the server refused, or answered with an error', async () => {
+    api.serverFetch.mockResolvedValue({ ok: false });
+    expect(renderToStaticMarkup(await PagesAdminPage())).toContain('The pages did not load');
+    api.serverFetch.mockResolvedValue({ ok: true });
+    api.parseApiResponse.mockResolvedValue({ success: false, error: { message: 'No' } });
+    expect(renderToStaticMarkup(await PagesAdminPage())).toContain('The pages did not load');
+  });
+
   it('says so when they did not load', async () => {
     api.serverFetch.mockRejectedValue(new Error('down'));
     expect(renderToStaticMarkup(await PagesAdminPage())).toContain('The pages did not load');

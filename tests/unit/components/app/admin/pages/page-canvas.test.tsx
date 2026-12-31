@@ -104,6 +104,58 @@ describe('PageCanvas', () => {
     expect(given.onType).toHaveBeenLastCalledWith('intro', 'On\n\ne\n\nTwo');
   });
 
+  it('Backspace joins two paragraphs only at the start of one', () => {
+    const given = props();
+    render(<PageCanvas {...given} />);
+    const backspace = () => new KeyboardEvent('keydown', { key: 'Backspace', ...bubbling });
+    caret(at('intro', 1).firstChild!, 2);
+    expect(fire(at('intro', 1), backspace()).defaultPrevented).toBe(false);
+    expect(given.onType).not.toHaveBeenCalled();
+
+    caret(at('intro', 1).firstChild!, 0);
+    expect(fire(at('intro', 1), backspace()).defaultPrevented).toBe(true);
+    expect(given.onType).toHaveBeenLastCalledWith('intro', 'OneTwo');
+  });
+
+  it('leaves the keys alone while a character is being composed', () => {
+    const given = props();
+    render(<PageCanvas {...given} />);
+    caret(at('intro').firstChild!, 1);
+    const composing = new KeyboardEvent('keydown', { key: 'Enter', ...bubbling });
+    Object.defineProperty(composing, 'isComposing', { value: true });
+    expect(fire(at('intro'), composing).defaultPrevented).toBe(false);
+    expect(given.onType).not.toHaveBeenCalled();
+  });
+
+  it('pastes the words without their formatting, and nothing outside a field', () => {
+    const given = props();
+    render(<PageCanvas {...given} />);
+    const paste = (text: string) =>
+      Object.assign(new Event('paste', bubbling), {
+        clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : '<b>x</b>') },
+      });
+    caret(at('headline').firstChild!, 0);
+    expect(fire(at('headline'), paste('Now\n')).defaultPrevented).toBe(true);
+    expect(given.onType).toHaveBeenLastCalledWith('headline', 'Now The headline');
+
+    expect(fire(frame.doc!.querySelector('#tier')!, paste('No')).defaultPrevented).toBe(false);
+    expect(given.onType).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count moving between two paragraphs of a field as leaving it', () => {
+    render(<PageCanvas {...props()} />);
+    at('intro').innerHTML = 'One <i>more</i>';
+    fire(at('intro'), new FocusEvent('focusout', { ...bubbling, relatedTarget: at('intro', 1) }));
+    expect(at('intro').innerHTML).toBe('One <i>more</i>');
+  });
+
+  it('does not say words are shared when a field of the page was clicked', () => {
+    const given = props();
+    render(<PageCanvas {...given} />);
+    fire(at('headline'), new MouseEvent('click', bubbling));
+    expect(given.onBorrowed).not.toHaveBeenCalled();
+  });
+
   it('writes in a change made in the list, and marks what is active or too long', () => {
     const { rerender } = render(<PageCanvas {...props()} />);
     rerender(
