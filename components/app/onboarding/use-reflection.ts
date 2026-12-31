@@ -78,9 +78,11 @@ const movedSchema = z.object({ current: reflectionDraftSchema.nullable() });
  * - `idle`: nothing to say. Something may be waiting for a pause.
  * - `saved`: what is on screen is what the server has.
  * - `failed`: the last save did not land. It is tried again.
+ * - `refused`: the server will never take it. Nothing is tried again.
+ * - `terms`: there are new terms to agree to first. It lands once they are.
  * - `moved`: another device saved since, and the person has not chosen yet.
  */
-export type KeepStatus = 'idle' | 'saving' | 'saved' | 'failed' | 'moved';
+export type KeepStatus = 'idle' | 'saving' | 'saved' | 'failed' | 'refused' | 'terms' | 'moved';
 
 export interface ReflectionView extends DiscoveryAnswer {
   status: KeepStatus;
@@ -273,12 +275,19 @@ function named(read: readonly Sent[]): SaveReflectionDraft['read'] {
   return marks.length <= MAX_DRAFT_MARKS ? marks : [marks[0], ...marks.slice(1 - MAX_DRAFT_MARKS)];
 }
 
-/** Whether sending the same thing again could work. */
-function worthRetrying(caught: unknown): boolean {
-  const status = caught instanceof APIClientError ? caught.status : undefined;
-  // New terms to agree to. They can be, in another tab, and this then lands.
-  if (caught instanceof APIClientError && caught.code === GATE_REQUIRED) return true;
-  return status === undefined || status >= 500 || [401, 408, 429].includes(status);
+/** The states a save leaves behind when it did not land. */
+const UNKEPT = ['failed', 'refused', 'terms'] as const;
+type Unkept = (typeof UNKEPT)[number];
+const isUnkept = (status: KeepStatus): status is Unkept => UNKEPT.some((one) => one === status);
+
+/** How a save failed, which is whether sending the same thing again could work. */
+function failureOf(caught: unknown): Unkept {
+  if (!(caught instanceof APIClientError)) return 'failed';
+  if (caught.code === GATE_REQUIRED) return 'terms';
+  const { status } = caught;
+  return status === undefined || status >= 500 || [401, 408, 429].includes(status)
+    ? 'failed'
+    : 'refused';
 }
 
 /** Keep what is on screen now. Resolves to whether it, or something newer, landed. */
@@ -301,7 +310,7 @@ async function send(entry: Entry): Promise<boolean> {
   entry.sentAt = Date.now();
   entry.waitingSince = null;
   // A save that keeps failing goes on saying so until one lands.
-  show(entry, entry.status === 'failed' ? {} : { status: 'saving' });
+  show(entry, isUnkept(entry.status) ? {} : { status: 'saving' });
 
   /** Where this save stands, or -1 when a later one has already been heard from. */
   const place = (): number => entry.read.indexOf(sent);
@@ -349,13 +358,14 @@ async function send(entry: Entry): Promise<boolean> {
       questionId: entry.questionId,
       error: String(caught),
     });
-    if (worthRetrying(caught)) {
+    const status = failureOf(caught);
+    if (status !== 'refused') {
       const wait = TRY_AGAIN_MS[Math.min(entry.failures, TRY_AGAIN_MS.length - 1)];
       entry.failures += 1;
       entry.retryAt = Date.now() + wait;
       schedule(entry);
     }
-    show(entry, { status: 'failed' });
+    show(entry, { status });
     return false;
   } finally {
     if (entry.sending === sending) entry.sending = null;
@@ -466,8 +476,7 @@ const ask = (event: BeforeUnloadEvent): void => event.preventDefault();
 /** The browser asks before leaving, only while something here cannot be saved. */
 function guardUnload(): void {
   const stuck = [...entries.values()].some(
-    (entry) =>
-      entry.keeps && (entry.other !== null || (entry.status === 'failed' && isWaiting(entry)))
+    (entry) => entry.keeps && (entry.other !== null || (isUnkept(entry.status) && isWaiting(entry)))
   );
   if (stuck && !signingOut) window.addEventListener('beforeunload', ask);
   else window.removeEventListener('beforeunload', ask);
@@ -490,6 +499,12 @@ export function forgetReflections(): void {
   document.removeEventListener('visibilitychange', onVisibility);
 }
 
+/** A question whose words the server does not have, and why. */
+export interface NotKept {
+  questionId: string;
+  why: Unkept | 'moved';
+}
+
 /**
  * Keep everything `userId` has typed on `questionIds` now, on whichever question.
  * Resolves to the first one whose words the server does not have, or `null`.
@@ -497,7 +512,7 @@ export function forgetReflections(): void {
 export async function keepReflections(
   userId: string,
   questionIds: readonly string[]
-): Promise<string | null> {
+): Promise<NotKept | null> {
   const kept = await Promise.all(
     questionIds.map((id) => {
       const entry = entries.get(keyOf(userId, id));
@@ -505,7 +520,10 @@ export async function keepReflections(
     })
   );
   const failed = kept.indexOf(false);
-  return failed === -1 ? null : questionIds[failed];
+  if (failed === -1) return null;
+  const questionId = questionIds[failed];
+  const status = entries.get(keyOf(userId, questionId))?.status ?? 'failed';
+  return { questionId, why: status === 'moved' || isUnkept(status) ? status : 'failed' };
 }
 
 /**
@@ -551,6 +569,9 @@ export function useUnfinished(
       listed((id) => entries.get(keyOf(userId, id))?.view.unfinished ?? stored[id] !== undefined),
     () => listed((id) => stored[id] !== undefined)
   );
+  // What was read once more belongs to the props this was drawn with. Coming back
+  // brings newer ones, and an answer may have been removed in between.
+  React.useEffect(() => () => latest.clear(), []);
   return React.useMemo(() => new Set(ids.split('\n').filter(Boolean)), [ids]);
 }
 
@@ -608,10 +629,8 @@ export function useReflection({
       signingOut = false;
       now.text = { ...now.text, ...part };
       const settled = !isWaiting(now) && !now.running;
-      if (now.status !== 'failed' && now.status !== 'moved') {
-        now.status = settled && now.draft ? 'saved' : 'idle';
-      } else if (now.status === 'failed' && settled) {
-        now.status = 'idle';
+      if (settled || !(isUnkept(now.status) || now.status === 'moved')) {
+        now.status = now.other ? 'moved' : settled && now.draft ? 'saved' : 'idle';
       }
       show(now);
       schedule(now);

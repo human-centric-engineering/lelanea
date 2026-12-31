@@ -311,12 +311,21 @@ export function Discovery({
   // "Save and return later" is a promise about everything typed here, not only
   // the question on screen: Back may have left words waiting on another. They are
   // kept as they are, unfinished, and none becomes an answer.
-  const keepAll = async (): Promise<number | null> => {
-    const failed = await keepReflections(
+  const keepAll = async (): Promise<string | null> => {
+    const notKept = await keepReflections(
       userId,
       questions.map((q) => q.id)
     );
-    return questions.find((q) => q.id === failed)?.number ?? null;
+    const question = questions.find((q) => q.id === notKept?.questionId);
+    if (!notKept || !question) return null;
+    if (notKept.why === 'moved') {
+      // The choice is on its own question, so that is where they are taken.
+      if (question.id !== currentId) open(question.id);
+      return REFLECTION_COPY.chooseFirst;
+    }
+    return notKept.why === 'failed'
+      ? REFLECTION_COPY.notLeft(question.number)
+      : REFLECTION_COPY[notKept.why];
   };
 
   const onLeave = (): void => {

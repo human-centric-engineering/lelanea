@@ -39,6 +39,7 @@ import {
 } from '@/lib/app/onboarding/discovery-slot-names';
 import type { DiscoveryQuestionToAsk } from '@/lib/app/onboarding/discovery-slots';
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
+import { errorName } from '@/lib/app/onboarding/words-free-error';
 import { isRemoved } from '@/lib/app/slots/removed';
 import { prisma } from '@/lib/db/client';
 import { logger } from '@/lib/logging';
@@ -52,11 +53,6 @@ export type DraftSaveResult =
   | { outcome: 'saved'; savedAt: string }
   | { outcome: 'removed' }
   | { outcome: 'moved'; current: ReflectionDraft | null };
-
-/** What an error may say in a log. Its message can quote the words being written. */
-export function errorName(error: unknown): string {
-  return error instanceof Error ? error.name : typeof error;
-}
 
 function asDraft(row: AppDiscoveryDraft, question: DraftQuestion): ReflectionDraft {
   const branch = question.conditionalFollowUp

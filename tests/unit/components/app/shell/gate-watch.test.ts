@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
-import { gateLocationFrom, watchForGate } from '@/components/app/shell/gate-watch';
+import { STAYED_AFTER_MS, gateLocationFrom, watchForGate } from '@/components/app/shell/gate-watch';
 import { DRAFT_ROUTE } from '@/components/app/onboarding/use-reflection';
 import { GATE_REQUIRED } from '@/lib/app/gateway/gate-codes';
 
@@ -47,6 +47,18 @@ it('leaves someone who is writing where they are when the save behind them is re
   expect(navigate).not.toHaveBeenCalled();
   await target.fetch('/api/v1/app/onboarding/discovery', { method: 'POST' });
   expect(navigate).toHaveBeenCalledOnce();
+});
+
+it('can bring someone to the gate again when they chose to stay with their words', async () => {
+  vi.useFakeTimers();
+  const { target, navigate } = harness(GATED_403);
+  await target.fetch('/api/v1/app/x');
+  await target.fetch('/api/v1/app/x');
+  expect(navigate).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(STAYED_AFTER_MS);
+  await target.fetch('/api/v1/app/x');
+  expect(navigate).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
 });
 
 describe('gateLocationFrom', () => {

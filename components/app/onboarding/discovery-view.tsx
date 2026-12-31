@@ -16,7 +16,8 @@ import { moduleNameFor } from '@/lib/app/modules/name';
 import { getDiscoverySet, type DiscoveryQuestionToAsk } from '@/lib/app/onboarding/discovery-slots';
 import type { ReflectionDraft } from '@/lib/app/onboarding/discovery';
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
-import { errorName, getReflectionDrafts } from '@/lib/app/onboarding/reflection-draft-store';
+import { getReflectionDrafts } from '@/lib/app/onboarding/reflection-draft-store';
+import { errorName } from '@/lib/app/onboarding/words-free-error';
 import { logger } from '@/lib/logging';
 
 /** Said in the module's own area, which would otherwise be blank. */

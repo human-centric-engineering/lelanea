@@ -31,23 +31,17 @@ import { type AuthSession, type WithAuthOptions } from '@/lib/auth/guards';
 import { withGatedAuth } from '@/lib/app/gateway/guard';
 import { isApiKeySession } from '@/lib/auth/api-keys';
 import { errorResponse, successResponse } from '@/lib/api/responses';
-import {
-  APIError,
-  ErrorCodes,
-  ForbiddenError,
-  ValidationError,
-  handleAPIError,
-} from '@/lib/api/errors';
+import { ErrorCodes, ForbiddenError, ValidationError, handleAPIError } from '@/lib/api/errors';
 import { validateRequestBody } from '@/lib/api/validation';
 import { getRouteLogger } from '@/lib/api/context';
 import { saveReflectionDraftSchema } from '@/lib/app/onboarding/discovery';
 import { getDiscoverySet } from '@/lib/app/onboarding/discovery-slots';
 import { getDiscoveryState } from '@/lib/app/onboarding/discovery-store';
 import {
-  errorName,
   getReflectionDrafts,
   saveReflectionDraft,
 } from '@/lib/app/onboarding/reflection-draft-store';
+import { withoutWords } from '@/lib/app/onboarding/words-free-error';
 
 const OWNERSHIP: WithAuthOptions = {
   ownership: {
@@ -63,18 +57,6 @@ function refuseKeys(session: AuthSession): void {
   }
 }
 
-/** `handleAPIError` logs what it is given, and a database error can quote the words. */
-function failed(error: unknown): Response {
-  return handleAPIError(
-    error instanceof APIError
-      ? error
-      : new APIError(
-          `An unfinished reflection could not be read or kept (${errorName(error)})`,
-          ErrorCodes.INTERNAL_ERROR
-        )
-  );
-}
-
 export const GET = withGatedAuth(async (_request: NextRequest, session: AuthSession) => {
   try {
     refuseKeys(session);
@@ -82,7 +64,7 @@ export const GET = withGatedAuth(async (_request: NextRequest, session: AuthSess
     if (state === null) throw new Error('Discovery state could not be read');
     return successResponse({ drafts: await getReflectionDrafts(session.user.id, state) });
   } catch (error) {
-    return failed(error);
+    return handleAPIError(withoutWords(error));
   }
 }, OWNERSHIP);
 
@@ -120,6 +102,6 @@ export const PUT = withGatedAuth(async (request: NextRequest, session: AuthSessi
     }
     return successResponse(result);
   } catch (error) {
-    return failed(error);
+    return handleAPIError(withoutWords(error));
   }
 }, OWNERSHIP);

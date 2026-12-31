@@ -43,10 +43,7 @@ vi.mock('@/lib/app/content/page-store', async () =>
 vi.mock('@/lib/auth/utils', () => ({ hasRole: () => Promise.resolve(false) }));
 
 const { getReflectionDrafts } = vi.hoisted(() => ({ getReflectionDrafts: vi.fn() }));
-vi.mock('@/lib/app/onboarding/reflection-draft-store', () => ({
-  getReflectionDrafts,
-  errorName: () => 'Error',
-}));
+vi.mock('@/lib/app/onboarding/reflection-draft-store', () => ({ getReflectionDrafts }));
 
 const loggerMock = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() }));
 vi.mock('@/lib/logging', () => ({ logger: loggerMock }));
@@ -895,6 +892,32 @@ describe('save and return later', () => {
     expect(post).toHaveBeenCalledExactlyOnceWith(DISCOVERY_ROUTE, { body: { action: 'leave' } });
   });
 
+  it.each([
+    ['refused', new APIClientError('No.', 'VALIDATION_ERROR', 400), REFLECTION_COPY.refused],
+    ['terms', new APIClientError('Agree.', 'GATE_REQUIRED', 403), REFLECTION_COPY.terms],
+  ])('says what would help when it is not trying again: %s', async (_why, error, said) => {
+    put.mockRejectedValue(error);
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps()} />);
+    await user.type(box(), 'So far.');
+    await leave(user);
+    expect(within(await screen.findByRole('alert')).getByText(said)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('takes the person to the question where a choice is waiting', async () => {
+    const other = { words: 'Phone', savedAs: 'mark-9', savedAt: '2027-01-01T11:00:00.000Z' };
+    put.mockRejectedValueOnce(new APIClientError('Moved.', 'CONFLICT', 409, { current: other }));
+    const user = userEvent.setup();
+    render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
+    await user.type(box(), 'Left on two.');
+    await user.click(screen.getByRole('button', { name: WORDS.back }));
+    await leave(user);
+    expect(await screen.findByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: REFLECTION_COPY.takeOther })).toBeInTheDocument();
+    expect(box()).toHaveValue('Left on two.');
+  });
+
   it('does not leave as though a saved answer had gone when its box is emptied', async () => {
     const user = userEvent.setup();
     render(<Discovery {...baseProps({ answers: { q1: { words: 'One.' } } })} />);
@@ -1010,6 +1033,21 @@ describe('unfinished words (t-208)', () => {
     land({ version: 1 });
     expect(await screen.findByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
   });
+});
+
+it('forgets what it read again once the questions are left, so a removed answer stays gone', async () => {
+  const draft = { words: 'One, more', savedAs: 'mark-1', savedAt: '2027-01-01T10:00:00.000Z' };
+  get.mockResolvedValue({ drafts: { q2: draft } });
+  const first = render(
+    <Discovery {...baseProps({ drafts: { q2: draft }, answers: { q2: { words: 'One' } } })} />
+  );
+  await waitFor(() => expect(get).toHaveBeenCalled());
+  await Promise.resolve();
+  first.unmount();
+  // The answer, and the draft with it, were removed in the notes meanwhile.
+  render(<Discovery {...baseProps({ skipped: ['q1'] })} />);
+  expect(screen.getByRole('heading', { level: 2, name: Q2.text })).toBeInTheDocument();
+  expect(screen.getByLabelText(WORDS.reflection_label)).toHaveValue('');
 });
 
 describe('DiscoveryView', () => {

@@ -36,6 +36,7 @@ vi.mock('@/lib/app/gateway/gate', () => gate);
 import { GET, POST } from '@/app/api/v1/app/onboarding/discovery/route';
 import { auth } from '@/lib/auth/config';
 import { API_KEY_SESSION_ID_PREFIX } from '@/lib/auth/api-keys';
+import { logger } from '@/lib/logging';
 import { MAX_ANSWER_LENGTH } from '@/lib/app/onboarding/discovery';
 
 function createRequest(body?: unknown, method = 'POST'): NextRequest {
@@ -149,6 +150,17 @@ describe('POST answer', () => {
     const { status } = await post({ action: 'answer', questionId: 'q01', answer: 'x' });
     expect(status).toBe(400);
     expect(store.answerDiscoveryQuestion).not.toHaveBeenCalled();
+  });
+
+  it('logs no words when a database error quotes them (t-208)', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    store.answerDiscoveryQuestion.mockRejectedValue(new Error('Invalid value: "My secret"'));
+    const { status, body } = await post({ action: 'answer', questionId: 'q01', answer: 'x' });
+    expect(status).toBe(500);
+    expect(error).toHaveBeenCalled();
+    const logged = error.mock.calls.flat().map((arg) => (arg instanceof Error ? arg.stack : arg));
+    expect(JSON.stringify([logged, body])).not.toContain('My secret');
+    error.mockRestore();
   });
 
   it('is an error, not a success, when the words did not land', async () => {

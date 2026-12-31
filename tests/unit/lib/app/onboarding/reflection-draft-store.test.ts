@@ -69,8 +69,8 @@ const loggerMock = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.f
 vi.mock('@/lib/logging', () => ({ logger: loggerMock }));
 
 import type { DiscoveryState } from '@/lib/app/onboarding/discovery-store';
+import { errorName } from '@/lib/app/onboarding/words-free-error';
 import {
-  errorName,
   finishReflectionDraft,
   getReflectionDrafts,
   questionIdsBegun,

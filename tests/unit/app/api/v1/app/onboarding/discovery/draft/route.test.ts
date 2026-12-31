@@ -13,10 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/config', () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 const store = vi.hoisted(() => ({ saveReflectionDraft: vi.fn(), getReflectionDrafts: vi.fn() }));
-vi.mock('@/lib/app/onboarding/reflection-draft-store', () => ({
-  ...store,
-  errorName: (error: unknown) => (error instanceof Error ? error.name : typeof error),
-}));
+vi.mock('@/lib/app/onboarding/reflection-draft-store', () => store);
 const discovery = vi.hoisted(() => ({ getDiscoveryState: vi.fn() }));
 vi.mock('@/lib/app/onboarding/discovery-store', () => discovery);
 const slots = vi.hoisted(() => ({ getDiscoverySet: vi.fn() }));

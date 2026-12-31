@@ -9,6 +9,7 @@ import { useReflection, type UseReflection } from '@/components/app/onboarding/u
 import { Banner } from '@/components/app/ui/banner';
 import { FieldHelp } from '@/components/ui/field-help';
 import { APIClientError } from '@/lib/api/client';
+import { GATE_FALLBACK_LOCATION } from '@/lib/app/gateway/gate-codes';
 import type { PageWords } from '@/lib/app/content/page-definitions';
 import {
   BRANCH_LABEL,
@@ -59,6 +60,12 @@ export const REFLECTION_COPY = {
   keeping: 'Saving…',
   kept: 'Saved, to finish whenever you like.',
   notKept: 'Not saved yet. Your words are still here, and saving will be tried again.',
+  refused:
+    'Not saved, and trying again will not help. Copy your words somewhere safe, then reload this page.',
+  terms: 'Not saved yet: there are new terms to agree to first.',
+  openTerms: 'Open them in a new tab',
+  termsAfter: 'Your words here are saved once you have.',
+  chooseFirst: 'Choose which words to go on with first.',
   /** Said once to a screen reader, not at every pause. */
   keptAsYouWrite: 'Your words are being saved as you write.',
   notLeft: (question: number) =>
@@ -176,9 +183,15 @@ function KeepLine({
 }: {
   reflection: UseReflection;
 }) {
-  const line =
+  const problem =
     status === 'failed'
       ? REFLECTION_COPY.notKept
+      : status === 'refused' || status === 'terms'
+        ? REFLECTION_COPY[status]
+        : null;
+  const line =
+    problem !== null
+      ? problem
       : status === 'saving'
         ? REFLECTION_COPY.keeping
         : status === 'saved'
@@ -186,8 +199,7 @@ function KeepLine({
           : restored && unfinished && status === 'idle'
             ? REFLECTION_COPY.restored
             : null;
-  const spoken =
-    status === 'failed' ? REFLECTION_COPY.notKept : kept ? REFLECTION_COPY.keptAsYouWrite : null;
+  const spoken = problem ?? (kept ? REFLECTION_COPY.keptAsYouWrite : null);
   return (
     <>
       <p
@@ -201,6 +213,14 @@ function KeepLine({
       <p role="status" className="sr-only">
         {spoken}
       </p>
+      {status === 'terms' ? (
+        <p className="text-muted-foreground text-sm">
+          <a href={GATE_FALLBACK_LOCATION} target="_blank" rel="noreferrer" className={QUIET_LINK}>
+            {REFLECTION_COPY.openTerms}
+          </a>{' '}
+          {REFLECTION_COPY.termsAfter}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -208,9 +228,12 @@ function KeepLine({
 /** Another device saved since: both versions, and the person's choice of them. */
 function MovedElsewhere({
   other,
+  disabled,
   onChoose,
 }: {
   other: ReflectionDraft;
+  /** An answer is on its way: it carries what is here, so it is too late to choose. */
+  disabled: boolean;
   onChoose: UseReflection['choose'];
 }) {
   return (
@@ -227,8 +250,12 @@ function MovedElsewhere({
         </p>
       </section>
       <div className="flex flex-wrap gap-x-6">
-        <QuietButton onClick={() => onChoose('here')}>{REFLECTION_COPY.keepHere}</QuietButton>
-        <QuietButton onClick={() => onChoose('there')}>{REFLECTION_COPY.takeOther}</QuietButton>
+        <QuietButton disabled={disabled} onClick={() => onChoose('here')}>
+          {REFLECTION_COPY.keepHere}
+        </QuietButton>
+        <QuietButton disabled={disabled} onClick={() => onChoose('there')}>
+          {REFLECTION_COPY.takeOther}
+        </QuietButton>
       </div>
     </div>
   );
@@ -289,10 +316,10 @@ export function Reflection({
   onBack?: () => void;
   onSkip?: () => void;
   /**
-   * Keep everything typed, on any question, before leaving. Resolves to the
-   * number of a question whose words are not kept, which keeps the person here.
+   * Keep everything typed, on any question, before leaving. Resolves to why the
+   * person cannot leave yet, or `null` when they can.
    */
-  onBeforeLeave?: () => Promise<number | null>;
+  onBeforeLeave?: () => Promise<string | null>;
   onLeave?: () => void;
   onReturnToPlace?: () => void;
 }) {
@@ -321,10 +348,10 @@ export function Reflection({
     }
     setSaving(true);
     setRefusal(null);
-    const notKept = (await onBeforeLeave?.()) ?? null;
+    const notYet = (await onBeforeLeave?.()) ?? null;
     setSaving(false);
-    if (notKept === null) onLeave?.();
-    else setRefusal(REFLECTION_COPY.notLeft(notKept));
+    if (notYet === null) onLeave?.();
+    else setRefusal(notYet);
   };
 
   /** Make this the answer, then go on. A failure is said, and the words stay. */
@@ -469,7 +496,7 @@ export function Reflection({
       ) : null}
 
       {reflection.other ? (
-        <MovedElsewhere other={reflection.other} onChoose={reflection.choose} />
+        <MovedElsewhere other={reflection.other} disabled={saving} onChoose={reflection.choose} />
       ) : (
         <KeepLine reflection={reflection} />
       )}

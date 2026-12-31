@@ -233,7 +233,10 @@ logged.
   old one lands, so the browser reads the drafts once more after loading.
 - **New terms while someone is writing.** The save is refused, but does not take them
   to the gate as other refusals do (`gate-watch.tsx`): they would lose what it could
-  not keep. The next thing they press does.
+  not keep. The screen offers the terms in a new tab, and the words save once they
+  are agreed to.
+- **A save the server will never take** (the question has left the set, someone else
+  is signed in) is not tried again, and the screen says to copy the words.
 - **A question's id with a draft is not given out again** (`retiredQuestionIds`).
 - **One person's words stay theirs.** Every save, and every answer, names whose page
   it came from, and the route refuses it when someone else is signed in by now.

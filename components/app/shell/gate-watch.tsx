@@ -32,6 +32,9 @@ import { z } from 'zod';
 import { DRAFT_ROUTE } from '@/components/app/onboarding/use-reflection';
 import { GATE_FALLBACK_LOCATION, GATE_REQUIRED } from '@/lib/app/gateway/gate-codes';
 
+/** By when a navigation nobody stopped has left the page. */
+export const STAYED_AFTER_MS = 2000;
+
 const refusalSchema = z.object({
   success: z.literal(false),
   error: z.object({
@@ -122,6 +125,11 @@ export function watchForGate(
       if (location !== null && !leaving) {
         leaving = true;
         navigate(location);
+        // Still here: they had words that are not saved, and chose to stay with
+        // them. The next refusal has to be able to bring them to the gate.
+        setTimeout(() => {
+          leaving = false;
+        }, STAYED_AFTER_MS);
       }
     }
     return response;

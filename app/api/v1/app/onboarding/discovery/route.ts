@@ -66,6 +66,7 @@ import {
   leaveDiscovery,
   skipDiscoveryQuestion,
 } from '@/lib/app/onboarding/discovery-store';
+import { withoutWords } from '@/lib/app/onboarding/words-free-error';
 
 const OWNERSHIP: WithAuthOptions = {
   ownership: {
@@ -161,6 +162,6 @@ export const POST = withGatedAuth(async (request: NextRequest, session: AuthSess
     log.info('Discovery question answered', { userId, questionId: question.id, outcome });
     return successResponse({ action: body.action, questionId: question.id, outcome, version });
   } catch (error) {
-    return handleAPIError(error);
+    return handleAPIError(withoutWords(error));
   }
 }, OWNERSHIP);

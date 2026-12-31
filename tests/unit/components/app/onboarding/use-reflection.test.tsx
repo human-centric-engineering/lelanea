@@ -242,7 +242,21 @@ describe('when a save fails', () => {
     type('Half');
     await wait(120_000);
     expect(put).toHaveBeenCalledTimes(1);
-    expect(line()).toBe(REFLECTION_COPY.notKept);
+    expect(line()).toBe(REFLECTION_COPY.refused);
+  });
+
+  it('offers new terms in another tab, and saves once they are agreed to', async () => {
+    put.mockRejectedValueOnce(new APIClientError('Agree.', 'GATE_REQUIRED', 403));
+    render(element());
+    type('Half');
+    await wait(SAVE_AFTER_MS);
+    expect(line()).toBe(REFLECTION_COPY.terms);
+    expect(screen.getByRole('link', { name: REFLECTION_COPY.openTerms })).toHaveAttribute(
+      'target',
+      '_blank'
+    );
+    await wait(5000);
+    expect(line()).toBe(REFLECTION_COPY.kept);
   });
 
   it('names no more marks than the server takes, however long it is offline', async () => {
@@ -323,7 +337,7 @@ describe('saves that arrive out of order or go unanswered', () => {
     put.mockReset();
     put.mockRejectedValueOnce(moved(stored('Landed, unheard', landed, 1)));
     put.mockResolvedValue({ outcome: 'saved', savedAt: AT(31) });
-    let left: string | null | undefined;
+    let left: Awaited<ReturnType<typeof keepReflections>> | undefined;
     void keepReflections('me', ['q1']).then((id) => (left = id));
     await wait(0);
     expect(left).toBeNull();
@@ -524,6 +538,15 @@ describe('saving the answer', () => {
     expect(onSave).toHaveBeenCalledWith({ words: 'Half' }, [sent(0).savedAs]);
     await wait(60_000);
     expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it('is too late to choose another device’s words while it is on its way', async () => {
+    put.mockRejectedValueOnce(moved(stored('Laptop', 'mark-laptop', 40)));
+    render(element({ onSave: () => new Promise(() => undefined) }));
+    type('Half');
+    await wait(SAVE_AFTER_MS);
+    await submit();
+    expect(screen.getByRole('button', { name: REFLECTION_COPY.takeOther })).toBeDisabled();
   });
 
   it('leaves the draft, and goes on keeping it, when the answer fails', async () => {
