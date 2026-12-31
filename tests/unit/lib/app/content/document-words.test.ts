@@ -114,8 +114,16 @@ describe('bold that runs across a blank line', () => {
     ['two paragraphs', 'It **is\n\nnot** so.', ['It **is**', '**not** so.']],
     ['three', '**One\n\ntwo\n\nthree** four', ['**One**', '**two**', '**three** four']],
     ['bold before and after', '**a** b **c\n\nd** e **f**', ['**a** b **c**', '**d** e **f**']],
-    ['nothing after the marker', 'One **\n\ntwo**', ['One', '**two**']],
-    ['nothing before the marker', '**One\n\n** two', ['**One**', 'two']],
+    [
+      'one run ending and another starting',
+      '**One\n\ntwo** and **three\n\nfour** end',
+      ['**One**', '**two** and **three**', '**four** end'],
+    ],
+    [
+      'the marks of a footnote',
+      'Free for a month**\n\nCancel any time.\n\n** Then a fee.',
+      ['Free for a month**', 'Cancel any time.', '** Then a fee.'],
+    ],
     ['a marker nothing closes', '5** rated\n\n**Really** good', ['5** rated', '**Really** good']],
     ['one stray marker', 'One ** two\n\nthree', ['One ** two', 'three']],
   ])('is bold in each: %s', (_what, text, pieces) => {

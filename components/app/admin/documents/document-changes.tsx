@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { diffBlocks, sectionNames } from '@/components/app/admin/documents/document-diff';
 import { WordChanges } from '@/components/app/admin/drafts/word-changes';
 import { changedDocumentParts, type DocumentWords } from '@/lib/app/content/admin/document-draft';
+import { mayStayAsStored, withBlockMergeFields } from '@/lib/app/content/document-words';
 
 /** Every part a version can record as changed, as the editor calls it. */
 const LABELS: Record<string, string> = {
@@ -56,6 +57,12 @@ function BlockChanges({ before, after }: { before: DocumentWords; after: Documen
   const parts = diffBlocks(before.blocks, after.blocks);
   const from = sectionNames(before.blocks);
   const to = sectionNames(after.blocks);
+  // `[First Name]` stored as text reads the same as the field that is filled in.
+  const nameFilledIn = !mayStayAsStored(before.blocks) && mayStayAsStored(after.blocks);
+  const more = changedDocumentParts(
+    { ...before, blocks: withBlockMergeFields(before.blocks) },
+    after
+  ).includes('blocks');
   const wordsChanged = parts.some((part) => part.kind === 'changed');
   return (
     <>
@@ -80,12 +87,17 @@ function BlockChanges({ before, after }: { before: DocumentWords; after: Documen
           </div>
         </Part>
       )}
+      {nameFilledIn && (
+        <Part label="The reader’s name">
+          [First Name] was only text, so readers saw it as typed. Now their first name is filled in.
+        </Part>
+      )}
       {from !== to && (
         <Part label="Sections, in order">
           <WordChanges before={from} after={to} />
         </Part>
       )}
-      {!wordsChanged && from === to && (
+      {!wordsChanged && from === to && more && (
         <Part label="Sections">A section starts or ends in a different place.</Part>
       )}
     </>

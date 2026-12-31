@@ -18,6 +18,7 @@
  * to say, beside the button, why a delete is not offered.
  */
 
+import { withParagraphs } from '@/lib/app/content/document-words';
 import {
   PAGE_DEFINITIONS,
   type PageDefinition,
@@ -195,8 +196,10 @@ export function brokenSections(
   documentId: string,
   blocks: readonly StoredDocumentBlock[]
 ): string | null {
+  // As every page reads them, a blank line inside a block starting another.
+  const shown = withParagraphs(blocks);
   const problems = sectionReadersOf(documentId).flatMap((entry) => {
-    const inSection = blocks.filter((block) => block.section === entry.section);
+    const inSection = shown.filter((block) => block.section === entry.section);
     const shownBy = `${entry.readers.join(', ')} ${entry.readers.length === 1 ? 'shows' : 'show'}`;
     if (inSection.length === 0) {
       return [

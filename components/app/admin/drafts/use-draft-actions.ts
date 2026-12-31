@@ -57,6 +57,8 @@ export function useDraftActions<W, V extends DraftView<W>>(
   async function open(next: DraftDialog, button: HTMLButtonElement) {
     opener.current = button;
     clearFailure();
+    // Looking at the versions is no reason to start a draft nobody typed.
+    if (next === 'versions' && draft.correctable) return setDialog(next);
     const kept = await draft.flush();
     // Typed back to what is published, there is no draft left to review or
     // discard. Asking for the dialog anyway would open it at the next save.

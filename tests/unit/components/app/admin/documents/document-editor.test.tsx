@@ -314,6 +314,14 @@ describe('DocumentEditor', () => {
     expect(dialog.getByRole('checkbox')).toBeInTheDocument();
   });
 
+  it('starts no draft when only the versions of such a document are opened', async () => {
+    fetchMock.mockResolvedValue(ok({ versions: [] }));
+    const user = open(view(null, { published: { ...WORDS, blocks: [paragraph('[first name]')] } }));
+    await user.click(button('Versions'));
+    await screen.findByRole('dialog');
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([]);
+  });
+
   it('puts the published words back when the draft is discarded', async () => {
     const user = open(view({ title: 'Mine' }));
     await user.click(button('Discard draft'));

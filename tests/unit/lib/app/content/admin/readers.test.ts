@@ -197,4 +197,13 @@ describe('SECTION_READERS', () => {
       )
     ).toMatch(/section "crisis" lost its heading/);
   });
+
+  it('counts the words after a blank line in a heading, as the page shows them', () => {
+    const { blocks } = buildFoundationalSeed().documents.find(({ id }) => id === 'disclaimer')!;
+    const others = blocks.filter((block) => block.section !== 'is_not');
+    const heading = (text: string) =>
+      ({ type: 'heading', level: 2, text, section: 'is_not' }) as const;
+    expect(brokenSections('disclaimer', [...others, heading('Not\n\nTherapy.')])).toBeNull();
+    expect(brokenSections('disclaimer', [...others, heading('Not')])).toMatch(/no words under/);
+  });
 });

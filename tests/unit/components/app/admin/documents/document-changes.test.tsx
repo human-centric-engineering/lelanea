@@ -98,6 +98,18 @@ describe('DocumentChanges', () => {
     ]);
   });
 
+  it('says when the only change is that the name is now filled in', () => {
+    render(
+      <DocumentChanges
+        before={{ ...words, blocks: [paragraph('Dear [first name].')] }}
+        after={{ ...words, blocks: [paragraph('Dear {{first_name}}.')] }}
+        versionNow="1.1"
+      />
+    );
+    expect(terms()).toContain('The reader’s name');
+    expect(terms()).not.toContain('Sections');
+  });
+
   it('shows sections renamed, or moved, when the words are the same', () => {
     const { unmount } = show({ blocks: [paragraph('One.', 'b'), paragraph('Two.')] });
     expect(terms()).toEqual(['Sections, in order']);
