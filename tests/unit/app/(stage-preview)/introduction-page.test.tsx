@@ -6,7 +6,7 @@
  * every field that shows on it.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ admin: true }));
@@ -30,6 +30,11 @@ vi.mock('@/lib/app/content/admin/page-editor', () => ({
   }),
 }));
 
+const HER_QUESTIONS = [
+  { id: 'q1', number: 1, text: 'Her question?', core: true },
+  { id: 'q2', number: 2, text: 'Another?', core: true },
+];
+const asked = vi.hoisted(() => ({ questions: [] as unknown[] }));
 const apiPost = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api/client')>();
@@ -40,10 +45,7 @@ vi.mock('@/lib/app/onboarding/discovery-slots', () => ({
     Promise.resolve({
       moduleSlug: 'onboarding',
       preamble: { style: 'italic', text: 'Her preamble.' },
-      questions: [
-        { id: 'q1', number: 1, text: 'Her question?', core: true },
-        { id: 'q2', number: 2, text: 'Another?', core: true },
-      ],
+      questions: asked.questions,
     }),
 }));
 
@@ -62,6 +64,7 @@ const marked = () =>
 
 beforeEach(() => {
   session.admin = true;
+  asked.questions = HER_QUESTIONS;
   draft.words = {};
   fakePageStore().reset();
 });
@@ -120,13 +123,21 @@ describe('Self-Inquiry’s preview', () => {
     expect(marked()).toEqual(page.fields.filter((field) => !field.offPage).map(({ key }) => key));
   });
 
+  it('still shows the headings when there are no questions to show', async () => {
+    asked.questions = [];
+    render(await open('self_inquiry'));
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('saves nothing', async () => {
     render(await open('self_inquiry'));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Tried out.' } });
     for (const button of ['Save and continue', 'Save and return later', 'Skip for now', 'Back']) {
-      fireEvent.click(screen.getByRole('button', { name: button }));
+      const control = screen.getByRole('button', { name: button });
+      await waitFor(() => expect(control).toBeEnabled());
+      fireEvent.click(control);
     }
-    await Promise.resolve();
     expect(apiPost).not.toHaveBeenCalled();
   });
 
