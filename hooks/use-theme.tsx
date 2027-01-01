@@ -3,38 +3,29 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import {
+  DEFAULT_THEME,
   PREFERS_DARK_QUERY,
   THEME_STORAGE_KEY,
   readStoredTheme,
   resolveTheme,
   type Theme,
+  type ThemeChoice,
 } from '@/lib/theme';
 
 interface ThemeContextValue {
-  /** The theme in force — an explicit choice, or the device's preference. */
+  /** The theme in force. */
   theme: Theme;
   /**
-   * The stored EXPLICIT choice, or `null` while the device is being followed.
+   * What is picked: a theme, or `system` while the device is followed. The
+   * default theme until someone picks.
    *
-   * LELANEA divergence (row 2). D4 gives the app three states and the platform
-   * published two: `theme` alone cannot distinguish "chose light" from
-   * "following a device that is currently light". A settings page that renders
-   * a choice therefore had no way to be honest, and t-11 worked around it by
-   * reading `localStorage` directly — duplicating this file's key in a second
-   * place, with nothing but a test holding the two together.
-   *
-   * `null` on the server and on the first client render, like `theme`.
+   * LELANEA divergence (row 2). `theme` alone cannot tell "chose light" from
+   * "following a device that is currently light", so a settings page that
+   * shows the pick needs this as well.
    */
-  choice: Theme | null;
-  setTheme: (theme: Theme) => void;
-  /**
-   * Forget the stored choice and follow the device again.
-   *
-   * LELANEA divergence (row 2). Without it D4's default is reachable only by
-   * clearing site data by hand: `setTheme` is the platform's only writer and it
-   * exclusively persists.
-   */
-  clearTheme: () => void;
+  choice: ThemeChoice;
+  /** Pick a theme, or `system` to follow the device (divergence row 2). */
+  setTheme: (choice: ThemeChoice) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -42,60 +33,31 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 /**
  * LELANEA divergence — see `.context/app/platform-divergences.md`, row 2.
  *
- * Sunrise fixed the persistence half of this row in 0.16.0 (#756): the shared
- * `lib/theme.ts` reads storage without writing it, and the no-flash script in
- * `app/layout.tsx` is now upstream's own. What is still ours is the third
- * state. Decision D4 makes the system preference the DEFAULT and the toggle a
- * choice, so `/app/settings` needs to report "following your device" and go
- * back to it: `choice` and `clearTheme`, which the platform's hook does not
- * publish. The storage key, the `<html>` class and the resolution itself are
- * the platform's, imported from `lib/theme.ts`, so the first paint and the
+ * Dark is the default, and following the device is a third thing someone can
+ * pick in `/app/settings`. The storage key and the resolution are in
+ * `lib/theme.ts`, shared with the no-flash script, so the first paint and the
  * first render cannot disagree.
  */
 
-/**
- * What this session asked for, regardless of whether storage accepted it.
- *
- * `null` defers to storage. The two named states exist because both writers
- * swallow a failure on purpose — Safari private browsing throws on `setItem`
- * and `removeItem` alike — so storage is not a reliable record of what the
- * reader just did, and the OS listener needs to know which way to fail.
- */
-type SessionIntent = 'chose' | 'cleared' | null;
-
-function readSystemTheme(): Theme {
-  // Same defensiveness as the subscription below: without `matchMedia` this
-  // runs inside a state initializer, where a throw fails the render outright.
-  return window.matchMedia?.(PREFERS_DARK_QUERY).matches ? 'dark' : 'light';
+function prefersDark(): boolean {
+  // `matchMedia` may be missing, and this runs inside a state initializer,
+  // where a throw fails the render outright.
+  return window.matchMedia?.(PREFERS_DARK_QUERY).matches ?? false;
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // What this SESSION asked for, held independently of whether either write
-  // landed. `setTheme` swallows a `setItem` throw so the choice still applies
-  // for the session — but the OS listener's guard reads storage back, and in
-  // that exact case reads `null`. Without this ref, a Safari private window
-  // (which throws on `setItem` while `getItem` works) would let the next
-  // macOS sunrise auto-switch revert a deliberate toggle, with no way to make
-  // it stick. Storage is still re-read on every event, so a choice made in
-  // another tab is honoured too; this only ADDS a reason to stop following.
-  const sessionIntent = useRef<SessionIntent>(null);
-  // Matches the no-flash script's resolution exactly: an explicit choice wins,
-  // otherwise the system preference. Neither writes.
+  const [choice, setChoice] = useState<ThemeChoice>(() => {
+    if (typeof window === 'undefined') return DEFAULT_THEME;
+    return readStoredTheme() ?? DEFAULT_THEME;
+  });
   const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === 'undefined') return 'light';
-    return resolveTheme(readStoredTheme(), readSystemTheme() === 'dark');
+    if (typeof window === 'undefined') return DEFAULT_THEME;
+    return resolveTheme(readStoredTheme(), prefersDark());
   });
 
-  /*
-   * The same fact as `hasExplicitChoice`, as STATE rather than a ref, because
-   * this one is rendered. The ref stays because the OS listener below is
-   * registered once and would capture a stale value; both are written in the
-   * same two places, and `clearTheme` is the only thing that sets either back.
-   */
-  const [choice, setChoice] = useState<Theme | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return readStoredTheme();
-  });
+  // A pick that storage refused (a Safari private window throws on `setItem`).
+  // It still stands for this session, so it outranks what storage says.
+  const unsaved = useRef<ThemeChoice | null>(null);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -103,105 +65,37 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.add(theme);
   }, [theme]);
 
-  // Follow the OS while no explicit choice is stored. The guard is re-read on
-  // every event rather than captured, so the listener stops taking effect the
-  // moment a choice is recorded — including one made in another tab.
-  //
-  // NOT full cross-tab sync, and the distinction matters: a second tab STOPS
-  // FOLLOWING once another tab writes a choice, but it does not adopt it, so it
-  // can sit on the old theme until reload. Closing that needs a `storage`
-  // listener. Left alone on purpose — upstream's hook has the same gap, so
-  // adding one would widen divergence row 2 and make the eventual revert less
-  // clean.
+  // When the device switches, resolve again. Storage is re-read each time, so a
+  // pick made in another tab is honoured here too.
   useEffect(() => {
-    // Upstream only ever reached `matchMedia` when nothing was stored. This
-    // subscription runs on every mount, so it must not assume the API exists:
-    // `MediaQueryList.addEventListener` is missing on Safari < 14, and throwing
-    // inside an effect takes down the tree via the nearest error boundary —
-    // including for users with an explicit choice, who never needed this path.
+    // `MediaQueryList.addEventListener` is missing on Safari < 14, and a throw
+    // inside an effect takes down the tree.
     const media = window.matchMedia?.(PREFERS_DARK_QUERY);
     if (!media?.addEventListener) return;
 
     const onChange = (event: MediaQueryListEvent) => {
-      // `null` means no intent was expressed in this session, so storage
-      // decides. `'cleared'` must beat storage: `clearTheme` swallows a failed
-      // `removeItem` the same way `setTheme` swallows a failed `setItem`, so
-      // the stored value can still be sitting there after the reader has asked
-      // to be rid of it. Re-reading storage alone left the app ignoring the
-      // device while the settings panel said it was following it.
-      if (sessionIntent.current === 'chose') return;
-
-      /*
-       * Storage is a THIRD source of truth here, and another tab can move it
-       * under us. So whichever way this goes, `choice` is reconciled with what
-       * was just read — without it, a tab whose stored choice had been cleared
-       * next door went on pressing that chip in `/app/settings` while tracking
-       * the device, which is the "reports a choice nobody made" failure the
-       * three-chip control exists to prevent.
-       */
-      const stored = readStoredTheme();
-      if (sessionIntent.current === null && stored !== null) {
-        setChoice(stored);
-        return;
-      }
-
-      setChoice(null);
-      setThemeState(event.matches ? 'dark' : 'light');
+      const picked = unsaved.current ?? readStoredTheme();
+      setChoice(picked ?? DEFAULT_THEME);
+      setThemeState(resolveTheme(picked, event.matches));
     };
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
   }, []);
 
-  // The ONLY writer. Persisting here is what makes a choice explicit.
-  const setTheme = useCallback((next: Theme) => {
-    // Recorded BEFORE the write, and regardless of whether it succeeds: this is
-    // what makes the choice explicit for the session even when nothing persists.
-    sessionIntent.current = 'chose';
-    setChoice(next);
+  // The ONLY writer. Persisting here is what makes a pick explicit.
+  const setTheme = useCallback((next: ThemeChoice) => {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
+      unsaved.current = null;
     } catch {
-      // Storage unavailable — the choice still applies for this session.
+      unsaved.current = next;
     }
-    setThemeState(next);
-  }, []);
-
-  /**
-   * LELANEA divergence (row 2): the way back to D4's default.
-   *
-   * Symmetric with `setTheme` in the part that matters — the ref is cleared
-   * BEFORE the write and regardless of whether it succeeds, so a browser that
-   * refuses `removeItem` still follows the device for the rest of the session
-   * rather than being stuck on a choice it cannot forget.
-   *
-   * Resolving the system preference here rather than leaving `theme` alone is
-   * what makes the control do something visible: the reader chose "follow my
-   * device" and the device may disagree with what is on screen.
-   */
-  const clearTheme = useCallback(() => {
-    sessionIntent.current = 'cleared';
-    setChoice(null);
-    try {
-      localStorage.removeItem(THEME_STORAGE_KEY);
-      // Downgrade to `null` once the removal is CONFIRMED, so `'cleared'` only
-      // ever means "storage lied". Left latched, it outranked storage for the
-      // rest of the session — so a tab that had cleared (including by clicking
-      // the already-pressed chip, a no-op a reader would think nothing of)
-      // would go on following the OS over an explicit choice made in another
-      // tab. The pre-t-23 boolean was `false` in that state and storage won.
-      if (readStoredTheme() === null) sessionIntent.current = null;
-    } catch {
-      // Storage unavailable — following the device still applies this session,
-      // and `'cleared'` stays latched because that is exactly the case it is
-      // for.
-    }
-    setThemeState(readSystemTheme());
+    setChoice(next);
+    setThemeState(resolveTheme(next, prefersDark()));
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, choice, setTheme, clearTheme }}>
-      {children}
-    </ThemeContext.Provider>
+    <ThemeContext.Provider value={{ theme, choice, setTheme }}>{children}</ThemeContext.Provider>
   );
 }
 

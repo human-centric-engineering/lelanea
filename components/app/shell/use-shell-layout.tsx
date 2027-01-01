@@ -365,8 +365,7 @@ export function ShellLayoutProvider({
    * a window — or opening the app on a laptop once — would silently rewrite a
    * choice the reader made deliberately, and they would never get it back. So
    * the viewport may set the live value and never the stored one; only the
-   * toggle writes storage. That is decision D4's ruling on the theme applied
-   * unchanged, and already carried here as divergence Row 2.
+   * toggle writes storage, as on the theme (divergence row 2).
    *
    * ## Why an override, rather than mirroring storage into state
    *

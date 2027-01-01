@@ -397,7 +397,7 @@ Worked out first in HCE Hub — its `AccountMenu` component and the
 | Tests render the real `ThemeProvider`                                                                              | Rows close the drawer behind them (`onNavigate` → `closeNav`), as a nav item does                               |
 
 Dark mode here persists a choice exactly as the topbar toggle did; "follow the
-device" (D4) stays in Settings, the page that can show all three states.
+device" stays in Settings, the page that can show all three states.
 
 **Tests that mount `ShellNav` for another reason** now mount this too, so they
 stub `@/hooks/use-theme` and `@/lib/analytics` — both throw outside their

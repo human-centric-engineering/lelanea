@@ -147,7 +147,7 @@ export interface AccountMenuProps {
  * `role="menuitemcheckbox"` and `aria-checked` for free, where a nested control
  * would be neither reachable nor announced. `preventDefault` on select keeps
  * the menu open so the repaint is visible. It persists a choice exactly as the
- * topbar toggle it replaces did; "follow the device" (D4) stays in Settings,
+ * topbar toggle it replaces did; "follow the device" stays in Settings,
  * which is the page that can show all three states honestly.
  *
  * No leading icon on that row on purpose: the tick sits in `pl-8`'s reserved

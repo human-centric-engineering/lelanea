@@ -614,7 +614,7 @@ the centre of a field of light. It took the lotus's place everywhere.
 
 **The designer's originals are in `.context/app/planning/design/torus/`**, whole.
 `npm run torus:assets` cuts the served files from them, and a test fails if the
-two disagree. The icons and marks are copies, byte for byte.
+two disagree. The icons are copies, byte for byte.
 
 **The figure is two layers.** The animated original is 2.2 MB, and its picture is
 the still file's, shape for shape. So the picture is served as an image, which
@@ -632,8 +632,10 @@ fetched. The social card uses the light one.
 screen's height too, so the headline still shows under it on a laptop. On a phone
 it runs to the screen's edges.
 
-**The mark is on a dark tile in both themes.** Its rose and gold are drawn for
-dark, and on the dark theme the tile is the ground itself, so only the rings show.
+**The mark has no tile on a page.** `BrandMark` draws the favicon's rings straight
+onto whatever is behind them, in the `--color-mark-*` tokens: the supplied colours
+in dark, deeper ones in light. The icons and the email header keep the supplied
+dark tile, because they sit on grounds we do not choose.
 
 **The entry bloom** shows the moving torus for `ENTRY_OPENED_MS`, counted only
 while the tab is seen, on every full page load (t-132).
@@ -705,9 +707,9 @@ four pairings rather than trusting the note.
 between the app and `/admin` shows one frame of the wrong palette
 ([row 3](./platform-divergences.md)).
 
-The system preference is the **default**; only the toggle persists a choice.
-Nothing is written to `localStorage` until someone uses the toggle, and until
-then the app follows OS theme changes live. That is decision D4. Getting there
-first meant changing two Sunrise files; since Sunrise 0.16.0 (Daybreak 0.9.0)
-the persistence fix is upstream's, and what we still carry is the hook's third
-state, "follow my device" — [row 2](./platform-divergences.md) explains what and why.
+**Dark is the default**, whatever the device shows (owner, 1 January 2027; this
+replaces decision D4, which followed the device). Nothing is written to
+`localStorage` until someone picks a theme. Settings offers dark, light and
+"Follow my device", which is stored as `system` and tracks the device live.
+`DEFAULT_THEME` in `lib/theme.ts` sets it; [row 2](./platform-divergences.md)
+explains what we changed in Sunrise's two files.
