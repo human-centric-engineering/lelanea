@@ -145,7 +145,7 @@ describe('WaitlistConfirmationEmail — what happens next, in ours', () => {
 
   it('carries the chrome', async () => {
     const html = await render(<WaitlistConfirmationEmail {...PROPS} />);
-    expect(html).toContain('src="https://example.com/lotus-mark.png"');
+    expect(html).toContain('src="https://example.com/icon-192.png"');
     expect(html).toContain(`You are on the ${BRAND.name} list.`);
     expect(html).toContain(BRAND.legalName);
   });

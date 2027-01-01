@@ -227,8 +227,8 @@
 /* ------------------------------------------------------------- closing */
 
 /*
- * The home page's closing band: the bloom opening on a soft pool of light,
- * its heartbeat sending rings across the water (t-182), and the way in. It
+ * The home page's closing band: the torus on a soft pool of light, and the
+ * way in. It
  * follows the page theme like the bands above it (t-178, the prism) — a pale
  * pool in light, a deepening of the umber in dark — rather than going dark in
  * both as the deep teal water did. It draws no top edge of its own: it opens straight off the
@@ -258,8 +258,8 @@
   text-align: center;
 }
 
-.closingBloom {
-  width: min(280px, 64vw);
+.closingFigure {
+  width: min(440px, 80vw);
 }
 
 /* Muted ink, not the cinema's cream: the band is the page's own ground now,

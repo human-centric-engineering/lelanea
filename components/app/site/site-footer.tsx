@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 import { ChannelGlyph } from '@/components/app/site/channel-icons';
 import { LinkMark } from '@/components/app/site/service-logos';
-import { LotusMark } from '@/components/app/ui/lotus-mark';
+import { BrandMark } from '@/components/app/ui/brand-mark';
 import { useConsent } from '@/lib/consent';
 import { BRAND } from '@/lib/brand';
 import { resolveFooterCopyright } from '@/lib/footer/copyright';
@@ -87,7 +87,7 @@ export function SiteFooter() {
     <footer className={styles.foot}>
       <div className={styles.footTop}>
         <Link href="/" className={styles.wordmark} aria-label={`${BRAND.name}, home`}>
-          <LotusMark size={30} />
+          <BrandMark size={30} />
           <span className={styles.wordmarkText} style={{ fontSize: 21 }}>
             {BRAND.name}
           </span>

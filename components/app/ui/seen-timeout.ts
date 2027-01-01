@@ -5,8 +5,8 @@
  *
  * Returns a function that cancels it.
  *
- * @see components/app/shell/entry-bloom.tsx — the cover's backstop
- * @see components/app/ui/dot-lotus.tsx — the flat flower's stand-in opening
+ * @see components/app/shell/entry-bloom.tsx — the cover's clock
+ * @see components/app/deprecated/lotus/dot-lotus.tsx — the flat flower's stand-in opening
  */
 export function seenTimeout(callback: () => void, ms: number): () => void {
   let left = ms;

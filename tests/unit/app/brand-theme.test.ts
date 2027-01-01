@@ -970,7 +970,15 @@ describe('app/brand-theme.css', () => {
     // `app/brand-theme.css` on main at 766b6bdfc, before this palette existed.
     // It is a record and is never regenerated from the file it judges.
     const SKY = "[data-dot-ground='sky']";
-    const added = ['--color-bar-hover', '--color-detail-ink', '--color-dropcap'];
+    const added = [
+      '--color-bar-hover',
+      '--color-detail-ink',
+      '--color-dropcap',
+      // The small mark's own colours (t-210): no palette changes them.
+      '--color-mark-rose',
+      '--color-mark-gold',
+      '--color-mark-core',
+    ];
 
     it.each(THEMES)('%s: every token has the value it had', (theme) => {
       const now = resolveRootTokens(RULES, { palette: 'prism', theme });
@@ -984,7 +992,7 @@ describe('app/brand-theme.css', () => {
       expect(Object.fromEntries(now)).toEqual(shipped.tokens.sky);
     });
 
-    it('paints the three added names with what those places used before', () => {
+    it('paints a bar hover and a drop cap with what those places used before', () => {
       // A bar's hover and a drop cap were the primary. Nothing in the prism
       // reads the detail ink except by the later introduction screens.
       for (const theme of THEMES) {

@@ -20,12 +20,12 @@
   }
 }
 
-/* The lotus rising through the opening (owner, 3 Oct 2026).
+/* The figure rising while it is shown (owner, 3 Oct 2026).
  *
  * Two animations, durations set inline from the bloom's own timing so they
  * cannot drift from it: a fade in, and a slow rise that lasts through the
- * opening and the fade-out. `both` holds the start state before it begins, so
- * the first paint is the invisible, low lotus rather than a flash of a high one.
+ * wait and the fade-out. `both` holds the start state before it begins, so
+ * the first paint is the invisible, low figure rather than a flash of a high one.
  */
 .rise {
   animation-name: bloom-fade-in, bloom-rise;
@@ -49,12 +49,6 @@
   to {
     transform: translateY(-12vh);
   }
-}
-
-/* The flower fills the rising column, which is capped by height as well as
-   width; on its own it sizes to the screen's width alone. */
-.rise .flower {
-  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

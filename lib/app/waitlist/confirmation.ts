@@ -45,7 +45,7 @@ export interface WaitlistConfirmationInput {
 }
 
 /**
- * Where the lotus resolves from. `NEXT_PUBLIC_APP_URL` is required by the env
+ * Where the mark resolves from. `NEXT_PUBLIC_APP_URL` is required by the env
  * schema (`z.string().url()`, no `.optional()`), so there is no fallback to
  * write: one that existed here was dead code, and a test of it tested nothing.
  */

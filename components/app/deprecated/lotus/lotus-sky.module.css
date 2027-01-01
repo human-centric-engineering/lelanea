@@ -1,0 +1,126 @@
+/*
+ * DEPRECATED. The dusk sky the home page's lotus opened on, in light mode only
+ * (t-178). Cut whole from `app/(public)/home.module.css`, where `.bloom` was the
+ * hero column holding the flower, and the hero set `--hero-top` and
+ * `--hero-gap`. Its `--sky-*` tokens are still in `app/brand-theme.css`.
+ */
+
+/*
+ * In light mode the top of the page is a dusk sky (t-178, the prism): light
+ * needs dark behind it, so the flower opens on a full-width band of twilight
+ * lavender, deep enough for its light to show and light enough to sit with the
+ * pale page beneath. It begins at the bar's lower edge — the hero's top padding
+ * above the column — which is why the bar is a solid sheet in light
+ * (`site.module.css`), and it ends halfway down the hero's gap on the bands'
+ * own etched line. Both measures are the hero's own (`--hero-top`,
+ * `--hero-gap`), so the sky follows them. Dark mode has no sky: the whole page
+ * is dusk already.
+ *
+ * Isolated, so the sky at `z-index: -1` stays beneath the halo and the
+ * flower's canvas inside this column rather than dropping under the page.
+ */
+.sky {
+  display: none;
+}
+
+:global(html:not(.dark)) .bloom {
+  isolation: isolate;
+}
+
+:global(html:not(.dark)) .sky {
+  display: block;
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * var(--hero-top, clamp(44px, 6vw, 76px)));
+  bottom: calc(-0.5 * var(--hero-gap, clamp(32px, 5vw, 72px)));
+  left: 50%;
+  width: 100vw;
+  translate: -50% 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(30% 34% at 50% 74%, var(--sky-glow-warm), transparent 70%),
+    radial-gradient(55% 60% at 50% 55%, var(--sky-glow-cool), transparent 75%),
+    linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-mid) 55%, var(--sky-low) 100%);
+  border-bottom: 1px solid var(--band-line);
+  box-shadow: 0 1px 0 var(--band-edge);
+}
+
+/*
+ * The page's light streaks, drawn into the sky and drifting slowly; still for
+ * anyone who asks for less motion. Each drifting set is a layer wider than the
+ * sky, moved by `transform`, so the compositor slides it rather than the page
+ * repainting the whole sky every frame. Two layers, because the streaks drift
+ * in opposite directions.
+ */
+:global(html:not(.dark)) .sky::before,
+:global(html:not(.dark)) .sky::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+:global(html:not(.dark)) .sky::before {
+  width: 160%;
+  background:
+    linear-gradient(
+      118deg,
+      transparent 26%,
+      var(--sky-streak-warm) 33%,
+      var(--sky-streak) 35.5%,
+      var(--sky-streak-cool) 38%,
+      transparent 45%
+    ),
+    linear-gradient(
+      68deg,
+      transparent 8%,
+      color-mix(in srgb, var(--sky-streak) 45%, transparent) 16%,
+      color-mix(in srgb, var(--sky-streak-cool) 50%, transparent) 19%,
+      transparent 27%
+    );
+}
+
+:global(html:not(.dark)) .sky::after {
+  width: 170%;
+  translate: -41% 0;
+  background: linear-gradient(
+    152deg,
+    transparent 52%,
+    color-mix(in srgb, var(--sky-streak-warm) 80%, transparent) 59%,
+    color-mix(in srgb, var(--sky-streak) 80%, transparent) 61%,
+    color-mix(in srgb, var(--sky-streak-cool) 83%, transparent) 63%,
+    transparent 70%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not(.dark)) .sky::before {
+    animation: sky-drift-west 48s ease-in-out infinite alternate;
+  }
+
+  :global(html:not(.dark)) .sky::after {
+    animation: sky-drift-east 48s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes sky-drift-west {
+  from {
+    translate: 0 0;
+  }
+
+  to {
+    translate: -22.5% 0;
+  }
+}
+
+@keyframes sky-drift-east {
+  from {
+    translate: -41% 0;
+  }
+
+  to {
+    translate: -16.5% 0;
+  }
+}

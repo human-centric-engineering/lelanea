@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
-import { LotusMark } from '@/components/app/ui/lotus-mark';
+import { BrandMark } from '@/components/app/ui/brand-mark';
 import { PanelCollapseIcon, PanelExpandIcon } from '@/components/app/ui/panel-icons';
 import { Tipped } from '@/components/app/ui/tipped';
 import { AccountMenu, type AccountMenuUser } from '@/components/app/shell/account-menu';
@@ -48,12 +48,9 @@ const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], [role=
  *
  * 72px is the slim stack MEASURED, and the measurement is the point: this said
  * 70px on the strength of a "25px-tall mark", which is not what renders.
- * `LotusMark` sizes by the flower's width, not its height: the flat lotus
- * (t-183) is 30 × 25 at size 30, so the column is 25 + 10 + 32 = 67 and every
- * child is `flex-none`. The row keeps 72 — the
- * old fan's 30px-tall mark — because a row shorter than its contents is not a
- * tight fit; it is an overflow that clips into the first nav item, and 6px of
- * slack costs nothing.
+ * `BrandMark` is square, 30 × 30, so the column is 30 + 10 + 32 = 72 and every
+ * child is `flex-none`. No less than that, because a row shorter than its contents is not a
+ * tight fit; it is an overflow that clips into the first nav item.
  */
 const NAV_TOP_H = 'h-[72px]';
 
@@ -409,7 +406,7 @@ export function ShellNav({ user }: ShellNavProps) {
             aria-label="Lelanea, back to the site"
             className="flex min-w-0 flex-none items-center gap-2.5 no-underline hover:no-underline"
           >
-            <LotusMark size={30} />
+            <BrandMark size={30} />
             {slim ? null : (
               <span className="brand-display text-[22px] whitespace-nowrap">Lelanea</span>
             )}

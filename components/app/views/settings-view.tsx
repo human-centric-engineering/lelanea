@@ -78,28 +78,14 @@ function Panel({
  *
  * ## Why it presses on the CHOICE and not on the resolved theme
  *
- * D4 gives the app three states — following the device, light, dark — and makes
- * the first the default. `theme` alone cannot tell "chose light" from
- * "following a device that is currently light", so pressing a chip on it would
- * report a choice nobody made: a reader on macOS auto-appearance opens this at
- * midday, sees Light marked as theirs, and finds it dark at sunset.
- *
- * `useTheme` publishes `choice` for exactly this, and `clearTheme` for the way
- * back. Both are Lelanea additions to a Sunrise file, divergence row 2 in
- * `.context/app/platform-divergences.md`, and both were forced by this panel: t-11 first
- * reached for the stored value by reading `localStorage` here, which put this
- * file's idea of the storage key in a second place with only a test holding the
- * two together. That duplication is gone.
- *
- * ## Three chips, not two
- *
- * A two-chip control cannot express the default state, so choosing either was a
- * one-way door: nothing cleared the stored value, and following the device
- * again meant clearing site data by hand. The third chip is the whole reason
- * `clearTheme` exists.
+ * There are three states: dark, which is the default, light, and following the
+ * device. `theme` alone cannot tell "chose light" from "following a device that
+ * is currently light", so a chip pressed on it would report a choice nobody
+ * made. `useTheme` publishes `choice` for exactly this, a Lelanea addition to a
+ * Sunrise file (divergence row 2 in `.context/app/platform-divergences.md`).
  */
 export function SettingsView({ leanings }: { leanings: LeaningsView }) {
-  const { theme, choice, setTheme, clearTheme } = useTheme();
+  const { theme, choice, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
@@ -108,29 +94,20 @@ export function SettingsView({ leanings }: { leanings: LeaningsView }) {
     <>
       <Panel
         heading="Light and dark"
-        sub="Follow your device, or pick one and it stands until you say otherwise."
+        sub="Lelanea is dark unless you choose otherwise. Pick light, or follow your device."
       >
         <div className="flex flex-wrap gap-2" role="group" aria-label="Theme">
-          {/*
-            Three chips, because the app has three states and D4 makes the
-            third the DEFAULT. Two of them could not express "following your
-            device", so choosing either was a one-way door — reachable again
-            only by clearing site data by hand.
-          */}
-          <Chip selected={mounted && choice === null} onClick={clearTheme}>
-            Follow my device
-          </Chip>
-          {(['light', 'dark'] as const).map((value) => (
+          {THEME_CHOICES.map(({ value, label }) => (
             <Chip
               key={value}
               selected={mounted && choice === value}
               onClick={() => setTheme(value)}
             >
-              {value === 'light' ? 'Light' : 'Dark'}
+              {label}
             </Chip>
           ))}
         </div>
-        {mounted && choice === null ? (
+        {mounted && choice === 'system' ? (
           <p className="text-muted-foreground mt-3 text-[13px] leading-[1.55]">
             Following your device, which is showing the {theme === 'dark' ? 'dark' : 'light'} theme
             just now.
@@ -142,6 +119,12 @@ export function SettingsView({ leanings }: { leanings: LeaningsView }) {
     </>
   );
 }
+
+const THEME_CHOICES = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+  { value: 'system', label: 'Follow my device' },
+] as const;
 
 const LEANINGS_ROUTE = '/api/v1/app/leanings';
 

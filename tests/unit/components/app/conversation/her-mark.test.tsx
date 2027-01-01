@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 
 /**
- * The agent's mark beside a reply: the flat lotus with no light over it
- * (t-183), so a conversation is not a column of hearts beating out of step.
+ * The agent's mark beside a reply: the brand mark, still, cut to a disc.
  *
  * @see components/app/conversation/turns.tsx
  */
@@ -14,15 +13,16 @@ import { HerMark } from '@/components/app/conversation/turns';
 import { CONVERSATION_COPY } from '@/lib/app/conversation/copy';
 
 describe('HerMark', () => {
-  it('is the flat lotus, with nothing drawn over it', () => {
+  it('is the brand mark, with no tile or disc behind it', () => {
     const { container } = render(<HerMark />);
-    expect(container.querySelector('img')).toHaveAttribute('src', '/dot-lotus-mark.svg');
-    expect(container.querySelector('canvas')).toBeNull();
+    expect(container.querySelector('svg')).toHaveAttribute('width', '30');
+    expect(container.querySelector('rect')).toBeNull();
+    expect(container.firstElementChild?.className).not.toMatch(/\bbg-/);
   });
 
-  it('is named by its title, the flower itself decoration', () => {
+  it('is named by its title, the picture itself decoration', () => {
     const { container } = render(<HerMark />);
     expect(container.firstElementChild).toHaveAttribute('title', CONVERSATION_COPY.herMark);
-    expect(container.querySelector('img')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 });

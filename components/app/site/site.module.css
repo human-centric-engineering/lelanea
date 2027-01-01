@@ -119,7 +119,7 @@
  * than tidiness. `.wordmark` and `.spacer` are shared with `SiteFooter`, whose
  * `.footTop` is also a wrapping flex container — so an unscoped
  * `.wordmark { order: 1 }` reorders the FOOTER at every viewport ≤880px too,
- * floating the domain and the link list above the lotus. The prototype scopes
+ * floating the domain and the link list above the mark. The prototype scopes
  * these under `.site-nav` for the same reason; the first port of this block
  * dropped the ancestor.
  *

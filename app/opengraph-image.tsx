@@ -2,7 +2,6 @@ import { ImageResponse } from 'next/og';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { ogLotusSize } from '@/components/app/ui/lotus-sizes';
 import { BRAND } from '@/lib/brand';
 import { getPageWords } from '@/lib/app/content/page-store';
 import { logger } from '@/lib/logging';
@@ -17,10 +16,10 @@ export const dynamic = 'force-dynamic';
 /**
  * The social preview card, for every route that does not set its own.
  *
- * ## The lotus is read from `public/`, not from the design kit
+ * ## The torus is read from `public/`, not from the design kit
  *
  * `.context/` is documentation and there is no promise it reaches a deployed
- * build; `public/` is the directory that exists to be served. So the mark is a
+ * build; `public/` is the directory that exists to be served. So the picture is a
  * copy that lives with the app. It is read at render rather than imported
  * because Satori takes an image SOURCE, and a data URI is the one form that
  * needs no second network fetch from inside the renderer.
@@ -35,7 +34,7 @@ export const dynamic = 'force-dynamic';
  * deliberate call rather than something to slip into this task. The card is
  * correct in palette, mark and words meanwhile.
  *
- * Everything else is the brand: the prism's ground, the ink, and the lotus.
+ * Everything else is the brand: the prism's ground, the ink, and the torus.
  *
  * ## The three colours are the light-mode token VALUES, copied by hand
  *
@@ -66,6 +65,9 @@ export const OG_COLORS = {
   mutedForeground: '#5c5357',
 } as const;
 
+/** The torus at half its file's size, which is the artwork's own shape. */
+const TORUS = { width: 480, height: 324 } as const;
+
 /** The home page's strapline, or the one it was first given if it cannot be read. */
 async function strapline(): Promise<string> {
   try {
@@ -78,10 +80,8 @@ async function strapline(): Promise<string> {
 }
 
 export default async function OpengraphImage() {
-  const lotus = await readFile(join(process.cwd(), 'public', 'lotus-mark.svg'));
-  const lotusSrc = `data:image/svg+xml;base64,${lotus.toString('base64')}`;
-  // The file's own aspect, computed from the same frame that baked it.
-  const lotusSize = ogLotusSize();
+  const torus = await readFile(join(process.cwd(), 'public', 'torus', 'torus-card.png'));
+  const torusSrc = `data:image/png;base64,${torus.toString('base64')}`;
 
   return new ImageResponse(
     <div
@@ -92,14 +92,14 @@ export default async function OpengraphImage() {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 24,
+        gap: 14,
         backgroundColor: OG_COLORS.background,
         color: OG_COLORS.heading,
       }}
     >
       {/* A bare <img> is what Satori renders; next/image does not exist
             inside ImageResponse. Decorative — the name is the next element. */}
-      <img src={lotusSrc} alt="" width={lotusSize.width} height={lotusSize.height} />
+      <img src={torusSrc} alt="" width={TORUS.width} height={TORUS.height} />
       <div style={{ fontSize: 76, letterSpacing: -1 }}>{BRAND.name}</div>
       <div style={{ fontSize: 30, color: OG_COLORS.mutedForeground, letterSpacing: 4 }}>
         {await strapline()}

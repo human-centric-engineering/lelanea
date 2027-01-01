@@ -10,6 +10,7 @@
  * Nodes in a frame belong to another window, so nothing here uses `instanceof`.
  */
 
+import { DEFAULT_THEME } from '@/lib/theme';
 import type { PageField } from '@/lib/app/content/page-definitions';
 import { linesOf, paragraphsOf } from '@/lib/app/content/page-definitions';
 
@@ -47,6 +48,8 @@ export function prepareHtml(html: string): string {
   doc
     .querySelectorAll('script, noscript, link[as="script"], meta[http-equiv]')
     .forEach((element) => element.remove());
+  // One of those scripts sets the theme. Without it, show what a new visitor sees.
+  doc.documentElement.classList.add(DEFAULT_THEME);
   // Tab moves between the words. The page's own controls do nothing here.
   doc
     .querySelectorAll('a, button, input, select, textarea, summary, [tabindex]')
@@ -60,8 +63,8 @@ export function prepareHtml(html: string): string {
     box.append(...button.childNodes);
     button.replaceWith(box);
   });
-  // The dotted lotus is drawn by script. This is how it says it is not running,
-  // which shows the flat flower and the strapline under it.
+  // A picture drawn by script, as the archived lotus is, shows its still copy
+  // when it is told the script is not running.
   doc.querySelectorAll('canvas').forEach((canvas) => {
     if (canvas.parentElement) canvas.parentElement.dataset.lit = 'false';
   });

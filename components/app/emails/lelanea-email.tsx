@@ -12,7 +12,6 @@ import {
   Text,
 } from '@react-email/components';
 
-import { emailLotusSize } from '@/components/app/ui/lotus-sizes';
 import { BRAND } from '@/lib/brand';
 import { resolvePalette } from '@/lib/app/theme/palette';
 import { env } from '@/lib/env';
@@ -20,7 +19,7 @@ import { env } from '@/lib/env';
 /**
  * Lelanea's email chrome — the frame every leaf-owned auth email renders inside.
  *
- * The lotus, the wordmark, the ground and the legal line, so a message
+ * The mark, the wordmark, the ground and the legal line, so a message
  * from Lelanea looks like one wherever it lands. Templates put their own words
  * in `children`; this file owns nothing but the surround, which is what keeps
  * two templates from drifting into two brands.
@@ -45,16 +44,15 @@ import { env } from '@/lib/env';
  * Apple Mail and Outlook honour the media query in `<Head>`; Gmail ignores it
  * and inverts on its own. So the query is a courtesy, and the real guarantee is
  * the palette: no pure white on pure black anywhere, so an inverted render is
- * still readable, and the lotus is a transparent PNG so it sits on either
+ * still readable, and the mark brings its own dark tile so it sits on either
  * ground. `color-scheme` in the head tells the clients that ask that both are
  * intended.
  *
- * ## The lotus is a PNG, not the SVG
+ * ## The mark is a PNG, not the SVG
  *
- * `public/lotus-mark.svg` is the mark everywhere else; Gmail strips `<svg>`
- * and blocks SVG `<img>` sources, so `public/lotus-mark.png` is rendered from
- * it at 2× for retina. It is referenced by absolute URL from `baseUrl` because
- * an email has no origin of its own.
+ * Gmail strips `<svg>` and blocks SVG `<img>` sources, so this is the supplied
+ * `public/icon-192.png`, the same drawing as `BrandMark`. It is referenced by
+ * absolute URL from `baseUrl` because an email has no origin of its own.
  *
  * ## No custom font
  *
@@ -124,7 +122,7 @@ const FONT_SERIF = 'Georgia, "Times New Roman", serif';
 export interface LelaneaEmailProps {
   /** Inbox preview line — the first thing a person reads, before opening. */
   preview: string;
-  /** The app's origin, for the lotus and any link back in. */
+  /** The app's origin, for the mark and any link back in. */
   baseUrl: string;
   /** Why this person is receiving this, in one line, for the footer. */
   reason: string;
@@ -160,11 +158,11 @@ export function LelaneaEmail({ preview, baseUrl, reason, children }: LelaneaEmai
           <Container style={container}>
             <Section style={header}>
               <Img
-                src={`${baseUrl}/lotus-mark.png`}
-                width={String(EMAIL_LOTUS.width)}
-                height={String(EMAIL_LOTUS.height)}
+                src={`${baseUrl}/icon-192.png`}
+                width={String(EMAIL_MARK)}
+                height={String(EMAIL_MARK)}
                 alt=""
-                style={lotus}
+                style={mark}
               />
               <Text style={wordmark} className="lelanea-heading">
                 {BRAND.name}
@@ -288,12 +286,12 @@ const header: React.CSSProperties = {
   padding: '12px 0 20px',
 };
 
-/** The PNG's display size, from the frame `npm run lotus:assets` baked it in. */
-const EMAIL_LOTUS = emailLotusSize();
+/** The mark's width and height as shown; the file is big enough for a sharp one at 3×. */
+const EMAIL_MARK = 60;
 
-const lotus: React.CSSProperties = {
+const mark: React.CSSProperties = {
   display: 'block',
-  margin: '0 auto 6px',
+  margin: '0 auto 10px',
 };
 
 const wordmark: React.CSSProperties = {

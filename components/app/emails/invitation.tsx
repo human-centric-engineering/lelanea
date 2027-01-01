@@ -33,7 +33,7 @@ import { BRAND } from '@/lib/brand';
  *
  * ## The origin comes from the invitation link
  *
- * The platform does not pass a `baseUrl` for this kind, and the lotus needs an
+ * The platform does not pass a `baseUrl` for this kind, and the mark needs an
  * absolute URL. `invitationUrl` is absolute and points at this app, so its
  * origin is the app's origin — read rather than reached for through `env`.
  */

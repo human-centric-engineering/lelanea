@@ -200,12 +200,10 @@ describe('SiteHeader', () => {
     // separate question, pinned in site-brand.test.tsx with the seam filled.
     const wordmark = screen.getByRole('link', { name: `${BRAND.name}, home` });
     expect(wordmark).toHaveAttribute('href', '/');
-    // The mark drawn in light (t-183) adds nothing to that name: its flower
-    // and its canvas are both hidden.
-    expect(wordmark.querySelector('img[src="/dot-lotus-mark.svg"]')).toHaveAttribute(
+    // The mark adds nothing to that name.
+    expect(wordmark.querySelector('[data-testid="brand-mark"]')).toHaveAttribute(
       'aria-hidden',
       'true'
     );
-    expect(wordmark.querySelector('canvas')).toHaveAttribute('aria-hidden', 'true');
   });
 });

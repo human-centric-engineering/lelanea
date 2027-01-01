@@ -1,0 +1,43 @@
+/*
+ * The torus and the light laid over it. The box holds the artwork's shape
+ * (`TORUS_BOX`, `scripts/app/torus-assets.ts`), so nothing below it moves when
+ * the picture arrives. No width here: whoever places it sets one, and two rules
+ * of equal weight would be settled by the order the stylesheets load in.
+ */
+.figure {
+  position: relative;
+  aspect-ratio: 1600 / 1080;
+  /* The pulse brightens the picture, never the page behind it. */
+  isolation: isolate;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dark,
+:global(html.dark) .light {
+  display: none;
+}
+
+:global(html.dark) .dark {
+  display: block;
+}
+
+.pulse {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+
+.pulse.lit {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    display: none;
+  }
+}

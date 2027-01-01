@@ -61,7 +61,6 @@ describe.each(PAGES)('%s, with every field empty', (id, Page) => {
     const { container } = render(await Page({ searchParams: asking() }));
     expect(container.querySelector('[data-page-field], [data-page-borrowed]')).toBeNull();
     const empty = [...container.querySelectorAll('p')].filter((p) => p.textContent === '');
-    // The strapline's own line is there whatever it says.
-    expect(empty.filter((p) => !p.classList.contains('sr-only') && p.className !== 'brand-quote')).toEqual([]);
+    expect(empty.filter((p) => p.className !== 'brand-quote')).toEqual([]);
   });
 });

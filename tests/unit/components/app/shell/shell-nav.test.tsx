@@ -221,12 +221,11 @@ describe('ShellNav — slim mode', () => {
     // in a way that says nothing about what changed.
     expect(screen.getAllByRole('link')).toHaveLength(SHELL_NAV.filter(isNavItem).length + 1);
     const wordmark = screen.getByRole('link', { name: 'Lelanea, back to the site' });
-    // The mark drawn in light (t-183) adds nothing to that name.
-    expect(wordmark.querySelector('img[src="/dot-lotus-mark.svg"]')).toHaveAttribute(
+    // The mark adds nothing to that name.
+    expect(wordmark.querySelector('[data-testid="brand-mark"]')).toHaveAttribute(
       'aria-hidden',
       'true'
     );
-    expect(wordmark.querySelector('canvas')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('gives every item the brand tooltip carrying its hint', async () => {
@@ -346,10 +345,9 @@ describe('ShellNav — collapsing changes the width and nothing else', () => {
     await userEvent.click(screen.getByRole('button', { name: /the menu/ }));
     const slim = regions()[0].className;
 
-    // 72px, and the number is measured rather than eyeballed: `LotusMark` sizes
-    // by the flower's width, so `size={30}` renders 30 × 25 (t-183) — the slim
-    // stack is 25 + 10 + 32. It was once 30 + 10 + 32, which is why a row of
-    // 70 fell two pixels short of its own contents, every child `flex-none`.
+    // 72px, and the number is measured rather than eyeballed: `BrandMark`
+    // is 30 square, so the slim stack is 30 + 10 + 32, every child `flex-none`.
+    // A row of 70 once fell two pixels short of its own contents.
     expect(expanded).toContain('h-[72px]');
     expect(slim).toContain('h-[72px]');
     // The stack is the prototype's layout; only its HEIGHT was ever the problem.

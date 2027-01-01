@@ -15,6 +15,7 @@ import {
   splitParagraph,
   writeField,
 } from '@/components/app/admin/pages/page-dom';
+import { DEFAULT_THEME } from '@/lib/theme';
 import { diffWords } from '@/components/app/admin/drafts/word-diff';
 
 const INTRO = { key: 'intro', shape: 'text' } as const;
@@ -44,6 +45,14 @@ describe('prepareHtml', () => {
     expect(html).toContain('<p>Kept</p>');
     expect(html).toContain('data-page-field');
     expect(html).not.toMatch(/<script|run\(\)|refresh|a\.js/);
+  });
+
+  it('shows the default theme, which a script it took out would have set', () => {
+    const doc = new DOMParser().parseFromString(
+      prepareHtml('<html class="fonts"><body></body></html>'),
+      'text/html'
+    );
+    expect([...doc.documentElement.classList]).toEqual(['fonts', DEFAULT_THEME]);
   });
 });
 

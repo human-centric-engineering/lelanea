@@ -4,10 +4,9 @@
  * Theme resolution: the root layout's no-flash script and `ThemeProvider` (#756)
  *
  * The script, the hook's initialiser and its first-mount effect all used to
- * save the device's light / dark setting as though the visitor had picked it,
- * so a device that later switched (an evening schedule, say) was never
- * followed again. Now only `setTheme` writes, and with nothing stored the
- * provider follows `prefers-color-scheme` changes.
+ * save the device's light / dark setting as though the visitor had picked it.
+ * Now only `setTheme` writes. In Lelanea nothing stored means dark, and the
+ * device is followed once someone picks that.
  *
  * @see lib/theme.ts
  * @see hooks/use-theme.tsx
@@ -71,13 +70,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// LELANEA divergence (row 2): dark is the default, and the device is a pick.
 describe('a visitor with nothing stored', () => {
-  it('follows the device when it switches, and stores nothing', () => {
+  it('sees dark whatever the device shows, and stores nothing', () => {
     const device = fakeDevice(false);
     const { result } = renderTheme();
-    expect(result.current.theme).toBe('light');
+    expect(result.current.theme).toBe('dark');
 
     act(() => device.switchTo(true));
+    act(() => device.switchTo(false));
 
     expect(result.current.theme).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
@@ -85,7 +86,7 @@ describe('a visitor with nothing stored', () => {
   });
 
   it('is not stored by the no-flash script', () => {
-    fakeDevice(true);
+    fakeDevice(false);
     expect(runNoFlashScript()).toBe('dark');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
   });
@@ -114,7 +115,7 @@ describe('a visitor who picks a theme', () => {
 });
 
 describe('the no-flash script and the hook', () => {
-  const STORED = [null, 'light', 'dark', 'not-a-theme'] as const;
+  const STORED = [null, 'light', 'dark', 'system', 'not-a-theme'] as const;
 
   for (const stored of STORED) {
     for (const prefersDark of [false, true]) {
@@ -145,25 +146,26 @@ describe('when storage is blocked', () => {
     blockStorage();
     const { result } = renderTheme();
 
-    act(() => result.current.setTheme('dark'));
+    act(() => result.current.setTheme('light'));
 
-    expect(result.current.theme).toBe('dark');
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(result.current.theme).toBe('light');
+    expect(document.documentElement.classList.contains('light')).toBe(true);
   });
 
-  it('treats an unreadable store as no pick, and follows the device', () => {
+  it('treats an unreadable store as no pick, in the script and the hook alike', () => {
     // A stored pick that would win if it could be read.
     localStorage.setItem(THEME_STORAGE_KEY, 'light');
-    fakeDevice(true);
+    fakeDevice(false);
     blockStorage();
 
     expect(readStoredTheme()).toBeNull();
+    expect(runNoFlashScript()).toBe('dark');
     expect(renderTheme().result.current.theme).toBe('dark');
   });
 });
 
 describe('on the server', () => {
-  it('renders light without touching window', () => {
+  it('renders dark without touching window', () => {
     function Probe() {
       return <span>{useTheme().theme}</span>;
     }
@@ -175,7 +177,7 @@ describe('on the server', () => {
             <Probe />
           </ThemeProvider>
         )
-      ).toContain('light');
+      ).toContain('dark');
     } finally {
       vi.unstubAllGlobals();
     }

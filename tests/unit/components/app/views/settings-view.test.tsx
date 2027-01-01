@@ -114,30 +114,22 @@ describe('the theme choice', () => {
     );
   });
 
-  it('presses "Follow my device" when no choice has been made', async () => {
-    // D4's third state, and its DEFAULT. Two chips could not express it, so
-    // `theme` alone would have pressed Light — reporting a choice nobody made
-    // to a reader on macOS auto-appearance, who would then find it dark at
-    // sunset.
+  it('presses "Dark" when no choice has been made, whatever the device shows', async () => {
     renderSettings();
-    expect(
-      await screen.findByRole('button', { name: 'Follow my device', pressed: true })
-    ).toBeTruthy();
-    for (const name of ['Light', 'Dark']) {
+    expect(await screen.findByRole('button', { name: 'Dark', pressed: true })).toBeTruthy();
+    for (const name of ['Light', 'Follow my device']) {
       expect(screen.getByRole('button', { name }).getAttribute('aria-pressed')).toBe('false');
     }
+    expect(window.localStorage.getItem('theme')).toBeNull();
   });
 
-  it('gives the device back after a choice has been made', async () => {
-    // The one-way door this task exists to close. Nothing cleared the stored
-    // value before, so following the device again meant clearing site data.
-    window.localStorage.setItem('theme', 'dark');
+  it('follows the device once that is picked', async () => {
     renderSettings();
     await screen.findByRole('button', { name: 'Dark', pressed: true });
 
     await userEvent.click(screen.getByRole('button', { name: 'Follow my device' }));
 
-    expect(window.localStorage.getItem('theme')).toBeNull();
+    expect(window.localStorage.getItem('theme')).toBe('system');
     expect(
       screen.getByRole('button', { name: 'Follow my device' }).getAttribute('aria-pressed')
     ).toBe('true');
@@ -157,6 +149,7 @@ describe('the theme choice', () => {
           removeEventListener: () => {},
         }) as unknown as MediaQueryList
     );
+    window.localStorage.setItem('theme', 'system');
     try {
       renderSettings();
       expect(await screen.findByText(/showing the dark theme/)).toBeTruthy();
@@ -166,6 +159,7 @@ describe('the theme choice', () => {
   });
 
   it('stops naming the device once a choice is made, and names it again after', async () => {
+    window.localStorage.setItem('theme', 'system');
     renderSettings();
     await screen.findByText(/Following your device/);
 
@@ -186,12 +180,14 @@ describe('the theme choice', () => {
     // and the test passed anyway, because "nothing chosen" is also what an
     // empty store says. That is the shape this whole file is written against:
     // an assertion that cannot tell the case it names from the default.
+    // So a pick is stored that is not the default, and cannot be read.
+    window.localStorage.setItem('theme', 'light');
     const getItem = vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
       throw new DOMException('The operation is insecure.', 'SecurityError');
     });
     try {
       renderSettings();
-      expect(await screen.findByText(/Following your device/)).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Dark', pressed: true })).toBeTruthy();
     } finally {
       getItem.mockRestore();
     }
@@ -202,6 +198,7 @@ describe('the theme choice', () => {
     // read on mount left the panel asserting the opposite of what the app was
     // doing — the device line still on screen after a choice had been
     // stored one click earlier.
+    window.localStorage.setItem('theme', 'system');
     renderWithTopbar();
     await screen.findByText(/Following your device/);
 
@@ -229,6 +226,7 @@ describe('the theme choice', () => {
     // click and the device line came back, on an app that was explicitly
     // dark. Exactly the contradiction the re-key was meant to close, arriving
     // from the other side.
+    window.localStorage.setItem('theme', 'system');
     const setItem = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('The operation is insecure.', 'SecurityError');
     });

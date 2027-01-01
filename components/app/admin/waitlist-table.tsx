@@ -11,7 +11,7 @@
  *
  * ## It lives under `components/app/` and looks nothing like the rest of it
  *
- * Every other leaf component in this tree is brand-styled — the lotus, the
+ * Every other leaf component in this tree is brand-styled — the torus, the
  * typefaces, `components/app/ui/*`. This one uses the PLATFORM primitives
  * (`components/ui/table`, `button`, `input`) on purpose: `/admin/**` classifies
  * as the `admin` surface in `lib/app/surface.ts`, which `brand-theme.css`

@@ -1,45 +1,44 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { DotLotus } from '@/components/app/ui/dot-lotus';
 import { seenTimeout } from '@/components/app/ui/seen-timeout';
-import { OPENED_AT } from '@/components/app/ui/dot-lotus-geometry';
+import { TorusFigure } from '@/components/app/ui/torus-figure';
+import { useReducedMotion } from '@/components/app/ui/use-reduced-motion';
 import { SHELL_OVERLAY_ATTR } from '@/components/app/shell/use-shell-layout';
 import { cn } from '@/lib/utils';
 
 import styles from '@/components/app/shell/entry-bloom.module.css';
 
 /**
- * When the flower has opened and the cover starts to lift: the last petal's
- * light has arrived and the heart's first beat is landing (t-183).
+ * How long the torus is shown before the cover starts to lift: half a turn of
+ * its light, and as long as the lotus before it took to open.
  */
-export const ENTRY_OPENED_MS = Math.round(OPENED_AT * 1000);
+export const ENTRY_OPENED_MS = 2820;
 
-/** The fade once the last petal has settled — long enough to read as a fade-out, not a cut. */
+/** The fade once it has been seen — long enough to read as a fade-out, not a cut. */
 const FADE_MS = 900;
 
-/** The lotus fades in over this long as it starts to rise. */
+/** The figure fades in over this long as it starts to rise. */
 const FADE_IN_MS = 1000;
 
 /**
- * It drifts up through the whole opening and on through the fade-out, so it
+ * It drifts up the whole time it is shown and on through the fade-out, so it
  * is still rising as it disappears rather than stopping and then vanishing.
  */
 const DRIFT_MS = ENTRY_OPENED_MS + FADE_MS;
 
 /**
- * If JavaScript never arrives, CSS lifts the cover on its own this long after
- * the page loads: the opening, plus a beat. See `failsafe` below.
+ * The longest the cover waits for its picture on a slow connection. After this
+ * it lifts without having shown one.
  */
-const FAILSAFE_MS = ENTRY_OPENED_MS + 600;
+const PICTURE_WAIT_MS = 2500;
 
 /**
- * Once JavaScript is alive, the most the cover waits on the flower, counted
- * only while the tab is seen: if its loop never runs (an observer that never
- * reports, frames that never come), the cover still goes.
+ * If JavaScript never arrives, CSS lifts the cover on its own this long after
+ * the page loads: its time on screen, plus a beat. See `failsafe` below.
  */
-const BACKSTOP_MS = ENTRY_OPENED_MS + 2000;
+const FAILSAFE_MS = ENTRY_OPENED_MS + 600;
 
 /**
  * Whether this document has already shown the bloom. Module scope is exactly
@@ -65,7 +64,7 @@ function failsafeHasRun(element: HTMLElement | null): boolean {
 }
 
 /**
- * The entry bloom: the lotus unfolds over the shell on every full page load —
+ * The entry bloom: the torus, its light moving, over the shell on every full page load —
  * a first visit, a return, a browser refresh, a deep link — and then fades to
  * the page the reader loaded.
  *
@@ -102,7 +101,10 @@ function failsafeHasRun(element: HTMLElement | null): boolean {
 export function EntryBloom() {
   const [phase, setPhase] = useState<'showing' | 'leaving' | 'done'>('showing');
   const [hydrated, setHydrated] = useState(false);
-  // Whether the tab is seen: the rise is held while it is not, with the flower.
+  // Whether the torus has loaded: its time on screen is counted from then.
+  const [drawn, setDrawn] = useState(false);
+  const reduced = useReducedMotion();
+  // Whether the tab is seen: the rise is held while it is not.
   const [seen, setSeen] = useState(true);
   const cover = useRef<HTMLDivElement>(null);
   const decided = useRef(false);
@@ -130,23 +132,24 @@ export function EntryBloom() {
     setHydrated(true);
   }, []);
 
-  // The cover lifts once the flower has opened, on the flower's own clock:
-  // that clock stands still in a hidden tab, so a bloom opened in the
-  // background is still there to see. A reader who asked for less motion is
-  // shown the open flower, still, which has opened from its first frame: the
-  // cover goes at once, as it did for the lily before it.
-  const lift = useCallback(() => setPhase((now) => (now === 'showing' ? 'leaving' : now)), []);
-
   useEffect(() => {
     if (!hydrated || phase !== 'showing') return;
     const onVisibility = () => setSeen(!document.hidden);
     document.addEventListener('visibilitychange', onVisibility);
-    const cancel = seenTimeout(lift, BACKSTOP_MS);
+    // Counted only while the tab is seen, so one opened in the background is
+    // still there to see. Nobody who asked for less motion waits for it. Asked
+    // directly as well: the hook's first answer is always `false`.
+    const still =
+      reduced || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    const cancel = seenTimeout(
+      () => setPhase((now) => (now === 'showing' ? 'leaving' : now)),
+      still ? 0 : drawn ? ENTRY_OPENED_MS : PICTURE_WAIT_MS
+    );
     return () => {
       cancel();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [hydrated, phase, lift]);
+  }, [hydrated, phase, reduced, drawn]);
 
   useEffect(() => {
     if (phase !== 'leaving') return;
@@ -213,26 +216,28 @@ export function EntryBloom() {
         fading out with the cover (owner, 3 Oct 2026). The drift is a deliberate
         exception to §6.5's 4–8px translation limit, asked for by name; reduced
         motion gets neither the drift nor the fade-in (the module's media query).
-        Capped by height as well as width (64dvh), so a landscape phone does not
-        crop it as it rises: the dotted flower is nearly as tall as it is wide.
-
-        The home page's flower, drawn in points of light (t-183): its glow is
-        the canvas's own, at the heart, so the cover carries none.
+        Capped by height as well as width, so a landscape phone does not crop it
+        as it rises: 94dvh across is 64dvh tall in the artwork's shape.
       */}
       <div
-        className={cn('w-[min(86vw,560px,64dvh)]', styles.rise)}
+        className={cn('w-[min(92vw,760px,94dvh)]', styles.rise)}
         style={{
           animationDuration: `${FADE_IN_MS}ms, ${DRIFT_MS}ms`,
-          // Held until JavaScript is alive, which is when the petals start to
-          // move: run from the first paint, a slow page finished the rise
-          // before the bloom had opened. Until then the lotus is not yet shown
+          // Held until JavaScript is alive and the picture has loaded, which is
+          // when the cover's clock starts: run from the first paint, a slow page
+          // finished the rise before anyone saw it. Until then the figure is not yet shown
           // (the fade-in's start state) over the plain cover.
-          // And held while the tab is not seen, as the flower's clock is.
-          animationPlayState: hydrated && seen ? 'running' : 'paused',
+          // And held while the tab is not seen, as that clock is.
+          animationPlayState: hydrated && seen && drawn ? 'running' : 'paused',
         }}
         data-testid="entry-bloom-rise"
       >
-        <DotLotus size={560} onOpened={lift} className={styles.flower} />
+        <TorusFigure
+          animated
+          priority
+          sizes="(max-width: 826px) 92vw, 760px"
+          onDrawn={() => setDrawn(true)}
+        />
       </div>
     </div>
   );

@@ -3,10 +3,10 @@
 /**
  * The entry bloom — when it plays, and that it always gets out of the way.
  *
- * `DotLotus` owns the animation and has its own suite. What is ours here is the
- * owner's rule from t-132 — **the lotus unfolds on every full page load**, a
+ * What is ours here is the owner's rule from t-132 — **it plays on every full
+ * page load**, a
  * refresh and a return included, and NOT on moving around inside the app — and
- * the three ways the cover must come off: the bloom settling, the reader
+ * the three ways the cover must come off: its time running out, the reader
  * skipping it, and (if scripts never run) a CSS fail-safe.
  *
  * The cover is server-rendered now, so a cover that never lifts would sit over
@@ -16,21 +16,26 @@
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { OPENED_AT } from '@/components/app/ui/dot-lotus-geometry';
-import {
-  stubBox,
-  stubCanvas,
-  stubFrames,
-  stubMotion,
-  stubOnScreen,
-} from '@/tests/helpers/app/dot-canvas';
+import { stubMotion } from '@/tests/helpers/app/dot-canvas';
 
-/** When the flower has opened and the cover starts to lift (t-183). */
-const ENTRY_OPENED_MS = Math.round(OPENED_AT * 1000);
+/** Pictures load at once, unless a case says the connection is slow. */
+const connection = vi.hoisted(() => ({ slow: false }));
+vi.mock('next/image', () => ({
+  default: function Picture({ src, onLoad }: { src: string; onLoad?: () => void }) {
+    useEffect(() => {
+      if (!connection.slow) onLoad?.();
+    }, []);
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" onLoad={onLoad} />;
+  },
+}));
+
+/** How long the torus is shown before the cover starts to lift. */
+const ENTRY_OPENED_MS = 2820;
 
 /**
  * A fresh module per test: whether this document has bloomed is module state,
@@ -43,8 +48,6 @@ async function newDocument() {
 }
 
 const FAILSAFE_MS = ENTRY_OPENED_MS + 600;
-/** The most the cover waits on a flower that never runs. */
-const BACKSTOP_MS = ENTRY_OPENED_MS + 2000;
 /** The cover's fade-out. */
 const FADE_MS = 900;
 
@@ -62,6 +65,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  connection.slow = false;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -129,7 +133,7 @@ describe('EntryBloom — on every full page load', () => {
     expect(screen.queryByTestId('entry-bloom')).toBeNull();
   });
 
-  it('fades out and unmounts once the last petal settles', async () => {
+  it('fades out and unmounts once it has been seen', async () => {
     vi.useFakeTimers();
     render(<EntryBloom />);
     // Not before: lifting early would cut the opening short.
@@ -163,16 +167,15 @@ describe('EntryBloom — on every full page load', () => {
   });
 });
 
-describe('EntryBloom — the lotus rises as it opens', () => {
-  it('is large, and fades in and drifts up for the whole opening and fade', () => {
+describe('EntryBloom — the torus rises while it is shown', () => {
+  it('is large, and fades in and drifts up for its whole time and the fade', () => {
     render(<EntryBloom />);
     const rise = screen.getByTestId('entry-bloom-rise');
     expect(rise.className).toMatch(/rise/);
     expect(rise.style.animationDuration).toBe(`1000ms, ${ENTRY_OPENED_MS + FADE_MS}ms`);
     // Large, and capped by height too so a short screen does not crop it as
-    // it rises; the flower fills that column rather than sizing to the screen.
-    expect(rise.className).toContain('w-[min(86vw,560px,64dvh)]');
-    expect(rise.firstElementChild?.className).toMatch(/flower/);
+    // it rises.
+    expect(rise.className).toContain('w-[min(92vw,760px,94dvh)]');
   });
 
   it('holds the rise until the bloom starts, so they move together', () => {
@@ -182,67 +185,47 @@ describe('EntryBloom — the lotus rises as it opens', () => {
     expect(screen.getByTestId('entry-bloom-rise').style.animationPlayState).toBe('running');
   });
 
-  it('is the home flower drawn in light, not the lily', () => {
+  it('is the home page’s torus, its light moving', () => {
     render(<EntryBloom />);
     const rise = screen.getByTestId('entry-bloom-rise');
-    expect(rise.querySelector('img')).toHaveAttribute('src', '/dot-lotus.svg');
-    // Its glow is the canvas's own, at the heart: no lily, no halation frame.
-    expect(rise.querySelector('canvas')).not.toBeNull();
-    expect(rise.querySelector('[data-open]')).toBeNull();
+    expect(rise.querySelector('img[src="/torus/torus-pulse.svg"]')).not.toBeNull();
   });
 
-  it('lifts when the flower has opened on its own clock, not the wall clock', async () => {
-    stubOnScreen();
-    stubBox(560, 533);
-    stubCanvas();
-    const frames = stubFrames();
-    // Fake timers bring their own clock: watch theirs.
-    vi.useFakeTimers();
-    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
-    render(<EntryBloom />);
-    expect(frames.request).toHaveBeenCalled();
-    // Time passing without frames painted is not the flower opening.
-    await act(async () => {
-      vi.advanceTimersByTime(ENTRY_OPENED_MS + 1000);
-    });
-    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-100');
-    // A frame just short of open, then one at it.
-    now.mockReturnValue(ENTRY_OPENED_MS - 50);
-    frames.run();
-    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-100');
-    now.mockReturnValue(ENTRY_OPENED_MS + 50);
-    frames.run();
-    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
-    await act(async () => {
-      vi.advanceTimersByTime(FADE_MS + 50);
-    });
-    expect(screen.queryByTestId('entry-bloom')).toBeNull();
-  });
-
-  it('still lifts, a little later, if the flower never gets to run', async () => {
-    // Frames that never come: nothing paints, so nothing reports the flower
-    // open. The cover must not stay over the app.
-    stubOnScreen();
-    stubBox(560, 533);
-    stubCanvas();
-    stubFrames();
+  it('counts its time from when the picture arrives, on a slow connection', async () => {
+    connection.slow = true;
     vi.useFakeTimers();
     render(<EntryBloom />);
     await act(async () => {
-      vi.advanceTimersByTime(ENTRY_OPENED_MS + 1900);
+      vi.advanceTimersByTime(2000);
+    });
+    const rise = screen.getByTestId('entry-bloom-rise');
+    expect(rise.style.animationPlayState).toBe('paused');
+
+    fireEvent.load(rise.querySelector('img[src*="torus-still"]')!);
+    expect(rise.style.animationPlayState).toBe('running');
+    await act(async () => {
+      vi.advanceTimersByTime(ENTRY_OPENED_MS - 50);
     });
     expect(screen.getByTestId('entry-bloom').className).toContain('opacity-100');
     await act(async () => {
-      vi.advanceTimersByTime(200);
+      vi.advanceTimersByTime(100);
     });
     expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
+    vi.useRealTimers();
+  });
+
+  it('lifts without the picture when it never arrives', async () => {
+    connection.slow = true;
+    vi.useFakeTimers();
+    render(<EntryBloom />);
+    await act(async () => {
+      vi.advanceTimersByTime(2550);
+    });
+    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
+    vi.useRealTimers();
   });
 
   it('waits for a tab opened in the background to be looked at', async () => {
-    stubOnScreen();
-    stubBox(560, 533);
-    stubCanvas();
-    const frames = stubFrames();
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     vi.useFakeTimers();
     try {
@@ -250,66 +233,28 @@ describe('EntryBloom — the lotus rises as it opens', () => {
       await act(async () => {
         vi.advanceTimersByTime(ENTRY_OPENED_MS * 3);
       });
-      expect(frames.request).not.toHaveBeenCalled();
       expect(screen.getByTestId('entry-bloom').className).toContain('opacity-100');
       // The rise waits with it.
       expect(screen.getByTestId('entry-bloom-rise').style.animationPlayState).toBe('paused');
       Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-      act(() => {
+      await act(async () => {
         document.dispatchEvent(new Event('visibilitychange'));
       });
-      expect(frames.request).toHaveBeenCalled();
       expect(screen.getByTestId('entry-bloom-rise').style.animationPlayState).toBe('running');
+      await act(async () => {
+        vi.advanceTimersByTime(ENTRY_OPENED_MS + 50);
+      });
+      expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
     } finally {
       Object.defineProperty(document, 'hidden', { configurable: true, value: false });
       vi.useRealTimers();
     }
   });
 
-  it('lifts at once for reduced motion where no canvas paints either', async () => {
+  it('lifts at once for a reader who asked for less motion', async () => {
     stubMotion(true);
     vi.useFakeTimers();
     render(<EntryBloom />);
-    await act(async () => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
-  });
-
-  it("counts the flat flower's opening only while its tab is seen", async () => {
-    // No canvas here: the flat flower stands in for the opening.
-    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-    vi.useFakeTimers();
-    try {
-      render(<EntryBloom />);
-      await act(async () => {
-        vi.advanceTimersByTime(BACKSTOP_MS * 2);
-      });
-      expect(screen.getByTestId('entry-bloom').className).toContain('opacity-100');
-      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        vi.advanceTimersByTime(ENTRY_OPENED_MS + 50);
-      });
-      expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
-    } finally {
-      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-    }
-  });
-
-  it('shows reduced motion the open flower, still, and lifts at once', async () => {
-    stubMotion(true);
-    stubOnScreen();
-    stubBox(560, 533);
-    const canvas = stubCanvas();
-    const frames = stubFrames();
-    vi.useFakeTimers();
-    render(<EntryBloom />);
-    // The open flower, painted — repainted as each observer reports, but
-    // always the same moment — and no frame ever scheduled after it.
-    expect(canvas.paints()).toBeGreaterThan(0);
-    expect(frames.request).not.toHaveBeenCalled();
-    // Nobody waits for an opening that is not played.
     await act(async () => {
       vi.advanceTimersByTime(1);
     });

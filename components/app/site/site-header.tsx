@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { LotusMark } from '@/components/app/ui/lotus-mark';
+import { BrandMark } from '@/components/app/ui/brand-mark';
 import { Button } from '@/components/app/ui/button';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { UserButton } from '@/components/auth/user-button';
@@ -78,10 +78,10 @@ export function SiteHeader() {
 
   return (
     <header className={styles.nav}>
-      {/* The mark is decorative (`aria-hidden` inside `LotusMark`), so the LINK
+      {/* The mark is decorative (`aria-hidden` inside `BrandMark`), so the LINK
           carries the accessible name — one component, one a11y job. */}
       <Link href="/" className={styles.wordmark} aria-label={`${BRAND.name}, home`}>
-        <LotusMark size={30} />
+        <BrandMark size={30} />
         <span className={styles.wordmarkText}>{BRAND.name}</span>
       </Link>
 

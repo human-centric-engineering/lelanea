@@ -1,14 +1,13 @@
 import Link from 'next/link';
 
-import { PondBloom } from '@/components/app/site/pond-bloom';
 import { Button } from '@/components/app/ui/button';
+import { TorusFigure } from '@/components/app/ui/torus-figure';
 import { WAITLIST_ANCHOR } from '@/lib/site/config';
 import styles from '@/components/app/site/atmosphere.module.css';
 
 /**
- * The home page's last word (t-171): the lotus on a pond at dusk, opening as
- * the reader arrives, and the way in. The pond's rings are the flower's own,
- * sent out across the water by its heartbeat (t-182).
+ * The home page's last word (t-171): the torus, still, and the way in. The
+ * one at the top of the page moves; this one is at rest.
  *
  * The page used to end on her channels, with the only waitlist form a long
  * scroll back up. This closes it the way the header does — the same action,
@@ -16,7 +15,7 @@ import styles from '@/components/app/site/atmosphere.module.css';
  * said what this is, in her words, and the band only offers the door.
  *
  * The ground follows the page theme, as the bands above it do (t-178, the
- * prism): a soft pool of light behind the bloom, pale in light and a deepening
+ * prism): a soft pool of light behind the figure, pale in light and a deepening
  * of the umber in dark. It was deep teal water, dark in both themes; in the
  * prism the light is the page's, and a dark slab at its foot would shut it out.
  */
@@ -25,9 +24,7 @@ export function ClosingBand() {
     <section className={styles.closing} aria-labelledby="closing-heading">
       <div className={styles.closingInner}>
         {/* Decorative: the heading beneath it says what this is. */}
-        <div className={styles.closingBloom} aria-hidden="true">
-          <PondBloom />
-        </div>
+        <TorusFigure className={styles.closingFigure} sizes="(max-width: 560px) 80vw, 440px" />
         <h2 id="closing-heading" className={`brand-eyebrow ${styles.closingEyebrow}`}>
           when you are ready
         </h2>

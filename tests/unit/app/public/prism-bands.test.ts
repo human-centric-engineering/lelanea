@@ -101,45 +101,6 @@ describe('the public pages in the prism (t-178)', () => {
     expect(css(BANDS)).toMatch(/var\(--band-blush-ink\)/);
   });
 
-  it('draws the dusk sky in light only, and drifts it only when motion is welcome', () => {
-    const source = css(HOME);
-    // Every rule that paints the sky is keyed to light mode.
-    // Hidden by default; every rule that paints it is keyed to light mode.
-    expect(source).toMatch(/(?:^|\n)\.sky\s*\{\s*display:\s*none;?\s*\}/);
-    const skyRules = [...source.matchAll(/([^{}]*)\.sky(?:::(?:before|after))?\s*[,{]/g)]
-      .map((m) => m[1])
-      .filter((selector) => selector.trim() !== '');
-    expect(skyRules.length).toBeGreaterThan(0);
-    for (const selector of skyRules) expect(selector).toContain(':global(html:not(.dark))');
-
-    // Each drift is declared once, inside the no-preference query.
-    const motionBlock = source.indexOf('@media (prefers-reduced-motion: no-preference)');
-    expect(motionBlock).toBeGreaterThan(-1);
-    for (const name of ['sky-drift-west', 'sky-drift-east']) {
-      const animated = new RegExp(String.raw`animation:\s*${name}`, 'g');
-      expect(source.match(animated)).toHaveLength(1);
-      const drift = source.search(animated);
-      const opening = source.lastIndexOf('@media (prefers-reduced-motion: no-preference)', drift);
-      expect(opening).toBe(motionBlock);
-      // The query is still open at the drift: more `{` than `}` since it began.
-      const between = source.slice(opening, drift);
-      expect((between.match(/\{/g) ?? []).length).toBeGreaterThan(
-        (between.match(/\}/g) ?? []).length
-      );
-    }
-
-    // Slid by the compositor, never by repainting the background.
-    expect(source).not.toMatch(/@keyframes sky[\w-]*\s*\{[^@]*background-position/);
-  });
-
-  it('measures the sky from the hero, not from copies of its values', () => {
-    const source = css(HOME);
-    expect(source).toMatch(/top:\s*calc\(-1 \* var\(--hero-top\)\)/);
-    expect(source).toMatch(/bottom:\s*calc\(-0\.5 \* var\(--hero-gap\)\)/);
-    expect(source).toMatch(/\.hero\s*\{[^}]*padding-top:\s*var\(--hero-top\)/);
-    expect(source).toMatch(/\.hero\s*\{[^}]*gap:\s*var\(--hero-gap\)/);
-  });
-
   it('closes the home page on the theme, not on deep water', () => {
     const closing = /\.closing\s*\{([^}]*)\}/.exec(css('components/app/site/atmosphere.module.css'));
     expect(closing).not.toBeNull();

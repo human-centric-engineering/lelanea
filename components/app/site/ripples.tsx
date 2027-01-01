@@ -2,11 +2,10 @@ import { cn } from '@/lib/utils';
 import styles from '@/components/app/site/atmosphere.module.css';
 
 /**
- * Water rings spreading out from a point, drawn with the lotus's own ripple
+ * Water rings spreading out from a point, drawn with the theme's ripple
  * colours (t-171).
  *
- * The lotus sits on water everywhere else on the site, and these are that water
- * carried onto the page: behind the quote band, as the ground her words sit
+ * Water carried onto the page: behind the quote band, as the ground her words sit
  * on, and at the foot of the journey path. Kept very faint — the strongest ring
  * is at a fraction of the ripple sage — because their job is atmosphere, not
  * illustration.
