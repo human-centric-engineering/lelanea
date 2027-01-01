@@ -302,6 +302,8 @@ describe('reserved fork tiers', () => {
       'model AppPageRevision {',
       // f-page-editor t-200 — words not yet published (EXCLUSION, as above).
       'model AppContentDraft {',
+      // f-introduction t-208 — a person's unfinished reflections (a SOURCE).
+      'model AppDiscoveryDraft {',
       // f-content-seeds t-87 — the journey's text, the discovery questions, the
       // resource library, and their revision history (EXCLUSIONS: words, not
       // people).

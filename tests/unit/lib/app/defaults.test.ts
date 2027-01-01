@@ -113,6 +113,7 @@ vi.mock('@/lib/db/client', () => ({
     appSafetyEvent: { findMany: vi.fn(async () => []), create: vi.fn(async () => ({})) },
     appMemoryEmbedding: { findMany: vi.fn(async () => []) },
     appJourneyEntry: { findMany: vi.fn(async () => []) },
+    appDiscoveryDraft: { findMany: vi.fn(async () => []) },
     // f-slots t-70 — the taxonomy the global slot provider reads. Empty is the
     // useful return here: the framework's global pass treats "provider supplied
     // nothing" as a fluke and returns before it opens a transaction, so the
@@ -685,6 +686,7 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         'AppContentDraft',
         'AppCrisisCopy',
         'AppCrisisRegion',
+        'AppDiscoveryDraft',
         'AppDiscoveryQuestion',
         'AppDiscoveryQuestionRevision',
         'AppDocumentCollection',
@@ -766,6 +768,12 @@ const SEAM_DEFAULTS: SeamDefault[] = [
       // included, so it is exported to them.
       const journeyRecord = sources.find((entry) => entry.model === 'AppJourneyEntry');
       expect(journeyRecord).toMatchObject({ section: 'journeyRecord', disposition: 'export' });
+      // f-introduction t-208 — unfinished reflections are the person's own words.
+      const unfinished = sources.find((entry) => entry.model === 'AppDiscoveryDraft');
+      expect(unfinished).toMatchObject({
+        section: 'unfinishedReflections',
+        disposition: 'export',
+      });
       // Eight of ours are excluded, and only those eight. `AppKnowledgeDesignation`
       // holds a note about a FILE she uploaded — what it is for, and on what terms
       // we may use it; the two `AppVoiceComparison*` tables hold which version of
@@ -1024,7 +1032,7 @@ const SEAM_DEFAULTS: SeamDefault[] = [
     seam: 'lib/app/leaf-owner-classification.ts',
     risk: 'a stray classification would switch the data layer’s owner check on for a leaf model nobody decided was private, or pre-classify one nobody looked at, silencing the coverage guard for it',
     // PINNED, not deleted (`HB2`). The Daybreak 0.9.0 sync (t-174) classified
-    // every Lelanea model that links to a person: eight personal, fourteen
+    // every Lelanea model that links to a person: nine personal, fourteen
     // authored content whose user column is the admin. None enforced — turning
     // the data layer's owner check on for one of ours is its own reviewed change.
     assert: () => {
@@ -1035,6 +1043,7 @@ const SEAM_DEFAULTS: SeamDefault[] = [
           .sort()
       ).toEqual([
         'AppAcknowledgement',
+        'AppDiscoveryDraft',
         'AppJourneyEntry',
         'AppMemoryEmbedding',
         'AppSafetyEvent',
@@ -1222,7 +1231,13 @@ const SEAM_DEFAULTS: SeamDefault[] = [
   {
     seam: 'lib/app/env.ts',
     risk: 'a stray key would make an unset env var fail boot on every install',
-    assert: () => expect(appEnvSchema.parse({})).toEqual({}),
+    // FILLED BY THIS LEAF. Upstream this row asserts `{}`. Lelanea declares one
+    // key, the live palette (t-204). Unset or unknown parses to the default, so
+    // the risk this row guards still cannot happen.
+    assert: () => {
+      expect(appEnvSchema.parse({})).toEqual({ LELANEA_PALETTE: 'earth' });
+      expect(appEnvSchema.parse({ LELANEA_PALETTE: 'teal' })).toEqual({ LELANEA_PALETTE: 'earth' });
+    },
   },
   {
     seam: 'lib/app/eslint.config.mjs',
@@ -1745,6 +1760,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         'tests/unit/lib/app/slots/taxonomy-store.test.ts',
         // The resource vocabulary guard (24 Sept 2026) — a tree scan.
         'tests/unit/lib/app/resource-vocabulary.test.ts',
+        // t-207 — members never meet "Onboarding", a tree scan.
+        'tests/unit/components/app/member-words.test.ts',
         // f-onboarding t-101 — definitions.ts stays out of the database, an
         // import-graph walk off disk.
         'tests/unit/lib/app/modules/client-safe.test.ts',
@@ -1810,6 +1827,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         'tests/unit/lib/app/voice/upload-scope.test.ts',
         'tests/unit/lib/app/slots/taxonomy-store.test.ts',
         'tests/unit/lib/app/resource-vocabulary.test.ts',
+        // t-207 — members never meet "Onboarding", a tree scan.
+        'tests/unit/components/app/member-words.test.ts',
         'tests/unit/lib/app/modules/client-safe.test.ts',
         'tests/unit/lib/app/org-id-check-roster.test.ts',
         'tests/unit/lib/app/memory/index-boundary.test.ts',

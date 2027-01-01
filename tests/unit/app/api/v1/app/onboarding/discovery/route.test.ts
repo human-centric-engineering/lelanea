@@ -22,6 +22,9 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/app/onboarding/discovery-store', () => store);
 
+const draftStore = vi.hoisted(() => ({ finishReflectionDraft: vi.fn() }));
+vi.mock('@/lib/app/onboarding/reflection-draft-store', () => draftStore);
+
 const slots = vi.hoisted(() => ({ getDiscoverySet: vi.fn() }));
 vi.mock('@/lib/app/onboarding/discovery-slots', () => slots);
 
@@ -33,6 +36,7 @@ vi.mock('@/lib/app/gateway/gate', () => gate);
 import { GET, POST } from '@/app/api/v1/app/onboarding/discovery/route';
 import { auth } from '@/lib/auth/config';
 import { API_KEY_SESSION_ID_PREFIX } from '@/lib/auth/api-keys';
+import { logger } from '@/lib/logging';
 import { MAX_ANSWER_LENGTH } from '@/lib/app/onboarding/discovery';
 
 function createRequest(body?: unknown, method = 'POST'): NextRequest {
@@ -148,10 +152,67 @@ describe('POST answer', () => {
     expect(store.answerDiscoveryQuestion).not.toHaveBeenCalled();
   });
 
+  it('logs no words when a database error quotes them (t-208)', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    store.answerDiscoveryQuestion.mockRejectedValue(new Error('Invalid value: "My secret"'));
+    const { status, body } = await post({ action: 'answer', questionId: 'q01', answer: 'x' });
+    expect(status).toBe(500);
+    expect(error).toHaveBeenCalled();
+    const logged = error.mock.calls.flat().map((arg) => (arg instanceof Error ? arg.stack : arg));
+    expect(JSON.stringify([logged, body])).not.toContain('My secret');
+    error.mockRestore();
+  });
+
   it('is an error, not a success, when the words did not land', async () => {
     store.answerDiscoveryQuestion.mockRejectedValue(new Error('db down'));
     const { status } = await post({ action: 'answer', questionId: 'q01', answer: 'x' });
     expect(status).toBe(500);
+  });
+});
+
+describe('the draft an answer finishes (t-208)', () => {
+  const read = [null, 'mark-0001'];
+
+  it('is removed once the answer is saved, and only then', async () => {
+    const order: string[] = [];
+    store.answerDiscoveryQuestion.mockImplementation(() => {
+      order.push('answer');
+      return Promise.resolve({ outcome: 'written', version: 1 });
+    });
+    draftStore.finishReflectionDraft.mockImplementation(() => {
+      order.push('draft');
+      return Promise.resolve();
+    });
+    const { status } = await post({
+      action: 'answer',
+      questionId: 'q01',
+      answer: 'x',
+      userId: 'user_test',
+      read,
+    });
+    expect(status).toBe(200);
+    expect(order).toEqual(['answer', 'draft']);
+    expect(draftStore.finishReflectionDraft).toHaveBeenCalledWith('user_test', 'q01', read);
+  });
+
+  it('is left alone when the answer does not save', async () => {
+    store.answerDiscoveryQuestion.mockRejectedValue(new Error('db down'));
+    const { status } = await post({ action: 'answer', questionId: 'q01', answer: 'x', read });
+    expect(status).toBe(500);
+    expect(draftStore.finishReflectionDraft).not.toHaveBeenCalled();
+  });
+
+  it('refuses an answer from a page that belongs to someone else', async () => {
+    const { status } = await post({
+      action: 'answer',
+      questionId: 'q01',
+      answer: 'x',
+      userId: 'user_other',
+      read,
+    });
+    expect(status).toBe(403);
+    expect(store.answerDiscoveryQuestion).not.toHaveBeenCalled();
+    expect(draftStore.finishReflectionDraft).not.toHaveBeenCalled();
   });
 });
 

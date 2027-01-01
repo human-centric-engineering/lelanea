@@ -33,7 +33,7 @@ import { Drawers } from '@/components/app/shell/drawer';
 import { TIER_INKS } from '@/components/app/shell/map-drawer';
 import {
   DOCUMENT_PAGES,
-  DOCUMENTS_ENDPOINT,
+  READS_ENDPOINT,
   READS_EYEBROW,
   RESOURCES_ENDPOINT,
   RESOURCES_FALLBACK_LEDE,
@@ -42,7 +42,9 @@ import {
 import { ShellRail } from '@/components/app/shell/shell-rail';
 import { useShellLayout } from '@/components/app/shell/use-shell-layout';
 import { APIClientError } from '@/lib/api/client';
-import { seededCollection, seededDocumentRows } from '@/tests/helpers/app/foundational-documents';
+import { readCards } from '@/lib/app/onboarding/heart';
+import { fakePageStore } from '@/tests/helpers/app/content-stores';
+import { seededDocumentRows } from '@/tests/helpers/app/foundational-documents';
 import { ONBOARDING_READS, readPath } from '@/lib/app/onboarding/first-run';
 import type { ResourcesSelection } from '@/lib/app/content/resources';
 import { renderInShell } from '@/tests/unit/components/app/shell/render-shell';
@@ -205,31 +207,23 @@ function fallbackSelection(): ResourcesSelection {
   });
 }
 
-/** The document index as the route serves it: every seeded document, no blocks. */
-function documentIndex() {
-  return {
-    collection: seededCollection(),
-    documents: seededDocumentRows().map((row) => ({
-      id: row.slug,
-      title: row.title,
-      subtitle: row.subtitle,
-      category: row.category,
-    })),
-  };
+/** The four pieces as the route serves them: the Heart page's cards, as seeded. */
+async function seededReads() {
+  return { reads: readCards(await fakePageStore().getPageWords('heart')) };
 }
 
 /**
  * Answer the resources route from a table; the map route is not this file's.
- * The document index — the reads' titles — answers only when `index` is given,
+ * The reads answer only when `reads` is given,
  * so the sections that are not about the reads see none.
  */
 function serve(
   answers: Record<string, ResourcesSelection | Error>,
-  index?: ReturnType<typeof documentIndex> | Error
+  reads?: Awaited<ReturnType<typeof seededReads>> | Error
 ) {
   get.mockImplementation((path: string) => {
-    if (path === DOCUMENTS_ENDPOINT && index !== undefined) {
-      return index instanceof Error ? Promise.reject(index) : Promise.resolve(index);
+    if (path === READS_ENDPOINT && reads !== undefined) {
+      return reads instanceof Error ? Promise.reject(reads) : Promise.resolve(reads);
     }
     if (!path.startsWith(`${RESOURCES_ENDPOINT}/`)) return new Promise<never>(() => {});
     const request = path.slice(RESOURCES_ENDPOINT.length + 1);
@@ -1248,7 +1242,7 @@ describe('the reads, always there', () => {
     (await within(panel()).findByRole('heading', { name: READS_EYEBROW })).closest('section')!;
 
   it('lists every read, in order, each opening in the shell rather than the site', async () => {
-    serve({ values: fullSelection() }, documentIndex());
+    serve({ values: fullSelection() }, await seededReads());
     renderDrawers();
     await openResources();
 
@@ -1257,22 +1251,22 @@ describe('the reads, always there', () => {
       ONBOARDING_READS.map((id) => readPath(id))
     );
     expect(links.map((link) => link.textContent)).toEqual([
-      expect.stringContaining('The Heart Behind Lelanea'),
+      expect.stringContaining('The Intention'),
       expect.stringContaining('The Mission'),
-      expect.stringContaining('About the Creator'),
+      expect.stringContaining('Meet Your Guide'),
       expect.stringContaining('The Lineage of Lelanea'),
     ]);
     for (const link of links) {
       expect(link).not.toHaveAttribute('target');
       expect(link.getAttribute('href')).not.toMatch(/^\/(lelanea|mission)$/);
     }
-    expect(get).toHaveBeenCalledWith(DOCUMENTS_ENDPOINT);
+    expect(get).toHaveBeenCalledWith(READS_ENDPOINT);
   });
 
   it('is there whatever is open, even when the selection has nothing to read', async () => {
     serve(
       { default: emptySelection({ key: 'default', title: 'Lelanea', tier: null }) },
-      documentIndex()
+      await seededReads()
     );
     renderDrawers('/app/settings');
     await openResources();
@@ -1296,30 +1290,18 @@ describe('the reads, always there', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    const asked = () => get.mock.calls.filter(([path]) => path === DOCUMENTS_ENDPOINT).length;
+    const asked = () => get.mock.calls.filter(([path]) => path === READS_ENDPOINT).length;
     expect(asked()).toBe(1);
 
-    serve({ values: fullSelection() }, documentIndex());
+    serve({ values: fullSelection() }, await seededReads());
     await openResources(); // closes
     await openResources(); // opens again
     expect(within(await readsSection()).getAllByRole('link')).toHaveLength(ONBOARDING_READS.length);
     expect(asked()).toBe(2);
   });
 
-  it('treats an index with none of the reads as a failure, and asks again on the next open', async () => {
-    serve({ values: fullSelection() }, { ...documentIndex(), documents: [] });
-    renderDrawers();
-    await openResources();
-    await within(await readsSection()).findByText(/could not be loaded/);
-
-    serve({ values: fullSelection() }, documentIndex());
-    await openResources();
-    await openResources();
-    expect(within(await readsSection()).getAllByRole('link')).toHaveLength(ONBOARDING_READS.length);
-  });
-
   it('closes when a read is opened, so the page is not left under it', async () => {
-    serve({ values: fullSelection() }, documentIndex());
+    serve({ values: fullSelection() }, await seededReads());
     renderDrawers();
     await openResources();
     const [first] = within(await readsSection()).getAllByRole('link');
@@ -1330,7 +1312,7 @@ describe('the reads, always there', () => {
   });
 
   it('closes when an article opens in the shell, too', async () => {
-    serve({ values: fullSelection() }, documentIndex());
+    serve({ values: fullSelection() }, await seededReads());
     renderDrawers();
     await openResources();
     const dialog = panel();
@@ -1339,14 +1321,14 @@ describe('the reads, always there', () => {
   });
 
   it('asks for the titles once, not on every open', async () => {
-    serve({ values: fullSelection() }, documentIndex());
+    serve({ values: fullSelection() }, await seededReads());
     renderDrawers();
     await openResources();
     await readsSection();
     await openResources(); // closes
     await openResources(); // opens again
     await readsSection();
-    expect(get.mock.calls.filter(([path]) => path === DOCUMENTS_ENDPOINT)).toHaveLength(1);
+    expect(get.mock.calls.filter(([path]) => path === READS_ENDPOINT)).toHaveLength(1);
   });
 
   it('labels them as the document header labels their category', async () => {

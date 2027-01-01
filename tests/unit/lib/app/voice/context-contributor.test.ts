@@ -831,6 +831,18 @@ describe('a facilitation seat turn', () => {
       .join('\n\n');
   }
 
+  it.each(['onboarding', 'facilitator'])(
+    'the %s seat is told the name to say for the questions, whatever a tool calls it (t-207)',
+    async (seat) => {
+      const prompt = await systemPromptFor(seat);
+      expect(prompt).toContain('is called Self-Inquiry. A tool may call it "onboarding"');
+      // Nothing else in the block says the word. The platform's own header names
+      // the seat, which is the one other place it can stand.
+      const said = prompt.replace(`\nid: ${seat}\n`, '\n');
+      expect(said.match(/onboarding/gi)).toEqual(['onboarding']);
+    }
+  );
+
   it('onboarding carries the first-meeting register and her own passages', async () => {
     const firstMeeting = CONTENT.overlays.find(
       (o) => o.situation === SEAT_SITUATIONS.get('onboarding')

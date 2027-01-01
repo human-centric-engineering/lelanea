@@ -146,6 +146,18 @@ describe('a question id is never given out twice', () => {
     await expect(createQuestion(NEW_QUESTION, EDITOR)).resolves.toMatchObject({ id: 'q31' });
   });
 
+  it('an id someone has begun writing on, and not finished, is not given out either (t-208)', async () => {
+    const q30 = await questionView('q30');
+    await deleteQuestion('q30', q30.revision, EDITOR);
+    db.current!.insert('appDiscoveryDraft', {
+      id: 'draft-1',
+      userId: 'someone',
+      questionId: 'q30',
+      words: 'Half.',
+    });
+    await expect(createQuestion(NEW_QUESTION, EDITOR)).resolves.toMatchObject({ id: 'q31' });
+  });
+
   it('a live question with a slot is not mistaken for a removed one', async () => {
     slotFor(db.current!, 'q01');
     slotFor(db.current!, 'q02');
@@ -285,7 +297,7 @@ describe('what the edit routes accept', () => {
 
     expect((await getQuestionsAdminView()).module).toEqual({
       slug: 'onboarding',
-      name: 'Onboarding',
+      name: 'Self-Inquiry',
       coreSetOnly: true,
     });
     expect(readConfig).toHaveBeenCalledWith('onboarding');

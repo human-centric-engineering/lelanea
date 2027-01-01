@@ -20,11 +20,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  DISCOVERY_COPY,
-  Discovery,
-  forgetDiscoveryPage,
-} from '@/components/app/onboarding/discovery';
+import type { PageWords } from '@/lib/app/content/page-definitions';
+import { buildPagesSeed } from '@/lib/app/content/seed-input/pages-seed';
+import { Discovery, forgetDiscoveryPage } from '@/components/app/onboarding/discovery';
 import { ConversationPane } from '@/components/app/shell/conversation-pane';
 import { ShellLayoutProvider, useShellLayout } from '@/components/app/shell/use-shell-layout';
 import { CONVERSATION_COPY } from '@/lib/app/conversation/copy';
@@ -107,6 +105,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const WORDS = buildPagesSeed().find((page) => page.id === 'self_inquiry')!
+  .words as PageWords<'self_inquiry'>;
 const QUESTION = { id: 'q1', number: 1, text: 'What brought you here?', core: false };
 
 function questions() {
@@ -118,10 +118,12 @@ function questions() {
       questions={[QUESTION]}
       answers={{}}
       versions={{}}
+      drafts={{}}
       skipped={[]}
       partial
       moduleHref="/app/modules/onboarding"
-      moduleName="Onboarding"
+      moduleName="Self-Inquiry"
+      content={{ words: WORDS, marks: {}, privacy: [WORDS.privacy] }}
       handedOff={false}
     />
   );
@@ -166,8 +168,8 @@ describe('the last question answered', () => {
     await waitFor(() => expect(transcriptReads()).toHaveLength(1));
     expect(transcriptReads()[0]).toContain('seat=onboarding');
 
-    await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'The quiet.');
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'The quiet.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
 
     await waitFor(() =>
       expect(transcriptReads().at(-1)).toBe('/api/v1/app/conversation?seat=facilitator')
@@ -193,8 +195,8 @@ describe('a turn still being answered when the seat moves on', () => {
     await waitFor(() => expect(turnsOn('onboarding')).toHaveLength(1));
     expect(screen.getByRole('article', { name: 'You said' }).textContent).toBe('hello');
 
-    await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'The quiet.');
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'The quiet.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
     await waitFor(() =>
       expect(transcriptReads().at(-1)).toBe('/api/v1/app/conversation?seat=facilitator')
     );
@@ -233,8 +235,8 @@ describe('an old turn whose stream just stops after the move', () => {
     await sendATurn(user);
     await waitFor(() => expect(turnsOn('onboarding')).toHaveLength(1));
 
-    await user.type(screen.getByLabelText(DISCOVERY_COPY.answerLabel), 'The quiet.');
-    await user.click(screen.getByRole('button', { name: DISCOVERY_COPY.save }));
+    await user.type(screen.getByLabelText(WORDS.reflection_label), 'The quiet.');
+    await user.click(screen.getByRole('button', { name: WORDS.button }));
     await waitFor(() =>
       expect(transcriptReads().at(-1)).toBe('/api/v1/app/conversation?seat=facilitator')
     );

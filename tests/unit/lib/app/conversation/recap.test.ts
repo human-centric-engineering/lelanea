@@ -542,7 +542,7 @@ describe('readRecapMaterial — what it carries, for this person only', () => {
     const material = await readRecapMaterial(ME, PRIOR);
 
     expect(material.text).toContain(
-      'Their journey since then: moved on from Onboarding; began Curiosity of self.'
+      'Their journey since then: moved on from Self-Inquiry; began Curiosity of self.'
     );
     expect(material.account.journey).toBe(2);
   });

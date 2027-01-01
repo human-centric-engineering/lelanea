@@ -6,7 +6,7 @@
  * the leaf's export seam, reserved so a leaf's collectors merge cleanly on
  * upgrade — the subject-access analogue of `lib/app/leaf-bootstrap.ts`,
  * `lib/app/leaf-admin-nav.ts` and `lib/app/leaf-db-drift.ts`. Lelanea declares
- * `AppWaitlistEntry`, `AppAcknowledgement`, `AppUserBudget`, `AppTurn`, `AppSafetyEvent`, `AppMemoryEmbedding` and `AppJourneyEntry` here; the guidance below is
+ * `AppWaitlistEntry`, `AppAcknowledgement`, `AppUserBudget`, `AppTurn`, `AppSafetyEvent`, `AppMemoryEmbedding`, `AppJourneyEntry` and `AppDiscoveryDraft` here; the guidance below is
  * upstream's and still applies to every table added after them.
  *
  * Called by `lib/app/data-export.ts`'s `collectAppSubjectData()` alongside the
@@ -48,6 +48,7 @@ import { findTurnsForSubject } from '@/lib/app/agent/turn-record';
 import { listMemoryEntriesForSubject } from '@/lib/app/memory/memory-index';
 import { findSafetyEventsForSubject } from '@/lib/app/safety/record';
 import { findJourneyEntriesForSubject } from '@/lib/app/journey-record/record';
+import { findReflectionDraftsForSubject } from '@/lib/app/onboarding/reflection-draft-store';
 
 /**
  * Declare the leaf app's own models to core's subject-source registry.
@@ -139,6 +140,14 @@ export function initLeafSubjectSources(): void {
         disposition: 'export',
         description:
           'Your journey record: the account of each session you kept, with what came out of it and which modules it touched, and everything you wrote there yourself, including whether you asked that the assistant not read it. It also holds any account of a session still waiting for you to approve, change or set aside, marked as a draft.',
+      },
+      {
+        // f-introduction t-208. Words and all: they are the person's own.
+        model: 'AppDiscoveryDraft',
+        section: 'unfinishedReflections',
+        disposition: 'export',
+        description:
+          'Anything you have started writing for a Self-Inquiry question and not yet saved as your answer: the words, your yes or no where the question asks for one, and when you last wrote. The assistant does not read these.',
       },
     ],
     excluded: [
@@ -380,7 +389,7 @@ export function initLeafSubjectSources(): void {
 /**
  * Collect Lelanea's own data about one subject.
  *
- * Seven sections: `waitlist`, `acknowledgements`, `budget`, `turns`, `safety`, `memory` and `journeyRecord`. Each is returned whether or
+ * Eight sections: `waitlist`, `acknowledgements`, `budget`, `turns`, `safety`, `memory`, `journeyRecord` and `unfinishedReflections`. Each is returned whether or
  * not the subject has a row — an empty array, never an omitted key. A declared
  * section missing from this object makes `exportUserData()` throw, and a key
  * set to `undefined` counts as missing because `JSON.stringify` drops it.
@@ -394,15 +403,33 @@ export function initLeafSubjectSources(): void {
  * against superseded document versions, because we still hold them.
  */
 export async function collectLeafSubjectData(subject: AppSubjectQuery): Promise<AppSubjectData> {
-  const [waitlist, acknowledgements, budget, turns, safety, memory, journeyRecord] =
-    await Promise.all([
-      findWaitlistEntriesForSubject(subject),
-      findAcknowledgementsForSubject(subject),
-      findUserBudgetsForSubject(subject),
-      findTurnsForSubject(subject),
-      findSafetyEventsForSubject(subject),
-      listMemoryEntriesForSubject(subject),
-      findJourneyEntriesForSubject(subject),
-    ]);
-  return { waitlist, acknowledgements, budget, turns, safety, memory, journeyRecord };
+  const [
+    waitlist,
+    acknowledgements,
+    budget,
+    turns,
+    safety,
+    memory,
+    journeyRecord,
+    unfinishedReflections,
+  ] = await Promise.all([
+    findWaitlistEntriesForSubject(subject),
+    findAcknowledgementsForSubject(subject),
+    findUserBudgetsForSubject(subject),
+    findTurnsForSubject(subject),
+    findSafetyEventsForSubject(subject),
+    listMemoryEntriesForSubject(subject),
+    findJourneyEntriesForSubject(subject),
+    findReflectionDraftsForSubject(subject),
+  ]);
+  return {
+    waitlist,
+    acknowledgements,
+    budget,
+    turns,
+    safety,
+    memory,
+    journeyRecord,
+    unfinishedReflections,
+  };
 }

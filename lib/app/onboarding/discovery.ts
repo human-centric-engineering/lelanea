@@ -51,6 +51,53 @@ export type DiscoveryBranch = (typeof DISCOVERY_BRANCHES)[number];
 /** How a branch opens the stored value. */
 export const BRANCH_LABEL: Record<DiscoveryBranch, string> = { yes: 'Yes', no: 'No' };
 
+// ============================================================================
+// Unfinished reflections (t-208)
+// ============================================================================
+
+/**
+ * A mark names one save of an unfinished reflection. The browser makes it, so
+ * a save sent while another is still on its way can name that one too, and a
+ * save whose answer was lost is recognised when it is sent again.
+ */
+const draftMarkSchema = z.string().min(8).max(64);
+
+/** The most marks a save may name, and so the most the browser keeps. */
+export const MAX_DRAFT_MARKS = 20;
+
+/**
+ * The saves the writer may be writing over: any one of these, and `null` for
+ * "nothing kept yet". Anything else there now was written elsewhere.
+ */
+const draftReadSchema = z.array(draftMarkSchema.nullable()).min(1).max(MAX_DRAFT_MARKS);
+
+/** What the client puts to `/discovery/draft`. No words removes the draft. */
+export const saveReflectionDraftSchema = z.strictObject({
+  /** Whose page this is: refused when someone else is signed in by now. */
+  userId: z.string().min(1).max(64),
+  questionId: questionIdSchema,
+  words: z.string().max(MAX_ANSWER_LENGTH, `Up to ${MAX_ANSWER_LENGTH} characters can be kept.`),
+  branch: z.enum(DISCOVERY_BRANCHES).optional(),
+  savedAs: draftMarkSchema,
+  read: draftReadSchema,
+});
+export type SaveReflectionDraft = z.infer<typeof saveReflectionDraftSchema>;
+
+/** One unfinished reflection as it is kept. */
+export const reflectionDraftSchema = z.object({
+  words: z.string(),
+  branch: z.enum(DISCOVERY_BRANCHES).optional(),
+  savedAs: z.string(),
+  /** When, on the server's clock. ISO 8601. */
+  savedAt: z.string(),
+});
+export type ReflectionDraft = z.infer<typeof reflectionDraftSchema>;
+
+/** Whether two reflections say the same. An answer is stored trimmed. */
+export function saysTheSame(a: DiscoveryAnswer, b: DiscoveryAnswer): boolean {
+  return a.words.trim() === b.words.trim() && a.branch === b.branch;
+}
+
 /** What the client posts. */
 export const discoveryActionSchema = z.discriminatedUnion(
   'action',
@@ -64,6 +111,10 @@ export const discoveryActionSchema = z.discriminatedUnion(
         .min(1, 'An answer cannot be empty. To leave a question for now, skip it.')
         .max(MAX_ANSWER_LENGTH, `An answer can be up to ${MAX_ANSWER_LENGTH} characters.`),
       branch: z.enum(DISCOVERY_BRANCHES).optional(),
+      /** Whose page this is, as for a draft. */
+      userId: z.string().min(1).max(64).optional(),
+      /** The unfinished saves this answer finishes. */
+      read: draftReadSchema.optional(),
     }),
     z.strictObject({ action: z.literal('skip'), questionId: questionIdSchema }),
     z.strictObject({ action: z.literal('leave') }),
@@ -140,6 +191,11 @@ export function readAnswer(value: string, branches: boolean): DiscoveryAnswer {
   return { words: value };
 }
 
+/** How many words `text` holds, for the count under the answer. */
+export function wordCount(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
 // ============================================================================
 // Position
 // ============================================================================
@@ -175,6 +231,27 @@ export function discoveryPosition(
     next,
     skipped: questions.filter((q) => skipped.has(q.id) && !answered.has(q.id)).map((q) => q.id),
     finished: next === null,
+  };
+}
+
+/**
+ * Where `questionId` stands in `questions`, the current set in order: its place
+ * from 1, how many there are, and the question before it. A place in the set and
+ * nothing else: not how many are answered. `null` for one not in the set.
+ *
+ * The place is not the question's number, which is the whole set's own and keeps
+ * its gaps when only the Core Set is asked.
+ */
+export function placeInSet(
+  questions: readonly PositionQuestion[],
+  questionId: string
+): { place: number; of: number; previous: string | null } | null {
+  const index = questions.findIndex((q) => q.id === questionId);
+  if (index === -1) return null;
+  return {
+    place: index + 1,
+    of: questions.length,
+    previous: questions[index - 1]?.id ?? null,
   };
 }
 

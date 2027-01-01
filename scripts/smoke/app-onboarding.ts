@@ -14,7 +14,9 @@
  * row, and not replayed. Then the discovery questions (t-104): an answer
  * appended as a slot value with onboarding provenance, revised as a second
  * version, a skip and a leave on the same node, and a fresh read resuming
- * after them. Then a real turn (t-105): an answer with a word worth listening
+ * after them. Then an unfinished reflection (t-208): kept, read back on a
+ * return, refused when stale, absent from the AI's context, finished by its
+ * answer, and gone with the account. Then a real turn (t-105): an answer with a word worth listening
  * for, and the facilitator seat asked to quote it, through the real context
  * block and the real model — the wiring no unit test can prove. Then the
  * hand-off (t-106): refused with questions ahead, then, once every one is
@@ -68,12 +70,20 @@ import {
   leaveDiscovery,
   skipDiscoveryQuestion,
 } from '@/lib/app/onboarding/discovery-store';
+import {
+  finishReflectionDraft,
+  getReflectionDrafts,
+  saveReflectionDraft,
+} from '@/lib/app/onboarding/reflection-draft-store';
 import { beginJourney } from '@/lib/app/onboarding/hand-off';
 import { recordNodeProgress } from '@/lib/framework/facilitation/journey/progress';
 import { NODE_STATE_STATUS } from '@/lib/framework/facilitation/journey/vocabulary';
 import { getPublishedMapVersion } from '@/lib/framework/facilitation/map/version-service';
 import { CONVERSATION_SEAT } from '@/lib/app/conversation/seats';
-import { FACILITATION_CONTEXT_TYPE } from '@/lib/app/voice/context-contributor';
+import {
+  FACILITATION_CONTEXT_TYPE,
+  loadFacilitationVoiceContext,
+} from '@/lib/app/voice/context-contributor';
 import { VOICE_AGENT_SLUG } from '@/lib/app/voice/fingerprint';
 import { drainStreamChat } from '@/lib/orchestration/evaluations/drain-stream-chat';
 import { runAsOrg } from '@/lib/tenancy/context';
@@ -212,11 +222,7 @@ async function main(): Promise<void> {
     );
     check(
       (await recordFirstRunBeat(user.id, 'initiation')) === 'recorded',
-      'the Initiation is recorded'
-    );
-    check(
-      (await recordFirstRunBeat(user.id, 'read:the_mission')) === 'recorded',
-      'a skipped read is recorded'
+      'the Invitation is recorded'
     );
     check(
       (await recordFirstRunBeat(user.id, 'initiation')) === 'already',
@@ -225,12 +231,17 @@ async function main(): Promise<void> {
     const after = await getFirstRunProgress(user.id);
     check(
       after !== null &&
-        after.initiationShown &&
-        !pendingBeats(after).includes('initiation') &&
-        !pendingBeats(after).includes('read:the_mission') &&
-        pendingBeats(after).length === FIRST_RUN_BEATS.length - 2,
-      'a fresh read of the row resumes after them'
+        after.initiation &&
+        pendingBeats(after).length === FIRST_RUN_BEATS.length - 1 &&
+        !pendingBeats(after).includes('initiation'),
+      'a fresh read of the row resumes after it'
     );
+    check(
+      (await recordFirstRunBeat(user.id, 'heart')) === 'recorded',
+      'the Heart page is recorded'
+    );
+    const over = await getFirstRunProgress(user.id);
+    check(over !== null && pendingBeats(over).length === 0, 'nothing is left to show');
     const row = await prisma.userNodeState.findFirst({
       where: { journeyId, nodeKey: ONBOARDING_NODE_KEY },
     });
@@ -320,8 +331,65 @@ async function main(): Promise<void> {
       `a fresh read resumes at ${third.id}, with the revised answer`
     );
     check(
-      (await getFirstRunProgress(user.id))?.initiationShown === true,
+      (await getFirstRunProgress(user.id))?.initiation === true,
       'the first run’s beats survive the discovery beats on the same node'
+    );
+
+    console.log('\n7b. An unfinished reflection: kept, returned to, finished (t-208)');
+    const UNFINISHED = 'Half a thought about the harbour';
+    const branch = third.conditionalFollowUp ? ({ branch: 'yes' } as const) : {};
+    const keep = (words: string, savedAs: string, read: (string | null)[]) =>
+      saveReflectionDraft(user.id, third, { words, savedAs, read, ...branch });
+    check((await keep('Half', 'smoke-mark-1', [null])).outcome === 'saved', 'a draft is kept');
+    check(
+      (await keep(UNFINISHED, 'smoke-mark-2', ['smoke-mark-1'])).outcome === 'saved',
+      'and written over in place'
+    );
+    const stale = await keep('From an older page', 'smoke-mark-3', ['smoke-mark-1']);
+    check(
+      stale.outcome === 'moved' && stale.current?.words === UNFINISHED,
+      'a stale save from a second device is refused, and told what is there'
+    );
+    const returned = await getDiscoveryState(user.id);
+    if (returned === null) throw new Error('the discovery state could not be read');
+    check(
+      returned.position.next === third.id && returned.answers[third.id] === undefined,
+      `${third.id} is still unanswered, and still the one to resume at`
+    );
+    const waiting = await getReflectionDrafts(user.id, returned);
+    check(
+      waiting[third.id]?.words === UNFINISHED && Object.keys(waiting).length === 1,
+      'the words are there on the return'
+    );
+    const block = await runAsOrg(INSTALL_ORG_ID, () =>
+      loadFacilitationVoiceContext(CONVERSATION_SEAT, { userId: user.id })
+    );
+    check(
+      JSON.stringify(block).includes('A revised smoke answer.') &&
+        !JSON.stringify(block).includes('harbour'),
+      'the AI is given the answers and none of the draft'
+    );
+    await answerDiscoveryQuestion(user.id, fresh.set, third, { words: UNFINISHED, ...branch });
+    await finishReflectionDraft(user.id, third.id, ['smoke-mark-2']);
+    check(
+      (await prisma.appDiscoveryDraft.count({ where: { userId: user.id } })) === 0 &&
+        (await getDiscoveryState(user.id))?.answers[third.id]?.words === UNFINISHED,
+      'the answer is saved and the draft is gone'
+    );
+    const leaver = await prisma.user.create({
+      data: { name: `${PREFIX} leaver`, email: `${PREFIX}-leaver-${stamp}@example.com` },
+    });
+    await saveReflectionDraft(leaver.id, third, {
+      words: UNFINISHED,
+      savedAs: 'smoke-mark-4',
+      read: [null],
+    });
+    const before7b = await prisma.appDiscoveryDraft.count({ where: { userId: leaver.id } });
+    await prisma.user.deleteMany({ where: { id: leaver.id } });
+    check(
+      before7b === 1 &&
+        (await prisma.appDiscoveryDraft.count({ where: { userId: leaver.id } })) === 0,
+      'deleting an account deletes its drafts'
     );
 
     console.log('\n8. A real turn quotes the person back (t-105)');
@@ -337,7 +405,7 @@ async function main(): Promise<void> {
         contextType: FACILITATION_CONTEXT_TYPE,
         contextId: CONVERSATION_SEAT,
         message:
-          'In the onboarding questions I wrote something about where I feel most like myself. What did I write? Quote my own words back to me.',
+          'In the Self-Inquiry questions I wrote something about where I feel most like myself. What did I write? Quote my own words back to me.',
       })
     );
     if (turn.errorCode) {

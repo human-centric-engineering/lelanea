@@ -309,7 +309,9 @@ in the database, so it runs after the journey's.
 copy, the AI's prompt and tool, docs and tests (owner ruling, 24 Sept 2026).
 `20261001100000_app_resource_kinds` renamed the earlier stored values on every
 existing database; `tests/unit/lib/app/resource-vocabulary.test.ts` fails the
-build if the old words come back.
+build if the old words come back. "Readings" is allowed in a sentence (owner
+ruling, 31 Dec 2026), as in the Heart page's line about Resources, and never as a
+kind.
 
 **Every served item carries its `revision`**, and every route's ETag covers the
 whole payload, so an edit to any row changes the ETag. A parity test per
@@ -715,8 +717,8 @@ sized for three lines, and into the waitlist email.
   on `/data`, and the journey's names on the home page (`borrows`).
 - **Adding a page or an App screen** takes its definition, its first words in the
   seed file, and a migration that inserts its row and first revision where it is
-  missing. `20261231110000_app_screen_words` is the example. It fills only an org
-  that already has page words: a row added to a fresh database would make the
+  missing. `20270101100000_app_invitation_words` is the example. It fills only an org
+  that already has page words: a row added to one with none would make the
   seed, which writes only while there are none, skip every other page.
 - **Adding a field** takes four things: the definition, the page that reads it,
   its first words in the seed file, and a migration that adds it to stored rows.
@@ -775,6 +777,34 @@ field by name, for the words that are not on the page and for a keyboard.
   this repo, so the preview route draws the fields on a plain phone
   (`components/app/admin/pages/app-screen-sketch.tsx`), labelled as a sketch. A
   field's `sketch` says whether it is drawn as a title, a button or a link.
+
+### A screen with no address
+
+t-205. A stage of the introduction is a website page (`surface: 'desktop'`) that
+sits behind sign-in and shows once, so nothing public opens it. The Invitation is
+the first, and the Heart Behind Lelanea (`heart`, t-206) the second. The Heart
+page's card titles also name the four pieces everywhere inside the app
+([`onboarding.md`](./onboarding.md#stage-2-the-heart-behind-lelanea-t-206)).
+
+- **Its definition has `previewPath`, not `path`.** The editor and the pages list
+  fetch it there with `?words=draft`, as they fetch any page.
+- **`app/(stage-preview)/app/introduction/[stage]/page.tsx` answers it**, for an
+  admin only; anyone else gets a 404. It draws the stage's real components with
+  the site's own styles. The preview API route cannot: it renders HTML without
+  the site's stylesheet, and cannot run client components.
+- **To add a stage**, give its page a `previewPath` and add it to `STAGES` in that
+  file.
+- **A stage is a client component, so it cannot be handed `marks`**, which is
+  functions. Spread `marks.field(key)` into a plain object on the server, one per
+  field, as `loadInvitation` does.
+- **A button holding a field is drawn as a plain box in the editor**
+  (`prepareHtml`), because words cannot be typed inside a real one.
+- **A field whose words are an attribute**, such as the prompt inside an empty box,
+  has nowhere to be typed. Give it `offPage`, and it is edited from the list.
+- **`whole: true` on a `borrows` entry** says the page shows the whole document.
+  The file that shows it is then what "Shown in" lists, so it is not named twice.
+- **Export and import treat it like any page.** A file made before the page
+  existed leaves its words as they are.
 
 ### Editing a long piece
 
@@ -949,7 +979,8 @@ episode page on a podcast site opens in a new tab, as every audio link did
 before. So unlike a video, nothing is refused for its host. Each served piece
 carries `player` (`src`, `type`), or `null` for a link that is not a file.
 `preload="none"`, so nothing downloads until play; one thing plays at a time
-(starting a piece or opening a video stops the rest, `media-playback.ts`);
+(starting a piece or opening a video stops the rest, `media-playback.ts`, and
+how a piece plays is `use-audio-playback.ts`, shared with the Invitation);
 closing the drawer stops it. **Where a file can play from is the CSP's
 `media-src`**, fixed at `'self' blob:` by Sunrise with no app seam (asked on
 sunrise#841). So the API serves a player for a file on any origin (a native

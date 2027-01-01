@@ -124,6 +124,24 @@ function rowsOf(userId: string, slotSlug: string) {
     .sort((a, b) => a.version - b.version);
 }
 
+describe('removing a Self-Inquiry answer', () => {
+  it('takes an unfinished change to it as well, in the same transaction (t-208)', async () => {
+    world.projections.push(definition('discovery_q07'));
+    world.ours.push({ slug: 'discovery_q07', visibility: 'open' });
+    world.values.push(value(ME, 'discovery_q07', { value: 'My answer' }));
+    await deleteNote({ userId: ME, slotSlug: 'discovery_q07' });
+    expect(prismaFake.appDiscoveryDraft.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { userId: ME, questionId: 'q07' },
+    });
+  });
+
+  it('touches no draft for any other note', async () => {
+    threeVersions();
+    await deleteNote({ userId: ME, slotSlug: 'life_work' });
+    expect(prismaFake.appDiscoveryDraft.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('removing a note', () => {
   it('wipes every version in place, and touches nothing else', async () => {
     threeVersions();

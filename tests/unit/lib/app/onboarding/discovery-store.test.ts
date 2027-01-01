@@ -173,6 +173,30 @@ describe('answerDiscoveryQuestion', () => {
     expect(state?.answers.q01).toEqual({ words: 'Second.' });
   });
 
+  it('still holds the first version, word for word, after two changes', async () => {
+    for (const words of ['What I first wrote.', 'A change.', 'Another change.']) {
+      await answerDiscoveryQuestion(USER, setOf(ALL), ALL[0], { words });
+    }
+
+    expect(rows.find((r) => r.slotSlug === 'discovery_q01' && r.version === 1)).toMatchObject({
+      value: 'What I first wrote.',
+      supersededAt: expect.any(Date),
+    });
+    expect(rows.map((r) => r.version)).toEqual([1, 2, 3]);
+    expect((await getDiscoveryState(USER))?.answers.q01).toEqual({ words: 'Another change.' });
+  });
+
+  it('says where an answer was written by the name a member knows', async () => {
+    // Shown to the person beside the answer in Lelanea's notes.
+    await answerDiscoveryQuestion(USER, setOf(ALL), ALL[0], { words: 'First.' });
+    expect(mocks.appendSlotValue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasoningNote:
+          "The person's own answer to discovery question q01, written in Self-Inquiry.",
+      })
+    );
+  });
+
   it('writes nothing when the answer is what is already there', async () => {
     await answerDiscoveryQuestion(USER, setOf(ALL), ALL[0], { words: 'Same.' });
     await expect(

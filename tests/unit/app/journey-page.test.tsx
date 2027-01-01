@@ -43,8 +43,15 @@ vi.mock('@/components/app/journey/journey-timeline', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/app/journey/journey-timeline')>();
   return {
     JOURNEY_LEDE: actual.JOURNEY_LEDE,
-    JourneyTimeline: (props: { record: { total: number } }) => (
-      <div data-testid="timeline" data-total={props.record.total} />
+    JourneyTimeline: (props: {
+      record: { total: number };
+      moduleLabels: Record<string, string>;
+    }) => (
+      <div
+        data-testid="timeline"
+        data-total={props.record.total}
+        data-first={props.moduleLabels.onboarding}
+      />
     ),
   };
 });
@@ -133,6 +140,8 @@ describe('when the map read fails', () => {
 
     const timeline = screen.getByTestId('timeline');
     expect(timeline.dataset.total).toBe('3');
+    // The slug that would read "onboarding" still has the name members know.
+    expect(timeline.dataset.first).toBe('Self-Inquiry');
     expect(warn).toHaveBeenCalledWith(
       'Journey map unreadable on the journey view',
       expect.objectContaining({ error: 'facilitation graph unreadable' })

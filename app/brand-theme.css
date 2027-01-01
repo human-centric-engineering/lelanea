@@ -48,8 +48,14 @@
  *    through `var(--color-heading)` — in a component's own CSS, or as a
  *    Tailwind arbitrary value: `text-[var(--color-heading)]`.
  *
+ * TWO VERSIONS (t-204)
+ *   `earth`, Lelañea's palette, is live by default and is the base here. `prism`,
+ *   the one before it, is the two `.palette-prism` blocks. One deployment
+ *   variable picks: `.context/app/brand-theme.md`, "The two versions".
+ *
  * SOURCES
- *   Values are the prism prototype's (t-177): the "PRISM over the real site"
+ *   The dark values are Lelañea's, sent on 31 Dec 2026. The light theme, the
+ *   light itself and the `prism` version are the prism prototype's (t-177): the "PRISM over the real site"
  *   block of `.context/app/planning/design/prism/index.html` and the token
  *   block of `prism/app.html`. Since 3 Nov 2026 those two files are the
  *   authority on how the product looks, in place of
@@ -224,13 +230,19 @@
    * that role is filled by the pill wash below. Iris carries navigation.
    */
   --color-accent-ink: #b46e4e;
-  --color-primary: #8f5446;
-  /* THE HOVER OF A FILL IS A STEP OF THAT FILL, DARKER — never lighter, which
-   * once took a label to 3.84:1 (t-2). The prism moves the fills between
-   * themes, so each theme carries its own step, and every hover measures above
-   * its resting value: primary 5.66 → 6.50 light and 4.85 → 5.44 dark,
-   * secondary 5.66 → 6.21 and 5.17 → 5.67. */
-  --color-primary-hover: #834c3f;
+  /* BURNISHED COPPER, in both themes (t-204): the main button, and the few
+   * things filled like one. A fill and never an ink: on Deep Earth it is
+   * 3.15:1 flat and 2.14:1 at its tightest over the light. What is WRITTEN in
+   * the primary's colour takes `--color-detail-ink` below.
+   *
+   * Its label is lighter than her Soft Ivory, which is 4.12:1 on the copper.
+   * `#FFF8F2` is 4.64:1.
+   *
+   * THE HOVER OF A FILL IS A STEP OF THAT FILL, DARKER, never lighter, which
+   * once took a label to 3.84:1 (t-2). A fill that moves between themes
+   * carries its own step in each. */
+  --color-primary: #a75e36;
+  --color-primary-hover: #9c5833;
   --color-primary-foreground: #fff8f2;
   --color-secondary: #55609a;
   --color-secondary-hover: #505a91;
@@ -238,6 +250,15 @@
   --color-secondary-ink: #4a5590;
   --color-secondary-wash: rgba(85, 96, 154, 0.12);
   --color-user-bubble: #55609a;
+  /* The detail colour as INK, at any size: the wordmark, a small capital line,
+   * a link written in the primary's colour. Champagne in dark.
+   * `--color-accent-ink` above is the same role for lines, dots and large type.
+   * Here it is the rose-bronze two shades down, which is what small lettering
+   * takes on the shell's thinnest glass: 4.77:1, where `#8F5446` is 4.02. */
+  --color-detail-ink: #82493c;
+  /* A drop cap is large type in the primary's family, and copper is too dark
+   * for one on the dark grounds. */
+  --color-dropcap: var(--color-detail-ink);
 
   /* shadcn's `accent` is a hover surface — the pill wash plays that part. */
   --color-accent: rgba(92, 74, 82, 0.06);
@@ -323,6 +344,8 @@
   /* ---- The one data hue, stepped for this ground ------------------------ */
   --color-bar: #5866a8;
   --color-bar-idle: rgba(88, 102, 168, 0.16);
+  /* The bar under the pointer. */
+  --color-bar-hover: var(--color-primary);
 
   /* ---- The lotus (§6.9; redrawn in t-134, retinted in t-177) ---------------
    * The signature mark's own palette: in the prism, iris petals around a
@@ -457,9 +480,222 @@
 /* ============================================================= consumer: dark
  * `.dark` sits on `<html>` beside `data-surface`, so this is a COMPOUND
  * selector (note 2 above). Only tokens that actually change are restated.
- * The prism's dark is amber smoke: an umber ground lit warm.
+ *
+ * LELAÑEA'S PALETTE (t-204), the `earth` version, live by default. Six named
+ * colours, each with the job she gave it:
+ *
+ *   Deep Earth        #29241F   the ground
+ *   Warm Umber        #383029   cards and surfaces
+ *   Burnished Copper  #A75E36   the main button (declared above, both themes)
+ *   Earthy Mauve      #A5848D   the second accent: links, navigation, focus
+ *   Champagne         #C5A78A   geometric details, small lettering, data
+ *   Soft Ivory        #F4EAE0   type
+ *
+ * What a colour is for is hers; where it can go is measured, over the light
+ * and through the glass, as everywhere in this file. The palette it replaced
+ * is kept whole as the `prism` version, further down.
  */
 [data-surface='consumer'].dark {
+  color-scheme: dark;
+
+  /* ---- The light ---------------------------------------------------------
+   * The same light, in her colours: copper, mauve and champagne glows, and
+   * mauve for a ray's cool fringe. In dark the rays SCREEN onto the ground.
+   * The sparks stay transparent: a spark screened onto a dark ground is a
+   * near-white point no ink survives. The measurements are at the prism's own
+   * `--spark` below. */
+  --color-ground: #29241f;
+  --glow-1: rgba(167, 94, 54, 0.5);
+  --glow-2: rgba(122, 94, 100, 0.5);
+  --glow-3: rgba(112, 94, 76, 0.45);
+  --fold: rgba(12, 9, 6, 0.3);
+  --ray-core: rgba(250, 228, 200, 0.7);
+  --ray-warm: rgba(208, 136, 88, 0.45);
+  --ray-cool: rgba(165, 132, 141, 0.35);
+  --ray-blend: screen;
+  --ray-opacity: 0.4;
+  --spark: rgba(255, 228, 196, 0);
+  --veil: rgba(37, 32, 27, 0.68);
+  --ground-halo: none;
+
+  /* ---- Grounds and ink --------------------------------------------------
+   * A card is Warm Umber as glass, and the popover is Warm Umber itself. The
+   * page frame is a step under Deep Earth, so an umber card lifts off it. */
+  --color-background: rgba(37, 32, 27, 0.74);
+  --color-foreground: #f4eae0;
+  --color-heading: #f4eae0;
+  --color-card: rgba(56, 48, 41, 0.8);
+  --color-card-foreground: #f4eae0;
+  --color-muted: rgba(43, 37, 32, 0.72);
+  /* Quiet text: ivory let down towards champagne. 5.38:1 at its tightest. */
+  --color-muted-foreground: #c9b7a5;
+  --color-popover: #383029;
+  --color-popover-foreground: #f4eae0;
+  --color-sheet: #2e2823;
+
+  --read-background: rgba(41, 36, 31, 0.92);
+  --read-card: rgba(56, 48, 41, 0.95);
+  --read-muted: rgba(37, 32, 27, 0.92);
+  --app-background: rgba(37, 32, 27, 0.68);
+  --app-card: rgba(56, 48, 41, 0.82);
+  --app-muted: rgba(41, 35, 30, 0.7);
+
+  --band-line: rgba(244, 234, 224, 0.14);
+  --band-edge: rgba(0, 0, 0, 0.4);
+  --band-blush-ink: #a5848d;
+  --closing-base: rgba(14, 11, 8, 0.42);
+  --closing-glow: rgba(165, 132, 141, 0.18);
+
+  /* The thin borders are Champagne, let right down. */
+  --color-border: rgba(197, 167, 138, 0.24);
+  --color-divider: rgba(197, 167, 138, 0.15);
+  --color-card-border: rgba(197, 167, 138, 0.2);
+  /* The control boundary, on the ivory: 3.53:1 at its tightest. */
+  --color-input: rgba(244, 234, 224, 0.5);
+
+  /* ---- Actions ----------------------------------------------------------
+   * The copper is declared above and holds. MAUVE TAKES THE IRIS'S PLACE:
+   * links, navigation, focus, the wash behind the page you are on, and her
+   * reader's own words in the conversation.
+   *
+   * Earthy Mauve itself is 3.13:1 at its tightest over the light, so it is a
+   * mark and never small text. As ink it is lifted (`#D2B5BD`, 5.52:1), and as
+   * a fill deepened until it holds its label (`#7D6069`, 5.32:1). */
+  --color-ring: #d2b5bd;
+  --color-accent-ink: #c5a78a;
+  --color-secondary: #7d6069;
+  --color-secondary-hover: #755a62;
+  --color-secondary-ink: #d2b5bd;
+  --color-secondary-wash: rgba(165, 132, 141, 0.18);
+  --color-user-bubble: #7d6069;
+  /* Champagne holds small text on every ground here, 4.62:1 at its tightest
+   * (a card under a ray's core), so the ink and the line are one colour. */
+  --color-detail-ink: #c5a78a;
+
+  --color-accent: rgba(244, 234, 224, 0.06);
+  --color-accent-foreground: #f4eae0;
+
+  /* ---- Status and tone --------------------------------------------------
+   * These say what a thing MEANS, so they are not hers to give a use to and
+   * keep the values they had. All but the purple: beside mauve links the old
+   * heather could not be told apart, so it steps towards violet. */
+  --color-status-green: #6a9c88;
+  --color-status-green-bg: rgba(106, 156, 136, 0.18);
+  --color-status-green-ink: #a6cdbc;
+  --color-status-yellow: #d9b470;
+  --color-status-yellow-bg: rgba(217, 180, 112, 0.16);
+  --color-status-yellow-ink: #e8cc94;
+  --color-status-red: #cf7a6a;
+  --color-status-red-bg: rgba(207, 122, 106, 0.18);
+  --color-status-red-ink: #e8a598;
+  --color-status-purple: #9a8cb4;
+  --color-status-purple-bg: rgba(154, 140, 180, 0.2);
+  --color-status-purple-ink: #c9bee0;
+  --color-status-blue: #6f9dc6;
+  --color-status-blue-bg: rgba(111, 157, 198, 0.18);
+  --color-status-blue-ink: #b0cbe1;
+
+  /* ---- Washes and scrim ------------------------------------------------- */
+  --color-pill: rgba(244, 234, 224, 0.06);
+  --color-pill-hover: rgba(244, 234, 224, 0.12);
+  --color-scrim: rgba(12, 9, 6, 0.62);
+
+  /* ---- Data hue: champagne, and lighter under the pointer ----------------
+   * Not the copper, which is 2.52:1 on the panel a plot is drawn on. */
+  --color-bar: #c5a78a;
+  --color-bar-idle: rgba(197, 167, 138, 0.2);
+  --color-bar-hover: #e3cfba;
+
+  /* ---- Elevation: opaque black, since a warm shadow disappears here ------ */
+  --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.32);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.34), 0 28px 70px rgba(0, 0, 0, 0.52);
+}
+
+/* ======================================================= the lotus in light
+ * The dotted flower on the umber (t-182): its light added together as glow.
+ * Its own rule rather than lines in the dark block, because the home hero's
+ * flower takes the same palette in LIGHT mode: it opens on the dusk sky
+ * (t-178), and glow needs dark behind it. `data-dot-ground='sky'` marks that
+ * band; in dark mode there is no sky and this applies from <html> as usual.
+ */
+[data-surface='consumer'].dark,
+[data-surface='consumer']:not(.dark) [data-dot-ground='sky'] {
+  --dot-1: #8e98d6;
+  --dot-2: #aeb5ea;
+  --dot-3: #d8dcf7;
+  --dot-core-1: #ffd2ac;
+  --dot-core-2: #eba06a;
+  --dot-core-3: #c8784a;
+  --dot-water: #a99bc0;
+  --dot-star: #ffe8cc;
+  --dot-shine: rgba(255, 232, 204, 0.55);
+  --dot-shine-base: 0.12;
+  --dot-shine-size: 2.2;
+  --dot-sheen: 0.14;
+  --dot-fringe-a: rgba(222, 112, 136, 0.9);
+  --dot-fringe-b: rgba(64, 164, 214, 0.9);
+  --dot-shadow: rgba(0, 0, 0, 0);
+  --dot-pool: rgba(18, 12, 10, 0.38);
+  --dot-pond: 0.32;
+  --dot-pond-size: 1.9;
+  --dot-scale: 1;
+  --dot-blend: lighter;
+  --dot-halo: 0.42;
+  --dot-glow: rgba(236, 162, 108, 0.24);
+  /* The strapline the hero's flower writes on its water (t-184): each letter
+   * flares white and settles to cream. Only where the flower is drawn as
+   * light, which is the only place it writes. */
+  --strap-flare: #ffffff;
+  --strap-ink: #efe2d4;
+}
+
+/* On the sky, which is lighter than the umber, the petals are paler, nearly
+ * white, so they still read as light; the halo is brighter and the glow
+ * warmer; and there is no pool of its own — the sky is the pool. Only what
+ * differs from the rule above is restated. */
+[data-surface='consumer']:not(.dark) [data-dot-ground='sky'] {
+  --dot-1: #d2d6f6;
+  --dot-2: #e4e6fa;
+  --dot-3: #f6f6fe;
+  --dot-water: #e6e0f4;
+  --dot-pool: rgba(0, 0, 0, 0);
+  --dot-halo: 0.5;
+  --dot-glow: rgba(250, 196, 150, 0.32);
+  --strap-ink: #fbf4ec;
+}
+
+/* On Lelañea's Deep Earth the flower's light is hers too: mauve petals paling
+ * to ivory, a champagne pond. Only the petals and the water; the heart was
+ * already copper. The sky above is light mode's, and keeps its iris. */
+[data-surface='consumer'].dark:not(.palette-prism) {
+  --dot-1: #b8959f;
+  --dot-2: #d6bcc2;
+  --dot-3: #f0e2dc;
+  --dot-water: #b39a86;
+}
+
+/* ==================================================== the `prism` version
+ * THE PALETTE THAT WAS LIVE BEFORE LELAÑEA'S (t-177 to t-204), kept so that
+ * going back is a setting and not a change to the code. `LELANEA_PALETTE=prism`
+ * puts `palette-prism` on `<html>` (`lib/app/theme/palette.ts`, `app/fonts.ts`);
+ * missing or unknown, there is no class and hers stands.
+ *
+ * It is exactly what shipped, token for token, and
+ * `tests/unit/app/brand-theme.test.ts` holds it to a fixture of that. The light
+ * themes differ only in the main button, so its light block is short: when you
+ * change any OTHER light token above, restate the old value here. The dark
+ * block is whole, so nothing done to hers can reach it.
+ */
+[data-surface='consumer'].palette-prism {
+  /* Rose-bronze: 5.66:1 under the label, 6.50 on hover. */
+  --color-primary: #8f5446;
+  --color-primary-hover: #834c3f;
+  --color-dropcap: var(--color-primary);
+  --color-bar-hover: var(--color-primary);
+}
+
+/* The prism's dark is amber smoke: an umber ground lit warm. */
+[data-surface='consumer'].palette-prism.dark {
   color-scheme: dark;
 
   /* ---- The light ---------------------------------------------------------
@@ -556,6 +792,8 @@
   --color-secondary-ink: #b9c2ee;
   --color-secondary-wash: rgba(185, 194, 238, 0.13);
   --color-user-bubble: #5a65a0;
+  /* Not shipped before: the accent ink, lifted to hold small lettering. */
+  --color-detail-ink: #e8a878;
 
   --color-accent: rgba(242, 214, 190, 0.06);
   --color-accent-foreground: #eadbcd;
@@ -590,59 +828,6 @@
   /* ---- Elevation: opaque black, since the warm shadow disappears here ---- */
   --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.32);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.34), 0 28px 70px rgba(0, 0, 0, 0.52);
-}
-
-/* ======================================================= the lotus in light
- * The dotted flower on the umber (t-182): its light added together as glow.
- * Its own rule rather than lines in the dark block, because the home hero's
- * flower takes the same palette in LIGHT mode: it opens on the dusk sky
- * (t-178), and glow needs dark behind it. `data-dot-ground='sky'` marks that
- * band; in dark mode there is no sky and this applies from <html> as usual.
- */
-[data-surface='consumer'].dark,
-[data-surface='consumer']:not(.dark) [data-dot-ground='sky'] {
-  --dot-1: #8e98d6;
-  --dot-2: #aeb5ea;
-  --dot-3: #d8dcf7;
-  --dot-core-1: #ffd2ac;
-  --dot-core-2: #eba06a;
-  --dot-core-3: #c8784a;
-  --dot-water: #a99bc0;
-  --dot-star: #ffe8cc;
-  --dot-shine: rgba(255, 232, 204, 0.55);
-  --dot-shine-base: 0.12;
-  --dot-shine-size: 2.2;
-  --dot-sheen: 0.14;
-  --dot-fringe-a: rgba(222, 112, 136, 0.9);
-  --dot-fringe-b: rgba(64, 164, 214, 0.9);
-  --dot-shadow: rgba(0, 0, 0, 0);
-  --dot-pool: rgba(18, 12, 10, 0.38);
-  --dot-pond: 0.32;
-  --dot-pond-size: 1.9;
-  --dot-scale: 1;
-  --dot-blend: lighter;
-  --dot-halo: 0.42;
-  --dot-glow: rgba(236, 162, 108, 0.24);
-  /* The strapline the hero's flower writes on its water (t-184): each letter
-   * flares white and settles to cream. Only where the flower is drawn as
-   * light, which is the only place it writes. */
-  --strap-flare: #ffffff;
-  --strap-ink: #efe2d4;
-}
-
-/* On the sky, which is lighter than the umber, the petals are paler, nearly
- * white, so they still read as light; the halo is brighter and the glow
- * warmer; and there is no pool of its own — the sky is the pool. Only what
- * differs from the rule above is restated. */
-[data-surface='consumer']:not(.dark) [data-dot-ground='sky'] {
-  --dot-1: #d2d6f6;
-  --dot-2: #e4e6fa;
-  --dot-3: #f6f6fe;
-  --dot-water: #e6e0f4;
-  --dot-pool: rgba(0, 0, 0, 0);
-  --dot-halo: 0.5;
-  --dot-glow: rgba(250, 196, 150, 0.32);
-  --strap-ink: #fbf4ec;
 }
 
 /* ======================================================= the page and the glass
@@ -763,6 +948,29 @@
  */
 [data-surface='consumer'] .text-destructive {
   color: var(--color-status-red-ink);
+}
+
+/* ================================================ the copper's other two roles
+ * THE SAME SPLIT FOR THE PRIMARY (t-204), and for the same reason. Copper is a
+ * FILL; `text-primary` writes in it, at 14px on the sign-in card among others,
+ * where it is 2.14:1 in dark and under 4.5:1 in light. So what is written takes
+ * the detail ink. The second spelling is the sign-in page's hover.
+ *
+ * AND ITS HOVER. shadcn's own <Button> and <Badge> hover to an alpha of the
+ * fill, which lets a light ground through and takes the label on the sign-in
+ * button below AA. Ours already names the hover token (t-2); this gives it to
+ * theirs without editing their files.
+ *
+ * Not in the `prism` version, which is what shipped and keeps both as they were.
+ */
+[data-surface='consumer']:not(.palette-prism) .text-primary,
+[data-surface='consumer']:not(.palette-prism) .hover\:text-primary:hover {
+  color: var(--color-detail-ink);
+}
+
+[data-surface='consumer']:not(.palette-prism) .hover\:bg-primary\/90:hover,
+[data-surface='consumer']:not(.palette-prism) .hover\:bg-primary\/80:hover {
+  background-color: var(--color-primary-hover);
 }
 
 /* ====================================================== typography utilities

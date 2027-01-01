@@ -69,13 +69,20 @@ beforeEach(() => {
 describe('each source reads its own table', () => {
   it('queries exactly the delegate its model names, once', async () => {
     const sources = LEAF_ORG_SOURCES;
-    expect(sources).toHaveLength(42);
+    expect(sources).toHaveLength(43);
     for (const source of sources) {
       calls.clear();
       await source.fetch({ orgId: 'install' });
       expect([...calls.keys()]).toEqual([delegateOf(source.model)]);
     }
   });
+});
+
+it('never reads the words of an unfinished reflection (t-208)', async () => {
+  await whereFor('AppDiscoveryDraft', 'install');
+  expect(calls.get('appDiscoveryDraft')).toEqual([
+    expect.objectContaining({ omit: { words: true, branch: true, savedAs: true } }),
+  ]);
 });
 
 describe('which rows an org owns', () => {

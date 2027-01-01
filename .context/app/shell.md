@@ -453,7 +453,7 @@ navigation, for a suggestion made in conversation (t-77).
 
 The topbar's strip was on the D6 list because nothing opened a module until §05
 and it would have been permanently empty. §05 landed: `RememberModule` records
-each visit into `lelanea.workspace.recents` beside the single slug the Workspace
+each visit into `lelanea.workspace.recents.v2` beside the single slug the Workspace
 nav item reads, and the strip shows those.
 
 **An empty strip and an absent one say different things.** The first tells a new

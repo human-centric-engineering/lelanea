@@ -1465,6 +1465,45 @@ model AppContentDraft {
   @@map("app_content_draft")
 }
 
+/// A reflection someone has not finished (f-introduction t-208): what is in the
+/// box of one discovery question, saved as they write. One row per person and
+/// question, replaced in place, and removed when the answer is saved or the
+/// words are all deleted.
+///
+/// **Not an answer.** An answer is a `framework_slot_value`, which keeps every
+/// version and which the AI reads. Nothing but the person's own field reads this
+/// table: only `lib/app/onboarding/reflection-drafts.ts` touches it, and a test
+/// holds who may import that.
+///
+/// `userId` has a hand-written foreign key to `user`, `ON DELETE CASCADE`,
+/// pinned by a drift probe in `lib/app/leaf-db-drift.ts`.
+model AppDiscoveryDraft {
+  id         String   @id @default(cuid())
+  /// Hand-written FK → `user`. See the note above.
+  userId     String
+  /// The question's authored id (`q07`). Not a relation: a draft outlives its
+  /// question being taken out of the set, and is there if it returns.
+  questionId String
+  /// As typed, never empty.
+  words      String
+  /// `yes` or `no`, on a question that asks it first.
+  branch     String?
+  /// A mark the browser makes for each save. A save names the mark it read, and
+  /// is refused when another device has saved since.
+  savedAs    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  /// The org this row belongs to (Sunrise §107); the tenancy client stamps it.
+  orgId String?
+  org   Org?    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId, questionId])
+  @@index([orgId])
+  @@index([userId])
+  @@map("app_discovery_draft")
+}
+
 // ============================================================================
 // The journey's text, the discovery questions and the resource library
 // (f-content-seeds t-87)

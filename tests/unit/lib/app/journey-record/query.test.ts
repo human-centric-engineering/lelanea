@@ -119,6 +119,12 @@ describe('queryJourneyRecord', () => {
     expect(ids(queryJourneyRecord(RECORD, { q: 'cafe' }).entries)).toEqual(['older']);
   });
 
+  it('finds a session by the name its module is shown under, not by its key (t-207)', () => {
+    const inquiry = RECORD.map((entry) => ({ ...entry, modules: ['onboarding'] }));
+    expect(queryJourneyRecord(inquiry, { q: 'self-inquiry' }).entries).not.toEqual([]);
+    expect(queryJourneyRecord(inquiry, { q: 'onboarding' }).entries).toEqual([]);
+  });
+
   it('filters by module, by kind of outcome and by kind of entry', () => {
     expect(ids(queryJourneyRecord(RECORD, { module: 'values' }).entries)).toEqual([
       'newer',

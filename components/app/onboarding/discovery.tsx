@@ -5,18 +5,31 @@ import Link from 'next/link';
 import { z } from 'zod';
 
 import { BeginJourney } from '@/components/app/onboarding/begin-journey';
+import {
+  AnswersPrivacy,
+  QuietButton,
+  REFLECTION_COPY,
+  Reflection,
+  SelfInquiryIntro,
+  type DiscoveryQuestionProps,
+  type SelfInquiryContent,
+} from '@/components/app/onboarding/self-inquiry';
+import { StageButton, StagePanel, StageScreen } from '@/components/app/onboarding/stage';
+import {
+  forgetReflections,
+  keepReflections,
+  useUnfinished,
+} from '@/components/app/onboarding/use-reflection';
 import { useOnboardingFinished } from '@/components/app/shell/use-shell-layout';
-import { Banner } from '@/components/app/ui/banner';
-import { Button } from '@/components/app/ui/button';
 import { useConsentBannerClearance } from '@/components/app/ui/consent-clearance';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
-import { FieldHelp } from '@/components/ui/field-help';
-import { APIClientError, apiClient } from '@/lib/api/client';
+import { apiClient } from '@/lib/api/client';
 import {
-  MAX_ANSWER_LENGTH,
   discoveryPosition,
+  placeInSet,
   type DiscoveryAnswer,
-  type DiscoveryBranch,
+  type ReflectionDraft,
+  type SaveReflectionDraft,
 } from '@/lib/app/onboarding/discovery';
 import { logger } from '@/lib/logging';
 import { cn } from '@/lib/utils';
@@ -28,34 +41,19 @@ const savedSchema = z.object({ version: z.number().int() });
 export const DISCOVERY_ROUTE = '/api/v1/app/onboarding/discovery';
 
 /**
- * The build's words around her questions: plain, and about the mechanics only.
- * No counts, so a question added or removed never leaves a sentence saying how
- * many there are. The module is named by the set, so the lines that name it
- * take it.
+ * The build's words around her questions that are not the page's own: the offer
+ * on a return, and the list in the module's area. No counts typed in, so a
+ * question added or removed never leaves a sentence saying how many there are.
  */
 export const DISCOVERY_COPY = {
-  eyebrow: 'onboarding',
-  breakAway: (module: string) =>
-    `You don’t have to answer them all at once. Break away whenever you like, and come back to them any time in ${module}, on the map.`,
   offer: 'When you’re ready, here is the next question.',
   answerIt: 'Answer it',
   notNow: 'Not now',
-  save: 'Save and continue',
-  saveRevision: 'Save',
-  skip: 'Skip for now',
-  leave: 'Leave for now',
-  yes: 'Yes',
-  no: 'No',
-  yesOrNo: 'Your answer',
-  answerLabel: 'Your answer',
-  answerHelpLabel: 'About your answer',
-  answerHelp: (module: string) =>
-    `There is no right length and no right answer: write what is true for you now. You can come back and change it any time in ${module}.`,
-  notSaved: 'Not saved.',
-  saveFailed: 'Your answer did not save. It is still here, so you can try again.',
   answered: 'answered',
   skipped: 'skipped',
   notYet: 'not yet',
+  unfinished: 'unfinished',
+  changing: 'answered, change unfinished',
   allBehind:
     'Every question has been answered. You can go back to any of them to change what you wrote.',
   skippedWaiting: 'Some questions are waiting for you, whenever you want to come back to them.',
@@ -63,20 +61,9 @@ export const DISCOVERY_COPY = {
   goTo: (module: string) => `Go to ${module}`,
 } as const;
 
-/** One question as the surface shows it: only what it needs, all serialisable. */
-export interface DiscoveryQuestionProps {
-  id: string;
-  number: number;
-  text: string;
-  hint?: string;
-  followUp?: { ifYes: string; ifNo: string };
-  /** Always asked: there is no way past it but an answer. */
-  core: boolean;
-}
-
 /**
  * - `first`: the first sitting, straight after the reads on `/app`. The
- *   preamble, the line about breaking away, and the questions in turn. Also
+ *   headings and the preamble, once, and the questions in turn. Also
  *   a return to `/app` when the set does not allow partial completion, then
  *   with no preamble.
  * - `offer`: a later return to `/app`. The next question is offered, not
@@ -90,12 +77,16 @@ export type DiscoveryVariant = 'first' | 'offer' | 'module';
 export interface DiscoveryProps {
   userId: string;
   variant: DiscoveryVariant;
+  /** The screen's own words, from the page editor. */
+  content: SelfInquiryContent;
   /** `null` once the person has started: the preamble has done its job. */
   preamble: string | null;
   questions: readonly DiscoveryQuestionProps[];
   answers: Readonly<Record<string, DiscoveryAnswer>>;
   /** The slot version of each answer in `answers`, by question id. */
   versions: Readonly<Record<string, number>>;
+  /** What the person has written and not finished, by question id (t-208). */
+  drafts: Readonly<Record<string, ReflectionDraft>>;
   skipped: readonly string[];
   /** The set allows partial completion: a question can be skipped, the set left. */
   partial: boolean;
@@ -146,16 +137,31 @@ function localFor(userId: string): PageLocal {
 /** For tests: forget what this page has done. */
 export function forgetDiscoveryPage(): void {
   local.clear();
+  forgetReflections();
 }
 
 /**
  * The discovery questions (§3.9, f-onboarding t-104): asked on `/app` after
- * the reads, offered there on a return, and kept in Onboarding's own area.
+ * the reads, offered there on a return, and kept in the module's own area. On
+ * `/app` it is stage 3 of the introduction (f-introduction t-207).
  *
  * Every answer is posted and waited on, because it is the person's words: a
  * save that fails says so and keeps the text. A skip is posted and not waited
  * on, as the first run's beats are; one that does not land is offered again
  * on the next visit, which is the remedy.
+ *
+ * ## Back
+ *
+ * Back opens the question before in the set, with what is saved for it. Saving
+ * there, or "Go to where I left off", returns to the first question still ahead.
+ * What was typed and not finished is kept on the server as it is written
+ * (`use-reflection.ts`), so neither going back nor closing the page loses it.
+ *
+ * ## Unfinished words are not an answer
+ *
+ * They change nothing here: not the place, not what is next, not what is said to
+ * be answered. "Save and return later" leaves them as they are, so the question
+ * is still the one offered on the return.
  *
  * ## Focus follows the question
  *
@@ -165,10 +171,12 @@ export function forgetDiscoveryPage(): void {
 export function Discovery({
   userId,
   variant,
+  content,
   preamble,
   questions,
   answers: fromServer,
   versions,
+  drafts,
   skipped: skippedOnServer,
   partial,
   moduleHref,
@@ -187,21 +195,24 @@ export function Discovery({
     () => new Set([...skippedOnServer, ...localFor(userId).skipped])
   );
   const [away, setAway] = React.useState(() => variant !== 'module' && localFor(userId).away);
+  /** Pressed "Save and return later" here, which holds even when that finished the set. */
+  const [left, setLeft] = React.useState(false);
   const [offerTaken, setOfferTaken] = React.useState(false);
   const begun = handedOff || localFor(userId).begun;
-  /** The question the module view has open, when the person chose one. */
+  /** The question the person chose to open: from the list, or with Back. */
   const [chosen, setChosen] = React.useState<string | null>(null);
   /** The person has moved past a question here: the preamble has done its job. */
   const [movedOn, setMovedOn] = React.useState(false);
   const heading = React.useRef<HTMLHeadingElement>(null);
   const moved = React.useRef(false);
+  const unfinished = useUnfinished(userId, questions, drafts);
   const clearance = useConsentBannerClearance();
 
   const position = discoveryPosition(questions, new Set(Object.keys(answers)), skipped);
   // On `/app` the set ends at the last unasked question; in the module's own
   // area the skipped ones are offered again, first to last.
-  const currentId =
-    chosen ?? position.next ?? (variant === 'module' ? (position.skipped[0] ?? null) : null);
+  const resumeId = position.next ?? (variant === 'module' ? (position.skipped[0] ?? null) : null);
+  const currentId = chosen ?? resumeId;
   const current = questions.find((q) => q.id === currentId) ?? null;
 
   // Every question answered or skipped: the conversation beside them moves on
@@ -223,24 +234,40 @@ export function Discovery({
     setAway(true);
   };
 
-  const onSaved = (
-    question: DiscoveryQuestionProps,
-    answer: DiscoveryAnswer,
-    version: number
-  ): void => {
-    localFor(userId).answers[question.id] = { answer, version };
+  const open = (id: string | null): void => {
     moved.current = true;
     setMovedOn(true);
+    setChosen(id);
+  };
+
+  const save = async (
+    question: DiscoveryQuestionProps,
+    answer: DiscoveryAnswer,
+    read: SaveReflectionDraft['read']
+  ): Promise<void> => {
+    const saved = await apiClient.post<unknown>(DISCOVERY_ROUTE, {
+      body: {
+        action: 'answer',
+        questionId: question.id,
+        answer: answer.words,
+        ...(answer.branch ? { branch: answer.branch } : {}),
+        userId,
+        read,
+      },
+    });
+    // A response without a version still saved: 0 lets the server's copy win.
+    const parsed = savedSchema.safeParse(saved);
+    localFor(userId).answers[question.id] = {
+      answer,
+      version: parsed.success ? parsed.data.version : 0,
+    };
     setAnswers((prev) => ({ ...prev, [question.id]: answer }));
-    setChosen(null);
   };
 
   const onSkip = (question: DiscoveryQuestionProps): void => {
     localFor(userId).skipped.add(question.id);
-    moved.current = true;
-    setMovedOn(true);
     setSkipped((prev) => new Set([...prev, question.id]));
-    setChosen(null);
+    open(null);
     apiClient
       .post(DISCOVERY_ROUTE, { body: { action: 'skip', questionId: question.id } })
       .catch((caught: unknown) => {
@@ -273,6 +300,7 @@ export function Discovery({
       <BeginJourney
         waiting={position.skipped.length > 0}
         moduleName={moduleName}
+        block={variant !== 'module'}
         beforeBegin={resendSkips}
         onBegun={() => {
           localFor(userId).begun = true;
@@ -280,32 +308,77 @@ export function Discovery({
       />
     ) : null;
 
+  // "Save and return later" is a promise about everything typed here, not only
+  // the question on screen: Back may have left words waiting on another. They are
+  // kept as they are, unfinished, and none becomes an answer.
+  const keepAll = async (): Promise<string | null> => {
+    const notKept = await keepReflections(
+      userId,
+      questions.map((q) => q.id)
+    );
+    const question = questions.find((q) => q.id === notKept?.questionId);
+    if (!notKept || !question) return null;
+    if (notKept.why === 'moved') {
+      // The choice is on its own question, so that is where they are taken.
+      if (question.id !== currentId) open(question.id);
+      return REFLECTION_COPY.chooseFirst;
+    }
+    return notKept.why === 'failed'
+      ? REFLECTION_COPY.notLeft(question.number)
+      : REFLECTION_COPY[notKept.why];
+  };
+
   const onLeave = (): void => {
+    setLeft(true);
     goAway();
     apiClient.post(DISCOVERY_ROUTE, { body: { action: 'leave' } }).catch((caught: unknown) => {
       logger.warn('Discovery leave did not land', { error: String(caught) });
     });
   };
 
+  // Said before the first answer wherever that is given, and always in the
+  // module's own area.
+  const nothingAnswered = Object.keys(answers).length === 0;
+
+  const place = current ? placeInSet(questions, current.id) : null;
+  const previous = place?.previous ?? null;
+  const answered = current !== null && answers[current.id] !== undefined;
+  const reflection =
+    current && place ? (
+      <Reflection
+        key={current.id}
+        userId={userId}
+        question={current}
+        saved={answers[current.id]}
+        stored={drafts[current.id]}
+        keeps
+        place={place}
+        content={content}
+        headingRef={heading}
+        moduleName={moduleName}
+        saveLabel={variant === 'module' && answered ? REFLECTION_COPY.saveRevision : undefined}
+        onSave={(answer, read) => save(current, answer, read)}
+        onSaved={() => open(null)}
+        onBack={previous === null ? undefined : () => open(previous)}
+        onSkip={
+          !partial || current.core || answered || skipped.has(current.id)
+            ? undefined
+            : () => onSkip(current)
+        }
+        onBeforeLeave={keepAll}
+        onLeave={partial && variant !== 'module' ? onLeave : undefined}
+        onReturnToPlace={
+          resumeId !== null && resumeId !== current.id ? () => open(null) : undefined
+        }
+      />
+    ) : null;
+
   if (variant === 'module') {
     return (
-      <div className="flex max-w-[52rem] flex-col gap-6" data-testid="discovery-module">
+      <div className="flex max-w-[42rem] flex-col gap-8" data-testid="discovery-module">
         {beginStep}
-        {current ? (
-          <QuestionEditor
-            key={current.id}
-            question={current}
-            existing={answers[current.id]}
-            headingRef={heading}
-            moduleName={moduleName}
-            onSaved={onSaved}
-            onSkip={
-              !partial || answers[current.id] || skipped.has(current.id) || current.core
-                ? undefined
-                : onSkip
-            }
-          />
-        ) : (
+        {nothingAnswered ? <AnswersPrivacy content={content} /> : null}
+        {reflection ?? (
           <p className="text-foreground max-w-prose leading-[1.65]" data-testid="discovery-done">
             {DISCOVERY_COPY.allBehind}
           </p>
@@ -314,259 +387,72 @@ export function Discovery({
           questions={questions}
           answers={answers}
           skipped={skipped}
+          unfinished={unfinished}
           currentId={currentId}
-          onChoose={(id) => {
-            moved.current = true;
-            setChosen(id);
-          }}
+          onChoose={open}
         />
+        {nothingAnswered ? null : <AnswersPrivacy content={content} />}
       </div>
     );
   }
 
   // On `/app`, the set ends when every question is answered or skipped. The
-  // skipped ones wait in Onboarding's area; they are not pushed here again.
+  // skipped ones wait in the module's area; they are not pushed here again.
   // What is left is the step into the journey, until it is taken.
   if (!current && !beginStep) return null;
-  if (current && away) return null;
+  if (left || (current && away)) return null;
 
   const offering = variant === 'offer' && !offerTaken;
+  const introducing = variant === 'first' && preamble !== null && !movedOn;
 
   return (
-    <div
-      className="bg-background min-h-full"
+    <StageScreen
       style={clearance > 0 ? { paddingBottom: clearance } : undefined}
       data-testid={`discovery-${variant}`}
     >
-      <div
-        className={cn(
-          'mx-auto flex w-full max-w-[42rem] flex-col gap-8',
-          'px-6 pt-[clamp(28px,5vw,56px)] pb-16 max-[480px]:px-4'
-        )}
-      >
-        {!current ? beginStep : null}
-        {current && variant === 'first' && preamble !== null && !movedOn ? (
-          <header className="flex flex-col gap-4">
-            <Eyebrow as="p">{DISCOVERY_COPY.eyebrow}</Eyebrow>
-            <p className="brand-display text-xl leading-[1.5] text-[var(--color-heading)] italic">
-              {preamble}
-            </p>
-            {partial ? (
-              <p className="text-muted-foreground max-w-prose">
-                {DISCOVERY_COPY.breakAway(moduleName)}
-              </p>
-            ) : null}
-          </header>
+      <StagePanel stage="self_inquiry" wordmark="start">
+        {current && introducing ? <SelfInquiryIntro content={content} preamble={preamble} /> : null}
+        {current && !offering && nothingAnswered ? (
+          <AnswersPrivacy content={content} className={introducing ? 'mt-6' : 'mt-10'} />
         ) : null}
-
-        {!current ? null : offering ? (
-          <section className="flex flex-col gap-4" data-testid="discovery-offer-card">
-            <Eyebrow as="p">{DISCOVERY_COPY.eyebrow}</Eyebrow>
-            <p className="text-foreground max-w-prose">{DISCOVERY_COPY.offer}</p>
-            <p className="brand-display text-2xl leading-[1.3] text-[var(--color-heading)]">
-              {current.text}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button
-                type="button"
+        {current && introducing ? (
+          <hr className="my-8 border-0 border-t border-[var(--color-divider)]" />
+        ) : null}
+        <div className={cn(!(current && introducing) && 'mt-10')}>
+          {!current ? (
+            beginStep
+          ) : offering ? (
+            <section className="flex flex-col gap-5" data-testid="discovery-offer-card">
+              <Eyebrow as="p">{content.words.section_name}</Eyebrow>
+              <p className="text-foreground">{DISCOVERY_COPY.offer}</p>
+              <p className="brand-display text-2xl leading-[1.3] whitespace-pre-line text-[var(--color-heading)]">
+                {current.text}
+              </p>
+              <StageButton
+                className="mt-3"
                 onClick={() => {
                   moved.current = true;
                   setOfferTaken(true);
                 }}
               >
                 {DISCOVERY_COPY.answerIt}
-              </Button>
-              <Button type="button" variant="ghost" onClick={goAway}>
-                {DISCOVERY_COPY.notNow}
-              </Button>
-            </div>
-            <p className="text-muted-foreground text-[13.5px]">
-              <Link href={moduleHref} className="underline underline-offset-2">
-                {DISCOVERY_COPY.goTo(moduleName)}
-              </Link>
-            </p>
-          </section>
-        ) : (
-          <QuestionEditor
-            key={current.id}
-            question={current}
-            existing={answers[current.id]}
-            headingRef={heading}
-            moduleName={moduleName}
-            onSaved={onSaved}
-            onSkip={!partial || current.core ? undefined : onSkip}
-            onLeave={partial ? onLeave : undefined}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** One question, asked: its words, its hint, the yes or no where it branches, and the box. */
-function QuestionEditor({
-  question,
-  existing,
-  headingRef,
-  moduleName,
-  onSaved,
-  onSkip,
-  onLeave,
-}: {
-  question: DiscoveryQuestionProps;
-  existing: DiscoveryAnswer | undefined;
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
-  moduleName: string;
-  onSaved: (question: DiscoveryQuestionProps, answer: DiscoveryAnswer, version: number) => void;
-  onSkip?: (question: DiscoveryQuestionProps) => void;
-  onLeave?: () => void;
-}) {
-  const [words, setWords] = React.useState(existing?.words ?? '');
-  const [branch, setBranch] = React.useState<DiscoveryBranch | undefined>(existing?.branch);
-  const [saving, setSaving] = React.useState(false);
-  const [refusal, setRefusal] = React.useState<string | null>(null);
-  const baseId = React.useId();
-  const hintId = `${baseId}-hint`;
-  const boxId = `${baseId}-answer`;
-
-  const followUp = question.followUp;
-  const prompt = followUp && branch ? (branch === 'yes' ? followUp.ifYes : followUp.ifNo) : null;
-  const ready = words.trim().length > 0 && (!followUp || branch !== undefined);
-
-  const save = async (): Promise<void> => {
-    if (!ready || saving) return;
-    const answer: DiscoveryAnswer = {
-      words: words.trim(),
-      ...(followUp && branch ? { branch } : {}),
-    };
-    setSaving(true);
-    setRefusal(null);
-    try {
-      const saved = await apiClient.post<unknown>(DISCOVERY_ROUTE, {
-        body: {
-          action: 'answer',
-          questionId: question.id,
-          answer: answer.words,
-          ...(answer.branch ? { branch: answer.branch } : {}),
-        },
-      });
-      // A response without a version still saved: 0 lets the server's copy win.
-      const parsed = savedSchema.safeParse(saved);
-      onSaved(question, answer, parsed.success ? parsed.data.version : 0);
-    } catch (caught) {
-      logger.warn('Discovery answer did not save', {
-        questionId: question.id,
-        error: String(caught),
-      });
-      setRefusal(
-        caught instanceof APIClientError && caught.status === 400
-          ? caught.message
-          : DISCOVERY_COPY.saveFailed
-      );
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form
-      method="post"
-      noValidate
-      className="flex flex-col gap-5"
-      data-testid={`discovery-question-${question.id}`}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <header className="flex flex-col gap-2">
-        <Eyebrow as="p">{`question ${question.number}`}</Eyebrow>
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          className="brand-display text-2xl leading-[1.3] text-[var(--color-heading)] outline-none"
-        >
-          {question.text}
-        </h2>
-        {question.hint ? (
-          <p id={hintId} className="text-muted-foreground text-[14px] leading-[1.6] italic">
-            {question.hint}
-          </p>
-        ) : null}
-      </header>
-
-      {followUp ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="text-foreground mb-2 text-[14px] font-medium">
-            {DISCOVERY_COPY.yesOrNo}
-          </legend>
-          <div className="flex gap-5">
-            {(['yes', 'no'] as const).map((option) => (
-              <label key={option} className="flex items-center gap-2 text-[15px]">
-                <input
-                  type="radio"
-                  name={`${baseId}-branch`}
-                  value={option}
-                  checked={branch === option}
-                  onChange={() => setBranch(option)}
-                />
-                {option === 'yes' ? DISCOVERY_COPY.yes : DISCOVERY_COPY.no}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ) : null}
-
-      {!followUp || prompt ? (
-        <div className="flex flex-col gap-2">
-          <span className="flex items-center gap-2">
-            <label htmlFor={boxId} className="text-foreground text-[15px] font-medium">
-              {prompt ?? DISCOVERY_COPY.answerLabel}
-            </label>
-            <FieldHelp
-              ariaLabel={DISCOVERY_COPY.answerHelpLabel}
-              title={DISCOVERY_COPY.answerHelpLabel}
-            >
-              {DISCOVERY_COPY.answerHelp(moduleName)}
-            </FieldHelp>
-          </span>
-          <textarea
-            id={boxId}
-            value={words}
-            rows={7}
-            maxLength={MAX_ANSWER_LENGTH}
-            aria-describedby={question.hint ? hintId : undefined}
-            onChange={(event) => setWords(event.currentTarget.value)}
-            className={cn(
-              'text-foreground block w-full resize-y rounded-md border p-3 text-[15px]',
-              'border-[var(--color-border)] bg-[var(--color-popover)] leading-[1.65] outline-none',
-              'focus-visible:border-[var(--color-secondary)]'
-            )}
-          />
+              </StageButton>
+              <div className="flex flex-wrap items-center justify-between gap-x-6">
+                <QuietButton onClick={goAway}>{DISCOVERY_COPY.notNow}</QuietButton>
+                <Link
+                  href={moduleHref}
+                  className="text-muted-foreground inline-flex min-h-11 items-center text-[15px] underline decoration-1 underline-offset-4"
+                >
+                  {DISCOVERY_COPY.goTo(moduleName)}
+                </Link>
+              </div>
+            </section>
+          ) : (
+            reflection
+          )}
         </div>
-      ) : null}
-
-      {refusal ? (
-        <Banner tone="error" lead={DISCOVERY_COPY.notSaved}>
-          {refusal}
-        </Banner>
-      ) : null}
-
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" size="lg" disabled={!ready || saving}>
-          {existing ? DISCOVERY_COPY.saveRevision : DISCOVERY_COPY.save}
-        </Button>
-        {onSkip ? (
-          <Button type="button" variant="ghost" size="lg" onClick={() => onSkip(question)}>
-            {DISCOVERY_COPY.skip}
-          </Button>
-        ) : null}
-        {onLeave ? (
-          <Button type="button" variant="ghost" size="lg" onClick={onLeave}>
-            {DISCOVERY_COPY.leave}
-          </Button>
-        ) : null}
-      </div>
-    </form>
+      </StagePanel>
+    </StageScreen>
   );
 }
 
@@ -575,12 +461,14 @@ function QuestionList({
   questions,
   answers,
   skipped,
+  unfinished,
   currentId,
   onChoose,
 }: {
   questions: readonly DiscoveryQuestionProps[];
   answers: Readonly<Record<string, DiscoveryAnswer>>;
   skipped: ReadonlySet<string>;
+  unfinished: ReadonlySet<string>;
   currentId: string | null;
   onChoose: (id: string) => void;
 }) {
@@ -594,10 +482,14 @@ function QuestionList({
       <ol className="m-0 flex list-none flex-col gap-1 p-0" aria-label={DISCOVERY_COPY.listLabel}>
         {questions.map((q) => {
           const status = answers[q.id]
-            ? DISCOVERY_COPY.answered
-            : skipped.has(q.id)
-              ? DISCOVERY_COPY.skipped
-              : DISCOVERY_COPY.notYet;
+            ? unfinished.has(q.id)
+              ? DISCOVERY_COPY.changing
+              : DISCOVERY_COPY.answered
+            : unfinished.has(q.id)
+              ? DISCOVERY_COPY.unfinished
+              : skipped.has(q.id)
+                ? DISCOVERY_COPY.skipped
+                : DISCOVERY_COPY.notYet;
           return (
             <li key={q.id}>
               <button

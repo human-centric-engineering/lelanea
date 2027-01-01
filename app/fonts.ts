@@ -25,6 +25,9 @@
  */
 import { Cormorant_Garamond, Hanken_Grotesk, Instrument_Serif } from 'next/font/google';
 
+import { paletteClass, resolvePalette } from '@/lib/app/theme/palette';
+import { env } from '@/lib/env';
+
 /**
  * Display — hero moments, section headers, single-sentence prompts. Loaded with
  * both styles because the italic carries the ceremonial register (§6.3).
@@ -70,9 +73,19 @@ export const brandQuote = Cormorant_Garamond({
  * same reasoning as `data-surface` itself: body-portaled overlays mount outside
  * every route subtree and would otherwise render in the browser's default face.
  * See `.context/ui/surface-theming.md` constraint 1.
+ *
+ * AND THE PALETTE'S CLASS, when a version other than the default is live
+ * (t-204). This string is the one thing of ours the root layout already puts on
+ * `<html>`, so the version travels on it and Sunrise's `app/layout.tsx` needs no
+ * second edit. It is in the first bytes of every page, so nothing flashes, and
+ * the theme toggle only ever adds and removes `light` and `dark` beside it.
+ * With the default live it adds nothing.
  */
 export const brandFontVariables = [
   brandDisplay.variable,
   brandSans.variable,
   brandQuote.variable,
-].join(' ');
+  paletteClass(resolvePalette(env.LELANEA_PALETTE)),
+]
+  .filter(Boolean)
+  .join(' ');

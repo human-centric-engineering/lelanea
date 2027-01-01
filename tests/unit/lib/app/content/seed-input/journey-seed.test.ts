@@ -220,7 +220,8 @@ describe('the data migration', () => {
   // builder, and this fails until the migration is regenerated (or, once
   // shipped, a follow-up migration moves the rows that need it).
   // The migration is frozen and still names the app "Lelañea": compared
-  // through `20261119100000_app_name_lelanea`, which renames it.
+  // through `20261119100000_app_name_lelanea`, which renames it, and
+  // `20270101120000_app_self_inquiry_name`, which renames module 00 and its tier.
   it('writes exactly what the seed builds today', () => {
     const sql = readFileSync(
       path.join(
@@ -248,9 +249,17 @@ describe('the data migration', () => {
     const toSlug = <T extends { id: string }>({ id, ...row }: T) => ({ slug: id, ...row });
     const written = JSON.parse(renameAppName(match![1])) as {
       journey: { id: string };
-      tiers: { id: string }[];
-      modules: { id: string }[];
+      tiers: { id: string; label: string }[];
+      modules: { id: string; title: string }[];
     };
+    for (const tier of written.tiers) {
+      if (tier.id === 'onboarding' && tier.label === 'Onboarding') tier.label = 'Self-Inquiry';
+    }
+    for (const entry of written.modules) {
+      if (entry.id === 'module_00_onboarding' && entry.title === 'Onboarding') {
+        entry.title = 'Self-Inquiry';
+      }
+    }
     expect({
       journey: toSlug(written.journey),
       tiers: written.tiers.map(toSlug),

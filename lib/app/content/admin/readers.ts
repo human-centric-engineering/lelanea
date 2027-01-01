@@ -54,12 +54,19 @@ interface PlaceEntry extends DocumentPlace {
  * fails it. The data page comes from what `page-definitions.ts` says it borrows.
  */
 export const PLACES_BY_FILE: Readonly<Record<string, PlaceEntry>> = {
-  'components/app/onboarding/first-run-view.tsx': {
+  'components/app/onboarding/heart-view.tsx': {
     surface: 'desktop',
-    name: 'The first visit after joining',
+    name: 'The Heart Behind Lelanea, the second screen after joining',
     href: null,
-    note: 'Shown to each person once.',
-    documents: ['the_initiation', ...ONBOARDING_READS],
+    note: 'Opened from it, under the name that page gives it. Its own title is not shown there.',
+    documents: [...ONBOARDING_READS, 'disclaimer', 'terms_of_use'],
+  },
+  'components/app/onboarding/invitation-view.tsx': {
+    surface: 'desktop',
+    name: 'The Invitation, the first screen after joining',
+    href: null,
+    note: 'Opened from a link on it. Lelañea’s narration reads these words, so changing them leaves the recording saying the old ones.',
+    documents: ['the_initiation'],
   },
   'app/(public)/lelanea/page.tsx': {
     surface: 'desktop',
@@ -77,6 +84,7 @@ export const PLACES_BY_FILE: Readonly<Record<string, PlaceEntry>> = {
     surface: 'desktop',
     name: 'Its own page for members, opened from the resources drawer',
     href: `${READ_PATH_PREFIX}/[id]`,
+    note: 'Under its card’s title on The Heart Behind Lelanea, not its own.',
     documents: ONBOARDING_READS,
   },
   'app/(gate)/app/begin/page.tsx': {
@@ -110,7 +118,7 @@ export function documentPlaces(id: string): DocumentPlace[] {
       href: href?.replace('[id]', id) ?? null,
     }));
   const borrowed = BORROWING_PAGES.filter((page) =>
-    page.borrows.some((borrow) => borrow.document === id)
+    page.borrows.some((borrow) => borrow.document === id && !borrow.whole)
   ).map((page) => ({
     surface: page.surface,
     name: page.name,

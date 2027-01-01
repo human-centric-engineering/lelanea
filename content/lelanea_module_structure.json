@@ -20,7 +20,7 @@
   "tiers": [
     {
       "id": "onboarding",
-      "label": "Onboarding",
+      "label": "Self-Inquiry",
       "order": 0,
       "modules": ["module_00_onboarding"],
       "intent": "Welcome, orientation, consent, and the first meeting with the guide."
@@ -79,7 +79,7 @@
       "id": "module_00_onboarding",
       "number": 0,
       "displayNumber": "00",
-      "title": "Onboarding",
+      "title": "Self-Inquiry",
       "tier": "onboarding",
       "contentRef": ["lelanea_foundational_documents.json", "onboarding_discovery_questions.json"],
       "phases": [

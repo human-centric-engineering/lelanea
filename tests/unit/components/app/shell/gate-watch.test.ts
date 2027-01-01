@@ -9,7 +9,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
-import { gateLocationFrom, watchForGate } from '@/components/app/shell/gate-watch';
+import { STAYED_AFTER_MS, gateLocationFrom, watchForGate } from '@/components/app/shell/gate-watch';
+import { DRAFT_ROUTE } from '@/components/app/onboarding/use-reflection';
 import { GATE_REQUIRED } from '@/lib/app/gateway/gate-codes';
 
 const ORIGIN = 'http://localhost:3000';
@@ -38,6 +39,27 @@ function harness(response: () => Response) {
   const restore = watchForGate(target, navigate, ORIGIN);
   return { target, navigate, restore };
 }
+
+it('leaves someone who is writing where they are when the save behind them is refused (t-208)', async () => {
+  const { target, navigate } = harness(GATED_403);
+  const response = await target.fetch(DRAFT_ROUTE, { method: 'PUT' });
+  expect(response.status).toBe(403);
+  expect(navigate).not.toHaveBeenCalled();
+  await target.fetch('/api/v1/app/onboarding/discovery', { method: 'POST' });
+  expect(navigate).toHaveBeenCalledOnce();
+});
+
+it('can bring someone to the gate again when they chose to stay with their words', async () => {
+  vi.useFakeTimers();
+  const { target, navigate } = harness(GATED_403);
+  await target.fetch('/api/v1/app/x');
+  await target.fetch('/api/v1/app/x');
+  expect(navigate).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(STAYED_AFTER_MS);
+  await target.fetch('/api/v1/app/x');
+  expect(navigate).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
 
 describe('gateLocationFrom', () => {
   it('reads the location from an app route refusal', async () => {

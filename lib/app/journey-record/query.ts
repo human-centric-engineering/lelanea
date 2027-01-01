@@ -23,6 +23,7 @@
 
 import { z } from 'zod';
 
+import { fallbackModuleName } from '@/lib/app/modules/definitions';
 import {
   JOURNEY_ENTRY_KINDS,
   JOURNEY_OUTCOME_KINDS,
@@ -112,7 +113,7 @@ function searchableText(entry: JourneyEntry): string {
       entry.summary ?? '',
       entry.body,
       ...entry.outcomes.map((outcome) => outcome.text),
-      ...entry.modules.map((slug) => slug.replace(/[_-]/g, ' ')),
+      ...entry.modules.map((slug) => fallbackModuleName(slug.replaceAll('_', '-'))),
     ].join('\n')
   );
 }

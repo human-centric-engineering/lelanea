@@ -235,13 +235,16 @@
 > Code markers are `LELANEA`. Existing databases were moved by
 > `20261119100000_app_name_lelanea`.
 >
-> ### Resources are videos, audio and articles — never "films" or "readings"
+> ### Resources are videos, audio and articles — never "films"
 >
 > In every string, comment, test name, doc, prompt and tool description. The
 > stored kinds are `video`, `audio` and `article` (`RESOURCE_KINDS`,
 > `lib/app/content/resource-view.ts`).
 > `tests/unit/lib/app/resource-vocabulary.test.ts` (always-run) fails the build
 > if the old words come back; never loosen it to make a change pass.
+> **"Readings" is allowed in a sentence** (owner ruling, 31 Dec 2026): the Heart
+> page says "These readings are always available to you in Resources." A stored
+> kind is never called that.
 >
 > ### A change existing databases need ships as a migration
 >

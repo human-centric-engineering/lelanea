@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PageFrame, previewUrl } from '@/components/app/admin/pages/page-frame';
 import { PagesList } from '@/components/app/admin/pages/pages-list';
-import { APP_SCREENS, PAGE_DEFINITIONS } from '@/lib/app/content/page-definitions';
+import { APP_SCREENS, PAGE_DEFINITIONS, pageDefinition } from '@/lib/app/content/page-definitions';
 
 let fetchMock: ReturnType<typeof vi.fn<(url: string) => Promise<Response>>>;
 
@@ -44,7 +44,13 @@ describe('PagesList', () => {
       within(web)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'))
-    ).toEqual(['/admin/app/pages/home', '/admin/app/pages/data']);
+    ).toEqual([
+      '/admin/app/pages/home',
+      '/admin/app/pages/data',
+      '/admin/app/pages/invitation',
+      '/admin/app/pages/heart',
+      '/admin/app/pages/self_inquiry',
+    ]);
     expect(within(web).getByText('Draft')).toBeInTheDocument();
     expect(within(web).getByText(/by admin@example\.com/)).toBeInTheDocument();
     const app = screen.getByRole('region', { name: 'App' });
@@ -87,6 +93,10 @@ describe('PagesList, come back to', () => {
 describe('PageFrame', () => {
   it('asks for a web page at its own address, and an email from the admin API', () => {
     expect(previewUrl({ id: 'data', path: '/data' })).toBe('/data?words=draft');
+    // A stage of the introduction has no public address, and one for the editor.
+    expect(previewUrl(pageDefinition('invitation')!)).toBe(
+      '/app/introduction/invitation?words=draft'
+    );
     expect(previewUrl({ id: 'welcome_email' })).toBe(
       '/api/v1/admin/app/pages/welcome_email/preview'
     );

@@ -7,7 +7,9 @@ import { getServerSession } from '@/lib/auth/utils';
 import { getJourneyRecord } from '@/lib/app/journey-record/record';
 import { journeyRecordQuerySchema, type JourneyRecordQuery } from '@/lib/app/journey-record/query';
 import { getJourneyMap } from '@/lib/app/journey/map';
+import { ONBOARDING_NODE_KEY } from '@/lib/app/journey/map-definition';
 import { moduleLabel, whatIsNext } from '@/lib/app/journey/next';
+import { moduleNameFor } from '@/lib/app/modules/name';
 import { logger } from '@/lib/logging';
 
 /**
@@ -84,9 +86,11 @@ export default async function JourneyPage({
       return null;
     }),
   ]);
-  const moduleLabels = Object.fromEntries(
-    (map?.modules ?? []).map((module) => [module.slug, moduleLabel(module)])
-  );
+  // The one slug whose words a member should not read has its name either way.
+  const moduleLabels = {
+    [ONBOARDING_NODE_KEY]: moduleNameFor(ONBOARDING_NODE_KEY),
+    ...Object.fromEntries((map?.modules ?? []).map((module) => [module.slug, moduleLabel(module)])),
+  };
 
   return (
     <View column eyebrow="your journey" title="Where you have been" lede={JOURNEY_LEDE}>

@@ -1,28 +1,40 @@
 # Onboarding: the first-run sequence
 
+**Members meet it as "Self-Inquiry"** (t-207): the module, its stage on the map,
+the questions and the emails never say "Onboarding", and neither does the AI. The
+code keeps `onboarding` for the slug, the seat, the routes and these docs. See
+[the name](#the-name-self-inquiry-t-207).
+
 Description §3.9: the app welcomes, orients, gates and listens, then hands the
 person into the journey. §15 builds it one piece at a time, and this doc grows
 with it. What exists so far:
 
-| Piece                                 | Where                                                                            | Task  |
-| ------------------------------------- | -------------------------------------------------------------------------------- | ----- |
-| The discovery questions as data slots | `lib/app/onboarding/discovery-slots.ts`                                          | t-101 |
-| The names those slots use             | `lib/app/onboarding/discovery-slot-names.ts`                                     | t-101 |
-| The Core Set switch                   | `lib/app/onboarding/discovery-config.ts`                                         | t-101 |
-| Weights                               | the questions editor, `/admin/app/content`                                       | t-101 |
-| The journey, started at the gate      | `lib/app/journey/start.ts`                                                       | t-102 |
-| The Onboarding module, `active`       | migration + seed `021-activate-onboarding`                                       | t-102 |
-| The Initiation, then the reads        | `components/app/onboarding/first-run*.tsx`                                       | t-103 |
-| What has been shown, per person       | `lib/app/onboarding/first-run*.ts`                                               | t-103 |
-| The reads in the shell                | `app/(lelanea)/app/read/[id]/page.tsx`                                           | t-103 |
-| The questions, asked and resumable    | `components/app/onboarding/discovery*.tsx`                                       | t-104 |
-| Answers, skips, where a person is     | `lib/app/onboarding/discovery*.ts`                                               | t-104 |
-| The write route                       | `app/api/v1/app/onboarding/discovery`                                            | t-104 |
-| The answers in the conversation       | `lib/app/onboarding/answers-context.ts`                                          | t-105 |
-| Begin the journey: into Values        | `lib/app/onboarding/hand-off.ts`                                                 | t-106 |
-| The step, and its route               | `components/app/onboarding/begin-journey.tsx`, `app/api/v1/app/onboarding/begin` | t-106 |
-| The Values module, `active`           | migration + seed `022-activate-values`                                           | t-106 |
-| The AI opens the first conversation   | `lib/app/conversation/opening.ts`, `app/api/v1/app/conversation/opening`         | t-122 |
+| Piece                                 | Where                                                                               | Task  |
+| ------------------------------------- | ----------------------------------------------------------------------------------- | ----- |
+| The discovery questions as data slots | `lib/app/onboarding/discovery-slots.ts`                                             | t-101 |
+| The names those slots use             | `lib/app/onboarding/discovery-slot-names.ts`                                        | t-101 |
+| The Core Set switch                   | `lib/app/onboarding/discovery-config.ts`                                            | t-101 |
+| Weights                               | the questions editor, `/admin/app/content`                                          | t-101 |
+| The journey, started at the gate      | `lib/app/journey/start.ts`                                                          | t-102 |
+| The Onboarding module, `active`       | migration + seed `021-activate-onboarding`                                          | t-102 |
+| The stages in order, over the shell   | `components/app/onboarding/first-run*.tsx`                                          | t-103 |
+| Stage 1: the Invitation               | `components/app/onboarding/invitation*.tsx`                                         | t-205 |
+| Stage 2: the Heart Behind Lelanea     | `components/app/onboarding/heart*.tsx`, `reading-view.tsx`, `use-open-piece.ts`     | t-206 |
+| What the four pieces are called       | `lib/app/onboarding/heart.ts`, `app/api/v1/app/onboarding/reads`                    | t-206 |
+| What the three stages share           | `components/app/onboarding/stage.tsx`, `lib/app/onboarding/stages.ts`               | t-205 |
+| The narration and its player          | `lib/app/onboarding/narration.ts`, `components/app/onboarding/narration-player.tsx` | t-205 |
+| What has been shown, per person       | `lib/app/onboarding/first-run*.ts`                                                  | t-103 |
+| The reads in the shell                | `app/(lelanea)/app/read/[id]/page.tsx`                                              | t-103 |
+| The questions, asked and resumable    | `components/app/onboarding/discovery*.tsx`                                          | t-104 |
+| Stage 3: Self-Inquiry, its parts      | `components/app/onboarding/self-inquiry*.tsx`, `use-reflection.ts`                  | t-207 |
+| Unfinished reflections                | `lib/app/onboarding/reflection-draft-store.ts`, `…/discovery/draft`                 | t-208 |
+| Answers, skips, where a person is     | `lib/app/onboarding/discovery*.ts`                                                  | t-104 |
+| The write route                       | `app/api/v1/app/onboarding/discovery`                                               | t-104 |
+| The answers in the conversation       | `lib/app/onboarding/answers-context.ts`                                             | t-105 |
+| Begin the journey: into Values        | `lib/app/onboarding/hand-off.ts`                                                    | t-106 |
+| The step, and its route               | `components/app/onboarding/begin-journey.tsx`, `app/api/v1/app/onboarding/begin`    | t-106 |
+| The Values module, `active`           | migration + seed `022-activate-values`                                              | t-106 |
+| The AI opens the first conversation   | `lib/app/conversation/opening.ts`, `app/api/v1/app/conversation/opening`            | t-122 |
 
 ## The journey starts when the gate passes
 
@@ -38,24 +50,24 @@ content lands (Values, now active with t-106: see below). The migration
 the seed unit `021-activate-onboarding` moves a fresh one, each only from
 `draft`. From then on status is the operator's, at Framework → Modules.
 
-## The first run: welcome, then the reads (t-103)
+## The first run: the Invitation, then the Heart page (t-103)
 
-On `/app`, a person who has not been through it meets the Initiation, read
-with their first name, and then each read in turn: the heart behind Lelanea,
-the mission, the creator, the lineage. Each read is offered, and can be read
-there or skipped. It covers the conversation until the last beat is behind
-them, then hands on to the discovery questions (below).
+On `/app`, a person who has not been through it meets the Invitation, welcomed by
+first name, and then one page with the four pieces behind Lelanea (both below).
+It covers the conversation until both are behind them, then hands on to the
+discovery questions (below).
 
 - **The name** goes through `firstNameFrom` (`lib/app/onboarding/first-name.ts`),
   the rule the welcome email shares: a blank name, or the platform's `'User'`
   stand-in, is no name, and `applyFirstName` closes the sentence over the gap.
 - **Each beat is recorded once**, on the onboarding node, through Daybreak's
-  `recordNodeProgress`: `initiation_shown_at`, and `read_offered_at:<id>` per
-  read. One flat key per beat, because the merge is shallow. A beat is recorded
-  when the person **moves past it** (Continue, or Not now), not when it
-  appears, and the client posts it to `POST /api/v1/app/onboarding/first-run`
-  without waiting. `GET` on the same route answers what is recorded and what
-  is still to come.
+  `recordNodeProgress`: `initiation_shown_at` and `heart_shown_at`. One flat key
+  per beat, because the merge is shallow. A beat is recorded when the person
+  **moves past it** by pressing the stage's button, not when it appears or when
+  a piece is opened. The client posts it to
+  `POST /api/v1/app/onboarding/first-run` without waiting, with `keepalive` so a
+  reload straight after the click does not cancel it. `GET` on the same route
+  answers what is recorded and what is still to come.
 - **A reload resumes.** The page reads the ledger on every render and renders
   only what is still pending. A ledger that cannot be read renders nothing
   rather than welcoming someone again.
@@ -63,15 +75,209 @@ them, then hands on to the discovery questions (below).
   recorded and is replayed once. The shell layout's `ensureJourneyStarted`
   backstop starts the journey on the next entry. The route never starts one
   itself: that belongs to passing the gate.
-- **Offered once, then kept.** Owner ruling at claim: a read is not pushed
-  again. The resources drawer lists every read permanently under "about
-  lelanea", and each opens in the workspace at `/app/read/<id>`, as does an
-  article that names one of them.
+- **Shown once, then kept.** Owner ruling at claim: a piece is not pushed again.
+  The resources drawer lists all four permanently under "about lelanea", and each
+  opens in the workspace at `/app/read/<id>`, as does an article that names one.
 - **Existing accounts** had nothing recorded before this, so each sees the
   first run once on its next visit to `/app`.
 - **The cookie banner** is fixed over the bottom of the page. The first run
   pads itself clear of it with `useConsentBannerClearance`, as the gate does
   (t-117).
+
+## Stage 1: the Invitation (t-205)
+
+The introduction has three stages (`INTRODUCTION_STAGES`): the Invitation, the
+Heart Behind Lelanea (below) and Self-Inquiry (t-207). The Invitation is the
+first beat, still recorded as `initiation_shown_at`.
+
+- **The screen's words are a page's**, `invitation`, edited at
+  `/admin/app/pages` ([`content.md`](./content.md#a-screen-with-no-address)).
+- **The welcome statement is the document** `the_initiation`, read from the
+  database and opened on the same screen. Its title is never shown: the screen
+  has its own heading, and a fresh install still holds the old title.
+- **The narration is `public/audio/the-invitation.mp3`**, Lelañea reading that
+  statement. Editing the statement does not change the recording. A new
+  recording takes the file, and `seconds` in `narration.ts`, which a test reads
+  out of the file.
+- **Nothing is downloaded before play**, so the line cannot be moved until then.
+  Seeking needs the server to answer `Range` requests with a 206.
+- **The progress is a plain line.** Bars would look like a measurement of the
+  sound.
+- **Opening the statement leaves the narration playing**, so it can be followed.
+  Moving on stops it.
+- **If the file fails**, the player says so and points at the statement. Its play
+  button stays, and tries again from where it stopped.
+- **The button works at once.** Nobody has to listen or read first.
+
+## What the stages share
+
+In `stage.tsx`:
+
+| Component     | Use                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `StageScreen` | the whole view: the shards of light, with the panel in the middle. Takes `style` for the cookie banner's room |
+| `StagePanel`  | `stage`, `wordmark` (`center` or `start`), `logo`. Draws the wordmark, the marker and the logo's place        |
+| `StageMarker` | the three bars, and "Stage 1 of 3" for a screen reader, both from `INTRODUCTION_STAGES`                       |
+| `StageButton` | the one main button: full width, fully rounded                                                                |
+
+**The logo's place is empty on purpose** (owner, 31 Dec 2026) and takes no room.
+When Lelañea's logo is ready, set `STAGE_LOGO` in `stage.tsx` and all three
+stages show it. Do not draw a stand-in.
+
+## Stage 2: the Heart Behind Lelanea (t-206)
+
+One page with four cards, each opening its piece over the page, and the
+Disclaimer and Terms as quieter links. Its words are the page `heart`.
+
+- **Who sees it.** It is behind someone who has `heart_shown_at`, or who has all
+  four of the keys the old steps wrote (`read_offered_at:<id>`). Until t-206 the
+  pieces were offered one after another, each recorded under its own key.
+  Someone with none or some of those keys sees the page once. Nothing writes the
+  old keys now, and nothing removes them (`progressFromLedger`).
+- **The button works with nothing opened**, and nothing marks what was read.
+- **Nothing here asks for agreement.** That is the gate's, before the
+  introduction.
+- **The open piece is in the address**, `/app#the_mission`
+  (`use-open-piece.ts`). Opening one adds a history entry, so Back closes it,
+  Forward opens it again and a reload finds it open. After `#` rather than in a
+  query, which Next's router takes as another page. The button and Escape go
+  back too, so no entry is left behind. If the address was opened with a piece in
+  it there is nothing of ours to go back to, and the `#` is dropped instead.
+- **Closing puts focus on the card that opened it, without scrolling.** After a
+  reload the page is at its top, so there it does scroll to the card.
+- **The view covers the window at every width**, over the shell and the cookie
+  banner, which could not be pressed behind it anyway.
+
+**One piece has one name inside the app: its card's title.** The first card is
+The Intention, though its document is titled The Heart Behind Lelanea, which is
+the page's own name. The reading view, the resources drawer
+(`GET /api/v1/app/onboarding/reads`) and `/app/read/<id>` all read it from the
+page's words through `lib/app/onboarding/heart.ts`, so an admin's edit reaches
+all of them. The public site and the public documents API keep the document's own
+title. An article in the resource library that names one of these documents keeps
+the title an admin typed for it.
+
+## Stage 3: the Beginning of Self-Inquiry (t-207)
+
+The discovery questions, on the stage's panel at `/app`. The same question, without
+the panel, is in the module's own area. `discovery.tsx` decides which question is
+asked and what saving does; `self-inquiry.tsx` draws it.
+
+- **The screen's words are a page's**, `self_inquiry`. The questions and the
+  preamble are Lelañea's and are edited with the questions, which the page editor
+  says when they are clicked.
+- **The headings and the preamble show once**, before the first question.
+- **The place in the set** ("3 of 30") is worked out by `placeInSet` from the set
+  being asked. It is not the question's number, which keeps its gaps under the
+  Core Set, and it says nothing about how many are answered.
+- **Back** opens the question before with its saved answer. Saving there, or "Go to
+  where I left off", returns to the first question still ahead. An answered question
+  is changed, never skipped.
+- **Text typed and not finished** is kept on the server as it is written, and is
+  there on a return, on any device, with a line saying it is not finished. See
+  [Unfinished reflections](#unfinished-reflections-t-208).
+- **Save and return later** keeps the words unfinished, on this question and any
+  other, then leaves. They do not become an answer: the question is the one offered
+  on the return. Until the server has them the person stays, and is told which
+  question's words are not kept.
+- **Save and continue** makes them the answer. The box takes no more words while
+  that is on its way.
+- **A question's shape is hers.** A long one is set smaller, and a line break in
+  the question, its hint or the preamble is kept.
+
+### Unfinished reflections (t-208)
+
+What is in the box is saved a moment after typing pauses, to `app_discovery_draft`:
+one row per person and question, replaced in place (owner's ruling, 31 Dec 2026). A
+slot value would not do, because every save would be a permanent version that the AI
+reads.
+
+**A draft is not an answer.** It does not move the place on, count as answered, or
+mark the first sitting started. The AI, the notes, the memory index and the admin
+never read it: only `lib/app/onboarding/reflection-draft-store.ts` touches the
+table, and its test lists the only files that may import it. The words are never
+logged.
+
+| When                                                   | What happens                                                                                                                                             |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typing pauses                                          | Saved after a second, at most every four seconds, and at least every ten however steadily someone writes. 15 a minute at most, of the 100 the app allows |
+| The page closes or is hidden                           | What is left is sent at once in a request the browser finishes afterwards (`keepalive`). The save after a pause is the one relied on                     |
+| A save fails                                           | The screen says so and it is tried again, less and less often, down to every 30 seconds. The browser asks before the page closes                         |
+| The answer is saved                                    | The draft it finished is removed, just after (below)                                                                                                     |
+| All the words are deleted, or typed back to the answer | The row is removed                                                                                                                                       |
+| Another device has saved since                         | Nothing is written over. Both versions are shown, and the person chooses                                                                                 |
+| The question leaves the set                            | The row stays, unread, and is there if the question returns. It is in the person's export, and goes with the account                                     |
+| A yes-or-no question becomes a plain one               | The words stay and the choice is dropped                                                                                                                 |
+| A plain question becomes a yes-or-no one               | The words stay, and show once yes or no is chosen                                                                                                        |
+| The answer is removed in Lelanea's notes               | An unfinished change to it goes too, in the same transaction: it is mostly the same words                                                                |
+| Someone signs out                                      | What is typed is saved first, waiting three seconds at most                                                                                              |
+| The account is deleted                                 | The foreign key cascades                                                                                                                                 |
+
+- **What a save names.** Each save makes a mark (`savedAs`) and names every mark it
+  may be writing over: the last one known to be kept and any sent since. So the save
+  made as a tab closes is not refused because of the one just before it. Any other
+  mark in the row is another device's.
+- **Not in the answer's transaction.** Daybreak's `appendSlotValue` opens its own and
+  takes no other, so the draft is removed after the answer is saved. A failure
+  between the two leaves a draft that says what the answer says: it is not shown,
+  the next read removes it, and a new save writes over it.
+- **Size.** Browsers finish at most 64 KiB of such requests for a page that has gone.
+  A reflection at the limit of 10,000 characters fits in any script. Words that did
+  not fit would go as an ordinary request, which the browser may drop, so what could
+  be lost is what was typed since the last pause.
+- **One copy in the browser.** `use-reflection.ts` holds what is in each box, by
+  person and question, outside React: a skipped question still has a save to make,
+  and a Back navigation can bring older server props. The server's copy fills a box
+  first, and after that only when it is newer and nothing here is waiting.
+- **A reload just after typing.** The new page is drawn before the last save of the
+  old one lands, so the browser reads the drafts once more after loading.
+- **New terms while someone is writing.** The save is refused, but does not take them
+  to the gate as other refusals do (`gate-watch.tsx`): they would lose what it could
+  not keep. The screen offers the terms in a new tab, and the words save once they
+  are agreed to.
+- **A save the server will never take** (the question has left the set, someone else
+  is signed in) is not tried again, and the screen says to copy the words.
+- **A question's id with a draft is not given out again** (`retiredQuestionIds`).
+- **One person's words stay theirs.** Every save, and every answer, names whose page
+  it came from, and the route refuses it when someone else is signed in by now.
+- **The route** is `GET` and `PUT /api/v1/app/onboarding/discovery/draft`. It refuses
+  anyone signed out or before the gate, API keys, a question outside the set and
+  words over the limit. A stale save is a `409` with what is kept now.
+- **Exports.** The person's includes their drafts whole. The organisation's lists who
+  has one, on which question and when, never the words.
+
+### What it says about answers
+
+The statement is on the screen until something has been answered, wherever that
+happens, and always in the module's area. **Every claim must be true of the code.**
+Changing one of these means changing the words, in the page editor:
+
+| It says                                           | Because                                                                                                                                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lelanea, the AI, reads your answers               | `answers-context.ts` puts them in every turn. Unfinished words are not answers, and it never reads them                                                                         |
+| Kept until you remove them or delete your account | no job deletes a slot value; `deleteNote` (`lib/app/slots/delete-note.ts`) wipes every version, and any unfinished change; the foreign key cascades on erasure                  |
+| You can change one, and earlier versions are kept | `answerDiscoveryQuestion` appends a version and never overwrites                                                                                                                |
+| An administrator can reveal them, on record       | the slot browser masks `sensitive` values, and revealing writes `framework.slot_values.reveal` to the audit log                                                                 |
+| Unfinished words are saved, and only you see them | `app_discovery_draft`: the draft route serves only its owner, no admin screen reads it, and the organisation's export leaves the words out                                      |
+| Conversations are private unless you share them   | an admin opens a member's conversation only through an active share, on record (`conversation-access.ts`). **Not yet true of Analytics**, which quotes unshared messages: t-209 |
+| Lelanea may quote answers; a provider processes   | answers are in every turn's context, and the turn goes to the model's provider                                                                                                  |
+
+## The name: Self-Inquiry (t-207)
+
+- **The module's row owns it**, and the stage's label is its own row, both edited in
+  the admin. `20270101120000_app_self_inquiry_name` moved each only where it still
+  said "Onboarding".
+- **A sentence that names the module uses `moduleNameFor(slug)`**
+  (`lib/app/modules/name.ts`): the row's name, or `fallbackModuleName` when it could
+  not be read, which knows this one slug does not spell its name.
+- **The AI is told** to say the module's name and never the key, on every seat of
+  the voice agent (`questionsNameNote` in `lib/app/voice/context-contributor.ts`),
+  because the journey tools return map keys.
+- **The address stays `/app/modules/onboarding`.** It is the slug that journeys,
+  answers, the map and the journey filter are keyed by, and the shell reads the open
+  module out of it, so a second address would need translating in each of those.
+- `tests/unit/components/app/member-words.test.ts` fails on the old word in any
+  string a member could be shown.
 
 ## The discovery questions: asked, then offered, and always in Onboarding (t-104)
 
@@ -79,10 +285,9 @@ The source asks that the questions not be rushed (`pacing.rushDiscouraged`,
 `allowPartialCompletion`), so they are answered over as many sittings as the
 person wants. Owner ruling, 30 Sept 2026, on where they live:
 
-- **The first sitting is on `/app`**, straight after the last read: the
-  preamble, a line saying they can break away any time and come back through
-  Onboarding on the map, then each question in turn. **Leave for now** hands
-  back the conversation.
+- **The first sitting is on `/app`**, straight after the Heart page: the
+  headings and the preamble, then each question in turn. **Save and return
+  later** hands back the conversation.
 - **A return to `/app` offers the next question; it does not ask it.** A
   card shows the question with **Answer it** and **Not now**. Not now leaves
   the conversation until the app is next loaded (a reload, or a new visit),
@@ -99,7 +304,7 @@ person wants. Owner ruling, 30 Sept 2026, on where they live:
   Skipped questions wait in Onboarding's area; they are not pushed again.
 - **When the set does not allow partial completion**
   (`pacing.allowPartialCompletion` off in the admin's Questions panel), there
-  is no Skip, no Leave and no break-away line, and the route refuses a skip
+  is no Skip and no way to leave, and the route refuses a skip
   or a leave. A return to `/app` asks the next question again rather than
   offering it, without the preamble.
 - **The answer box** has a `<FieldHelp>`: there is no right length or right
@@ -112,7 +317,7 @@ person wants. Owner ruling, 30 Sept 2026, on where they live:
   accepted. The first-run route needs no such check: it writes only on a
   journey, and only passing the gate starts one.
 
-**How it is held.** Nothing lives only in the browser. The surface keeps
+**How it is held.** Nothing lives only in the browser, but for the moment before a pause. The surface keeps
 what it saved on the page, so a Back navigation that restores older server
 props does not ask again, but an answer it saved is laid over the server's
 only while it is the newer slot version: one revised since on another device
@@ -147,7 +352,8 @@ caller's current set, an empty answer (skip it instead), an answer over
 `MAX_ANSWER_LENGTH`, a missing branch on a branching question, and a branch on
 one that does not branch, and a skip or leave when the set does not allow
 partial completion. An answer's response carries the slot `version` that now
-holds it. `GET` answers the caller's whole state. Answers are never logged.
+holds it. `GET` answers the caller's whole state, but not what is unfinished, which
+has its own route. Answers are never logged.
 
 **A skip or leave with no journey yet** answers `recorded: false`. The shell's
 `ensureJourneyStarted` starts the journey on the next entry, and the skipped
@@ -482,6 +688,8 @@ collection. The next question save, import or boot repairs either.
 
 ## Anti-patterns
 
+- **Reading an unfinished reflection anywhere but the person's own screen.** They
+  have not said it yet. Not the AI, not a count for an admin, not a reminder.
 - **Letting a client say what the opening says.** Its words are the
   server's; the route reads no body.
 

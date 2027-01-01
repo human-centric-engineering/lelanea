@@ -1,7 +1,7 @@
 {
   "provenance": {
     "status": "mixed",
-    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build. The App screens’ words were drafted by the build, reusing the strapline and what the website already says in the same places."
+    "note": "The headline, introduction, quote, card texts and both email messages are Lelañea’s own words, cut from content/lelanea_foundational_documents.json as the pages first showed them, except the welcome email’s greeting, which is the welcome statement as rewritten on 9 December 2026. The titles, the data page and the lines about what happens next were drafted by the build. The App screens’ words were drafted by the build, reusing the strapline and what the website already says in the same places. The Invitation’s words follow her layout of December 2026; its line for when the audio will not play, and the one that closes the statement, were drafted by the build. The Heart page’s words follow her layout of December 2026; the names of its Disclaimer and Terms links, and of the button that closes a piece, were drafted by the build."
   },
   "pages": [
     {
@@ -33,6 +33,61 @@
         "promise3_title": "Export a full copy",
         "promise3_body": "A readable file containing everything held about you, available whether or not you have an active subscription.",
         "search_description": "An honest account of what Lelanea is, what it is not, and how your words are handled."
+      }
+    },
+    {
+      "id": "invitation",
+      "words": {
+        "headline": "The Invitation",
+        "welcome": "Welcome, {{first_name}}",
+        "intro": "Something within you has called you to this moment.",
+        "player_title": "A personal welcome",
+        "narrator": "Narrated by Lelañea",
+        "read_instead": "Prefer to read? View the welcome statement",
+        "close_statement": "Close the welcome statement",
+        "player_failed": "The audio could not be played. Press play to try again, or read the welcome statement below.",
+        "button": "Begin your exploration",
+        "pace": "Move at your own pace."
+      }
+    },
+    {
+      "id": "heart",
+      "words": {
+        "eyebrow": "The Foundations",
+        "headline": "The Heart Behind Lelanea",
+        "tagline": "Every creation begins with an intention.",
+        "intro": "Explore the philosophy, people, and wisdom that have shaped this experience.",
+        "intention_title": "The Intention",
+        "intention_line": "The understanding from which Lelanea emerged.",
+        "mission_title": "The Mission",
+        "mission_line": "What we aspire to cultivate.",
+        "guide_title": "Meet Your Guide",
+        "guide_line": "The experiences and work behind Lelanea.",
+        "lineage_title": "The Lineage of Lelanea",
+        "lineage_line": "The wisdom that informs our exploration.",
+        "disclaimer_link": "Disclaimer",
+        "terms_link": "Terms of use",
+        "button": "Begin your self-exploration",
+        "resources_note": "These readings are always available to you in Resources.",
+        "close_piece": "Back"
+      }
+    },
+    {
+      "id": "self_inquiry",
+      "words": {
+        "eyebrow": "Turning our attention inward",
+        "headline": "The Beginning of Self-Inquiry",
+        "opening_question": "Where are you in your understanding of yourself?",
+        "return_note": "You can return to your reflections at any time.",
+        "privacy": "Lelanea, the AI you talk with here, reads your answers so that it can speak with you about them. They are kept until you remove them or delete your account.\n\nWhat you write is saved as you go. Until you save it as your answer, only you can see it, and Lelanea does not read it. You can change an answer at any time, and the earlier versions are kept with it. An administrator can reveal your answers, and a record is made each time.\n\nYour conversations with Lelanea are private unless you choose to share them. Lelanea may quote your answers when you talk together, and an AI provider processes what is said.",
+        "section_name": "Self-inquiry",
+        "reflection_label": "Your reflection",
+        "placeholder": "Begin wherever you are…",
+        "no_length": "There is no required length.",
+        "button": "Save and continue",
+        "return_later": "Save and return later",
+        "back": "Back",
+        "skip": "Skip for now"
       }
     },
     {

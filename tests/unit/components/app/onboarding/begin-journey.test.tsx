@@ -35,22 +35,22 @@ beforeEach(() => {
 
 describe('BeginJourney', () => {
   it('says skipped questions are waiting, and where, when there are some', () => {
-    render(<BeginJourney waiting moduleName="Onboarding" />);
+    render(<BeginJourney waiting moduleName="Self-Inquiry" />);
 
     expect(screen.getByRole('heading', { name: BEGIN_JOURNEY_COPY.heading })).toBeInTheDocument();
-    expect(screen.getByText(BEGIN_JOURNEY_COPY.waiting('Onboarding'))).toBeInTheDocument();
-    expect(screen.queryByText(BEGIN_JOURNEY_COPY.revisable('Onboarding'))).toBeNull();
+    expect(screen.getByText(BEGIN_JOURNEY_COPY.waiting('Self-Inquiry'))).toBeInTheDocument();
+    expect(screen.queryByText(BEGIN_JOURNEY_COPY.revisable('Self-Inquiry'))).toBeNull();
   });
 
   it('says the answers can be changed later when nothing was skipped', () => {
-    render(<BeginJourney waiting={false} moduleName="Onboarding" />);
+    render(<BeginJourney waiting={false} moduleName="Self-Inquiry" />);
 
-    expect(screen.getByText(BEGIN_JOURNEY_COPY.revisable('Onboarding'))).toBeInTheDocument();
-    expect(screen.queryByText(BEGIN_JOURNEY_COPY.waiting('Onboarding'))).toBeNull();
+    expect(screen.getByText(BEGIN_JOURNEY_COPY.revisable('Self-Inquiry'))).toBeInTheDocument();
+    expect(screen.queryByText(BEGIN_JOURNEY_COPY.waiting('Self-Inquiry'))).toBeNull();
   });
 
   it('is honest that Values is not written yet', () => {
-    render(<BeginJourney waiting={false} moduleName="Onboarding" />);
+    render(<BeginJourney waiting={false} moduleName="Self-Inquiry" />);
     expect(screen.getByText(BEGIN_JOURNEY_COPY.values)).toBeInTheDocument();
     expect(BEGIN_JOURNEY_COPY.values).toMatch(/not written yet/);
   });
@@ -58,7 +58,7 @@ describe('BeginJourney', () => {
   it('posts, then goes where the route says, once', async () => {
     const onBegun = vi.fn();
     const user = userEvent.setup();
-    render(<BeginJourney waiting={false} moduleName="Onboarding" onBegun={onBegun} />);
+    render(<BeginJourney waiting={false} moduleName="Self-Inquiry" onBegun={onBegun} />);
 
     await user.click(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin }));
 
@@ -71,7 +71,7 @@ describe('BeginJourney', () => {
   it('says it failed and stays pressable when the post fails', async () => {
     post.mockRejectedValueOnce(new Error('409'));
     const user = userEvent.setup();
-    render(<BeginJourney waiting={false} moduleName="Onboarding" />);
+    render(<BeginJourney waiting={false} moduleName="Self-Inquiry" />);
 
     await user.click(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin }));
 
@@ -87,7 +87,7 @@ describe('BeginJourney', () => {
   it('refuses to go somewhere outside the app the response names', async () => {
     post.mockResolvedValueOnce({ outcome: 'begun', next: 'https://elsewhere.example' });
     const user = userEvent.setup();
-    render(<BeginJourney waiting={false} moduleName="Onboarding" />);
+    render(<BeginJourney waiting={false} moduleName="Self-Inquiry" />);
 
     await user.click(screen.getByRole('button', { name: BEGIN_JOURNEY_COPY.begin }));
 

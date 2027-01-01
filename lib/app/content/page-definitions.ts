@@ -54,13 +54,21 @@ export interface PageDefinition {
   when: string;
   /** Where a visitor finds it, for a web page. */
   path?: string;
+  /**
+   * For a screen no address opens, such as a stage of the introduction, which
+   * each person sees once: the address that draws it for the editor. The page
+   * there answers only an admin (`app/(stage-preview)`).
+   */
+  previewPath?: string;
   fields: readonly PageField[];
   /** Words this page shows and does not own, and which content collection edits them. */
   borrows: readonly {
     what: string;
-    collection: 'documents' | 'journey';
+    collection: 'documents' | 'journey' | 'questions';
     /** The one document it shows, by id. */
     document?: string;
+    /** It shows all of it, so the file that does is listed (`admin/readers.ts`). */
+    whole?: true;
   }[];
 }
 
@@ -85,6 +93,26 @@ const drawn = (
   label: string,
   room: number
 ): PageField => ({ ...line(key, label, room), plain: true, sketch });
+
+/**
+ * A card on the Heart page. Its title is also the piece's name everywhere else
+ * inside the app (`lib/app/onboarding/heart.ts`), so the label says so.
+ */
+const card = <Key extends string>(key: Key, label: string) =>
+  [
+    {
+      key: `${key}_title`,
+      label: `${label}: title, and the piece’s name in Resources`,
+      shape: 'line',
+      room: 40,
+      plain: true,
+    },
+    { key: `${key}_line`, label: `${label}: line`, shape: 'line', room: 80, plain: true },
+  ] as const;
+
+/** A document a page opens whole. */
+const whole = (what: string, document: string) =>
+  ({ what, collection: 'documents', document, whole: true }) as const;
 
 const SEARCH = 'Shown by search engines and when the page is shared, not on the page.';
 
@@ -143,6 +171,118 @@ export const PAGE_DEFINITIONS = [
         document: 'disclaimer',
       },
     ],
+  },
+  {
+    id: 'invitation',
+    surface: 'desktop',
+    name: 'The Invitation',
+    when: 'The first screen after joining. Each person sees it until they begin, then never again.',
+    previewPath: '/app/introduction/invitation',
+    fields: [
+      { ...line('headline', 'Headline', 40), plain: true },
+      { ...line('welcome', 'Greeting', 50), plain: true, firstName: true },
+      { ...line('intro', 'Introduction', 140), plain: true },
+      { ...line('player_title', 'Player: title', 40), plain: true },
+      { ...line('narrator', 'Player: who is reading', 40), plain: true },
+      { ...line('read_instead', 'Link that opens the statement', 60), plain: true },
+      {
+        ...line(
+          'close_statement',
+          'Link that closes the statement',
+          60,
+          'Shown in place of the link above it while the statement is open.'
+        ),
+        plain: true,
+      },
+      {
+        ...line(
+          'player_failed',
+          'When the audio will not play',
+          160,
+          'Shown in the player only when the audio cannot be played.'
+        ),
+        plain: true,
+      },
+      { ...line('button', 'Button', 32), plain: true },
+      { ...line('pace', 'Line under the button', 60), plain: true },
+    ],
+    borrows: [
+      {
+        what: 'The welcome statement',
+        collection: 'documents',
+        document: 'the_initiation',
+        whole: true,
+      },
+    ],
+  },
+  {
+    id: 'heart',
+    surface: 'desktop',
+    name: 'The Heart Behind Lelanea',
+    when: 'The second screen after joining. Each person sees it until they move on, then never again.',
+    previewPath: '/app/introduction/heart',
+    fields: [
+      { ...line('eyebrow', 'Small heading', 40), plain: true },
+      { ...line('headline', 'Headline', 50), plain: true },
+      { ...line('tagline', 'Line in italics', 90), plain: true },
+      { ...line('intro', 'Introduction', 160), plain: true },
+      ...card('intention', 'First card'),
+      ...card('mission', 'Second card'),
+      ...card('guide', 'Third card'),
+      ...card('lineage', 'Fourth card'),
+      { ...line('disclaimer_link', 'Link that opens the Disclaimer', 32), plain: true },
+      { ...line('terms_link', 'Link that opens the Terms', 32), plain: true },
+      { ...line('button', 'Button', 32), plain: true },
+      { ...line('resources_note', 'Line under the button', 100), plain: true },
+      {
+        ...line(
+          'close_piece',
+          'Button that closes a piece',
+          24,
+          'Shown at the top of a piece while it is open.'
+        ),
+        plain: true,
+      },
+    ],
+    borrows: [
+      whole('The piece the first card opens', 'the_heart_behind_lelanea'),
+      whole('The piece the second card opens', 'the_mission'),
+      whole('The piece the third card opens', 'about_the_creator'),
+      whole('The piece the fourth card opens', 'the_lineage_of_lelanea'),
+      whole('The Disclaimer', 'disclaimer'),
+      whole('The Terms of Use', 'terms_of_use'),
+    ],
+  },
+  {
+    id: 'self_inquiry',
+    surface: 'desktop',
+    name: 'The Beginning of Self-Inquiry',
+    when: 'The questions a new member answers. The headings show once, before the first question.',
+    previewPath: '/app/introduction/self_inquiry',
+    fields: [
+      { ...line('eyebrow', 'Line above the headline', 50), plain: true },
+      { ...line('headline', 'Headline', 50), plain: true },
+      { ...line('opening_question', 'Line under the headline', 100), plain: true },
+      { ...line('return_note', 'Line under the preamble', 100), plain: true },
+      text('privacy', 'How answers are kept and used', 700),
+      { ...line('section_name', 'Name beside each question', 24), plain: true },
+      { ...line('reflection_label', 'Label above the answer', 40), plain: true },
+      {
+        ...line(
+          'placeholder',
+          'Prompt inside the empty answer',
+          60,
+          'Shown faintly inside the answer box until someone types.'
+        ),
+        plain: true,
+      },
+      { ...line('no_length', 'Line under the answer', 60), plain: true },
+      { ...line('button', 'Button', 32), plain: true },
+      { ...line('return_later', 'Link that saves and leaves', 40), plain: true },
+      { ...line('back', 'Link to the question before', 32), plain: true },
+      { ...line('skip', 'Link that skips a question', 32), plain: true },
+    ],
+    borrows: [{ what: 'Lelañea’s questions and the preamble', collection: 'questions' }],
   },
   {
     id: 'welcome_email',

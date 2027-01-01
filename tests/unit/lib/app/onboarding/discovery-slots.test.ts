@@ -275,7 +275,7 @@ describe('the module that asks them declares them', () => {
 
     await registerJourneyModules();
 
-    expect(getRegisteredModule('onboarding')?.name).toBe('Onboarding');
+    expect(getRegisteredModule('onboarding')?.name).toBe('Self-Inquiry');
     expect(getRegisteredModule('onboarding')?.slotDefinitions).toHaveLength(2);
     expect(loggerMock.warn).toHaveBeenCalledWith(
       expect.stringContaining('module names could not be read'),
