@@ -637,8 +637,8 @@ onto whatever is behind them, in the `--color-mark-*` tokens: the supplied colou
 in dark, deeper ones in light. The icons and the email header keep the supplied
 dark tile, because they sit on grounds we do not choose.
 
-**The entry bloom** shows the moving torus for `ENTRY_OPENED_MS`, counted only
-while the tab is seen, on every full page load (t-132).
+**The entry bloom** shows the moving torus for `ENTRY_OPENED_MS`, counted from
+when its picture has loaded and only while the tab is seen, on every full page load (t-132).
 
 **The lotus is archived**, with its light-mode sky, in
 `components/app/deprecated/lotus/`; its README says how to show it again.

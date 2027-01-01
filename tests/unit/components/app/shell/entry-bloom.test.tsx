@@ -16,11 +16,23 @@
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stubMotion } from '@/tests/helpers/app/dot-canvas';
+
+/** Pictures load at once, unless a case says the connection is slow. */
+const connection = vi.hoisted(() => ({ slow: false }));
+vi.mock('next/image', () => ({
+  default: function Picture({ src, onLoad }: { src: string; onLoad?: () => void }) {
+    useEffect(() => {
+      if (!connection.slow) onLoad?.();
+    }, []);
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" onLoad={onLoad} />;
+  },
+}));
 
 /** How long the torus is shown before the cover starts to lift. */
 const ENTRY_OPENED_MS = 2820;
@@ -53,6 +65,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  connection.slow = false;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -176,6 +189,40 @@ describe('EntryBloom — the torus rises while it is shown', () => {
     render(<EntryBloom />);
     const rise = screen.getByTestId('entry-bloom-rise');
     expect(rise.querySelector('img[src="/torus/torus-pulse.svg"]')).not.toBeNull();
+  });
+
+  it('counts its time from when the picture arrives, on a slow connection', async () => {
+    connection.slow = true;
+    vi.useFakeTimers();
+    render(<EntryBloom />);
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    const rise = screen.getByTestId('entry-bloom-rise');
+    expect(rise.style.animationPlayState).toBe('paused');
+
+    fireEvent.load(rise.querySelector('img[src*="torus-still"]')!);
+    expect(rise.style.animationPlayState).toBe('running');
+    await act(async () => {
+      vi.advanceTimersByTime(ENTRY_OPENED_MS - 50);
+    });
+    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-100');
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
+    vi.useRealTimers();
+  });
+
+  it('lifts without the picture when it never arrives', async () => {
+    connection.slow = true;
+    vi.useFakeTimers();
+    render(<EntryBloom />);
+    await act(async () => {
+      vi.advanceTimersByTime(2550);
+    });
+    expect(screen.getByTestId('entry-bloom').className).toContain('opacity-0');
+    vi.useRealTimers();
   });
 
   it('waits for a tab opened in the background to be looked at', async () => {

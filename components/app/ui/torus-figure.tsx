@@ -13,6 +13,8 @@ export interface TorusFigureProps {
   sizes: string;
   /** Fetch it ahead of the page's other images: for one at the top of a page. */
   priority?: boolean;
+  /** Called once the picture is on the screen. */
+  onDrawn?: () => void;
   className?: string;
 }
 
@@ -35,7 +37,13 @@ const THEMES = ['light', 'dark'] as const;
  *
  * @see scripts/app/render-torus-assets.ts — where the two layers come from
  */
-export function TorusFigure({ animated = false, sizes, priority, className }: TorusFigureProps) {
+export function TorusFigure({
+  animated = false,
+  sizes,
+  priority,
+  onDrawn,
+  className,
+}: TorusFigureProps) {
   const [drawn, setDrawn] = useState(false);
   return (
     <div className={cn(styles.figure, className)} aria-hidden="true" data-testid="torus-figure">
@@ -50,7 +58,10 @@ export function TorusFigure({ animated = false, sizes, priority, className }: To
           loading="lazy"
           fetchPriority={priority ? 'high' : undefined}
           draggable={false}
-          onLoad={() => setDrawn(true)}
+          onLoad={() => {
+            setDrawn(true);
+            onDrawn?.();
+          }}
           className={styles[theme]}
         />
       ))}

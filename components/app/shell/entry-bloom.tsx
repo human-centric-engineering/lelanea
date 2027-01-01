@@ -29,6 +29,12 @@ const FADE_IN_MS = 1000;
 const DRIFT_MS = ENTRY_OPENED_MS + FADE_MS;
 
 /**
+ * The longest the cover waits for its picture on a slow connection. After this
+ * it lifts without having shown one.
+ */
+const PICTURE_WAIT_MS = 2500;
+
+/**
  * If JavaScript never arrives, CSS lifts the cover on its own this long after
  * the page loads: its time on screen, plus a beat. See `failsafe` below.
  */
@@ -95,6 +101,8 @@ function failsafeHasRun(element: HTMLElement | null): boolean {
 export function EntryBloom() {
   const [phase, setPhase] = useState<'showing' | 'leaving' | 'done'>('showing');
   const [hydrated, setHydrated] = useState(false);
+  // Whether the torus has loaded: its time on screen is counted from then.
+  const [drawn, setDrawn] = useState(false);
   const reduced = useReducedMotion();
   // Whether the tab is seen: the rise is held while it is not.
   const [seen, setSeen] = useState(true);
@@ -135,13 +143,13 @@ export function EntryBloom() {
       reduced || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     const cancel = seenTimeout(
       () => setPhase((now) => (now === 'showing' ? 'leaving' : now)),
-      still ? 0 : ENTRY_OPENED_MS
+      still ? 0 : drawn ? ENTRY_OPENED_MS : PICTURE_WAIT_MS
     );
     return () => {
       cancel();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [hydrated, phase, reduced]);
+  }, [hydrated, phase, reduced, drawn]);
 
   useEffect(() => {
     if (phase !== 'leaving') return;
@@ -215,16 +223,21 @@ export function EntryBloom() {
         className={cn('w-[min(92vw,760px,94dvh)]', styles.rise)}
         style={{
           animationDuration: `${FADE_IN_MS}ms, ${DRIFT_MS}ms`,
-          // Held until JavaScript is alive, which is when the cover's
-          // clock starts: run from the first paint, a slow page finished the rise
-          // before anyone saw it. Until then the figure is not yet shown
+          // Held until JavaScript is alive and the picture has loaded, which is
+          // when the cover's clock starts: run from the first paint, a slow page
+          // finished the rise before anyone saw it. Until then the figure is not yet shown
           // (the fade-in's start state) over the plain cover.
           // And held while the tab is not seen, as that clock is.
-          animationPlayState: hydrated && seen ? 'running' : 'paused',
+          animationPlayState: hydrated && seen && drawn ? 'running' : 'paused',
         }}
         data-testid="entry-bloom-rise"
       >
-        <TorusFigure animated priority sizes="(max-width: 826px) 92vw, 760px" />
+        <TorusFigure
+          animated
+          priority
+          sizes="(max-width: 826px) 92vw, 760px"
+          onDrawn={() => setDrawn(true)}
+        />
       </div>
     </div>
   );
