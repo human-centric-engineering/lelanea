@@ -99,7 +99,7 @@ describe('components/app — colour comes from tokens, never from a literal', ()
     // nothing is `true`.
     const files = sourceFiles();
     expect(files.length).toBeGreaterThanOrEqual(8);
-    expect(files).toContain('ui/lotus.tsx');
+    expect(files).toContain('deprecated/lotus/lotus.tsx');
     expect(files).toContain('ui/button.tsx');
     // The shell is the reason this scan went recursive; if it ever stops being
     // found, the widening has silently come undone and the kit alone would keep

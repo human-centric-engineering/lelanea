@@ -6,7 +6,7 @@ import { CreatorLinks } from '@/components/app/site/channels';
 import { PageGuide } from '@/components/app/site/page-guide';
 import { Ripples } from '@/components/app/site/ripples';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
-import { LotusMark } from '@/components/app/ui/lotus-mark';
+import { BrandMark } from '@/components/app/ui/brand-mark';
 import type { FoundationalDocumentDetail } from '@/lib/app/content/document-view';
 import { requireDocument } from '@/lib/app/content/sections';
 import { CREATOR_PORTRAIT, LIGHT_THROUGH_WATER } from '@/lib/site/config';
@@ -162,7 +162,7 @@ export default async function LelaneaPage() {
                   {/* Decorative: the caption says what this is, and the mark
                       is the brand's, not a depiction of her. */}
                   <Image src={LIGHT_THROUGH_WATER} alt="" fill sizes="300px" />
-                  <LotusMark size={72} />
+                  <BrandMark size={72} />
                   <figcaption className="sr-only">
                     A portrait of Lelañea Fulton will appear here.
                   </figcaption>

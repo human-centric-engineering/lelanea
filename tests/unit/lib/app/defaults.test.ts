@@ -1754,6 +1754,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         'tests/unit/context/app-docs-paths.test.ts',
         'tests/unit/app/shell-not-found-streaming.test.ts',
         'tests/unit/components/app/shell/chrome.test.tsx',
+        // t-210 — keeps the retired lotus archived: a tree scan.
+        'tests/unit/components/app/deprecated/archive.test.ts',
         'tests/unit/lib/app/voice/upload-scope.test.ts',
         // f-slots t-70 — pins `SLOT_DEFINITION_FIELDS` against `app.prisma`,
         // which no module graph reaches.
@@ -1824,6 +1826,8 @@ const SEAM_DEFAULTS: SeamDefault[] = [
         'tests/unit/context/app-docs-paths.test.ts',
         'tests/unit/app/shell-not-found-streaming.test.ts',
         'tests/unit/components/app/shell/chrome.test.tsx',
+        // t-210 — keeps the retired lotus archived: a tree scan.
+        'tests/unit/components/app/deprecated/archive.test.ts',
         'tests/unit/lib/app/voice/upload-scope.test.ts',
         'tests/unit/lib/app/slots/taxonomy-store.test.ts',
         'tests/unit/lib/app/resource-vocabulary.test.ts',

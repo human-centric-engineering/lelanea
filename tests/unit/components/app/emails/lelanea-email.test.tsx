@@ -118,10 +118,10 @@ describe('LelaneaEmail — the frame', () => {
     expect(html).toContain('<meta name="color-scheme" content="light dark"');
   });
 
-  it('carries the lotus as a PNG from the app origin, with empty alt', async () => {
+  it('carries the mark as a PNG from the app origin, with empty alt', async () => {
     const html = await frame();
-    expect(html).toContain('src="https://example.com/lotus-mark.png"');
-    expect(html).toMatch(/<img[^>]*alt=""[^>]*lotus-mark\.png|<img[^>]*lotus-mark\.png[^>]*alt=""/);
+    expect(html).toContain('src="https://example.com/icon-192.png"');
+    expect(html).toMatch(/<img[^>]*alt=""[^>]*icon-192\.png|<img[^>]*icon-192\.png[^>]*alt=""/);
   });
 
   it('puts the preview, the words and the reason where they belong', async () => {

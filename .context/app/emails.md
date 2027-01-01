@@ -30,7 +30,7 @@ one of these dropped — fails there.
 
 ## The chrome: `components/app/emails/lelanea-email.tsx`
 
-One frame for every leaf-owned email: the lotus, the wordmark, the oyster
+One frame for every leaf-owned email: the mark, the wordmark, the oyster
 ground, the reason-for-receipt and the legal line. Templates put words in
 `children`. Things that look removable and are not:
 
@@ -48,9 +48,8 @@ ground, the reason-for-receipt and the legal line. Templates put words in
 - **Dark mode is a courtesy, not a guarantee.** Apple Mail and Outlook honour
   the `prefers-color-scheme` block in `<Head>`; Gmail ignores it and inverts on
   its own. The real guarantee is the palette — nothing pure white on pure black
-  — and a transparent lotus PNG that sits on either ground.
-- **The lotus is `public/lotus-mark.png`**, baked at 2× from the lotus model
-  by `npm run lotus:assets` (its display size comes from `emailLotusSize()`),
+  — and a mark on its own dark tile, which sits on either ground.
+- **The mark is `public/icon-192.png`**, the supplied icon, shown at 60px,
   because Gmail strips `<svg>` and blocks SVG image sources. It is referenced by
   absolute URL from `baseUrl`; the invitation kind gets no `baseUrl` from the
   platform, so it reads the origin off `invitationUrl`.

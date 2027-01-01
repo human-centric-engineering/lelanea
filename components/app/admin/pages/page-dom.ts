@@ -60,8 +60,8 @@ export function prepareHtml(html: string): string {
     box.append(...button.childNodes);
     button.replaceWith(box);
   });
-  // The dotted lotus is drawn by script. This is how it says it is not running,
-  // which shows the flat flower and the strapline under it.
+  // A picture drawn by script, as the archived lotus is, shows its still copy
+  // when it is told the script is not running.
   doc.querySelectorAll('canvas').forEach((canvas) => {
     if (canvas.parentElement) canvas.parentElement.dataset.lit = 'false';
   });

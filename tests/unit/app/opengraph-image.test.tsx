@@ -4,7 +4,7 @@
  * A broken OG image is invisible from inside the app: nothing renders it, no
  * page links to it, and the first anyone hears is a link posted somewhere that
  * unfurls as a grey box. The two things that can break it are both silent — the
- * lotus file not being where the route reads it from, and the exported metadata
+ * picture not being where the route reads it from, and the exported metadata
  * disagreeing with what is actually drawn.
  *
  * The route is exercised for real rather than mocked, so a Satori failure (an
@@ -51,10 +51,10 @@ describe('app/opengraph-image', () => {
     expect(size.width / size.height).toBeCloseTo(1.91, 1);
   });
 
-  it('reads the lotus from public/, where a deployed build can reach it', () => {
+  it('reads the torus from public/, where a deployed build can reach it', () => {
     // The route reads this path at render. `.context/` — where the design kit
     // keeps the original — is documentation and is not guaranteed to ship.
-    expect(existsSync(path.join(process.cwd(), 'public', 'lotus-mark.svg'))).toBe(true);
+    expect(existsSync(path.join(process.cwd(), 'public', 'torus', 'torus-card.png'))).toBe(true);
   });
 
   describe('the palette', () => {
@@ -79,18 +79,6 @@ describe('app/opengraph-image', () => {
       ['mutedForeground', 'color-muted-foreground'],
     ])('uses the real --%s token value', (key, token) => {
       expect(OG_COLORS[key as keyof typeof OG_COLORS].toLowerCase()).toBe(lightToken(token));
-    });
-
-    it('shows the baked lotus, which is regenerated from the site’s tokens', () => {
-      // `public/lotus-mark.svg` has to be a static file (Satori takes an image
-      // source, not a React tree), so it is baked from the same model and
-      // tokens as the site's lotus by `npm run lotus:assets`. That it is
-      // up to date with today's tokens is asserted where it is made —
-      // `tests/unit/scripts/app/lotus-assets.test.ts` — and here only that the
-      // card reads that file and that it carries no `var()` Satori cannot read.
-      const svg = readFileSync(path.join(process.cwd(), 'public', 'lotus-mark.svg'), 'utf8');
-      expect(svg).toMatch(/^<svg /);
-      expect(svg).not.toContain('var(');
     });
 
     it('reads real values from the stylesheet, so the comparison is not vacuous', () => {

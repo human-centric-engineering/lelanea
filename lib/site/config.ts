@@ -60,9 +60,8 @@ export const LAUNCH_WINDOW = '[LAUNCH WINDOW]';
 
 /**
  * The strapline as first written. The live one is the home page's own words
- * (`app_page`, t-199), which the hero's caption, the words the flower writes on
- * its water (t-184) and the social card all read, so the three cannot drift
- * apart. This is only what the social card says if the row cannot be read.
+ * (`app_page`, t-199), which the hero's caption and the social card both read, so the two cannot
+ * drift apart. This is only what the social card says if the row cannot be read.
  */
 export const STRAPLINE = 'transcendental coaching, at your own pace';
 

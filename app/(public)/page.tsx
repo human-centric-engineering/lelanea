@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { InlineText } from '@/components/app/content/authored-document';
 import { PageText } from '@/components/app/content/page-text';
 import { Eyebrow } from '@/components/app/ui/eyebrow';
-import { DotLotus } from '@/components/app/ui/dot-lotus';
+import { TorusFigure } from '@/components/app/ui/torus-figure';
 import { ChannelsSection } from '@/components/app/site/channels';
 import { ClosingBand } from '@/components/app/site/closing-band';
 import { Ripples } from '@/components/app/site/ripples';
@@ -88,12 +88,11 @@ export default async function HomePage({ searchParams }: { searchParams?: PageSe
       <div className="mx-auto max-w-[1180px] px-[clamp(20px,5vw,72px)]">
         <section className={styles.hero}>
           <div>
-            {/* Written on the flower's water instead (t-184), which is
-              decoration; the caption stays here, visually hidden, so the
-              words are read once and in their place above the heading. */}
-            <Eyebrow as="p" className="sr-only">
-              {words.strapline}
-            </Eyebrow>
+            {marks.paragraphs(words.strapline).map((strapline) => (
+              <Eyebrow as="p" key="strapline" {...marks.field('strapline')}>
+                {strapline}
+              </Eyebrow>
+            ))}
             <h1 className="brand-display" {...marks.field('headline')}>
               <InlineText text={words.headline} />
             </h1>
@@ -106,22 +105,17 @@ export default async function HomePage({ searchParams }: { searchParams?: PageSe
             <WaitlistForm />
           </div>
 
-          <div className={styles.bloom}>
-            {/* The dusk sky the flower opens on, in light mode (t-178). */}
-            <div className={styles.sky} aria-hidden="true" />
+          <div className={styles.figure}>
             {/* Decorative: the page's name is its `h1` just below, so
-              announcing the flower would only repeat it. It unfolds on every
-              load, as the app's entry bloom does (owner, t-132), drawn in
-              points of light on its own pond (t-182) — the water and the rings
-              that sat beneath it are the flower's own now — and writes the
-              strapline on that water as it finishes opening (t-184). On the
-              light theme's dusk sky it takes the sky's palette
-              (`data-dot-ground`). */}
-            <div className={styles.bloomArt} data-dot-ground="sky">
-              <DotLotus size={470} strap={words.strapline} />
-            </div>
+              announcing the picture would only repeat it. */}
+            <TorusFigure
+              animated
+              priority
+              className={styles.figureArt}
+              sizes="(max-width: 620px) 100vw, 780px"
+            />
 
-            {/* Who made this (t-171), in the space beneath the bloom: her face,
+            {/* Who made this (t-171), in the space beneath the figure: her face,
               her name and her titles, leading to her page. "Created by", not
               "your guide": the app speaks in her voice, and the page must not
               suggest she coaches each person herself. Hidden while the hero is
@@ -146,7 +140,7 @@ export default async function HomePage({ searchParams }: { searchParams?: PageSe
         </section>
 
         <section className={styles.band} style={{ marginTop: 'clamp(56px,7vw,88px)' }}>
-          {/* The lotus's water, spreading out beneath her words (t-171). */}
+          {/* Rings on water, spreading out beneath her words (t-171). */}
           <Ripples className={styles.bandRipples} />
           <p className="brand-quote" {...marks.field('quote')}>
             <InlineText text={words.quote} />

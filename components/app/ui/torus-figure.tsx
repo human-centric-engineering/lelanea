@@ -1,0 +1,50 @@
+import Image from 'next/image';
+
+import { cn } from '@/lib/utils';
+import styles from '@/components/app/ui/torus-figure.module.css';
+
+export interface TorusFigureProps {
+  /** Send the pulse of light through the field. Without it, the still picture. */
+  animated?: boolean;
+  /** How wide it is shown, for the browser to choose a file by. */
+  sizes: string;
+  /** Load it ahead of the rest: for one at the top of a page. */
+  priority?: boolean;
+  className?: string;
+}
+
+/**
+ * The torus: a human figure at the centre of a field of light. It takes the
+ * lotus's place as the picture Lelanea opens with.
+ *
+ * Two layers. The picture is an image `next/image` serves at the size the
+ * screen needs; the pulse is an SVG over it that animates itself, so there is
+ * no script and it plays as soon as it loads. Inlined in the page instead, the
+ * whole artwork ran at 25 frames a second in Safari's engine.
+ *
+ * It fills the width it is given and keeps its own shape. A reader who asked
+ * for less motion gets the still picture.
+ *
+ * DECORATIVE. Every use sits beside the words it stands for.
+ *
+ * @see scripts/app/render-torus-assets.ts — where the two layers come from
+ */
+export function TorusFigure({ animated = false, sizes, priority, className }: TorusFigureProps) {
+  return (
+    <div className={cn(styles.figure, className)} aria-hidden="true" data-testid="torus-figure">
+      <Image
+        src="/torus/torus-still.webp"
+        alt=""
+        fill
+        sizes={sizes}
+        priority={priority}
+        draggable={false}
+      />
+      {animated ? (
+        // A plain <img>: the optimiser refuses SVG, and this one is the animation.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src="/torus/torus-pulse.svg" alt="" draggable={false} className={styles.pulse} />
+      ) : null}
+    </div>
+  );
+}

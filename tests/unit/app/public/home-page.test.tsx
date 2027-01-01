@@ -108,24 +108,25 @@ describe('home page content', () => {
     expect(screen.getByText('This is not simply an app.')).toBeInTheDocument();
   });
 
-  it('says the strapline once: the arc on the water repeats the caption (t-184)', async () => {
+  it('shows the strapline once, above the heading', async () => {
     render(await HomePage());
 
-    // The caption is in the page, above the heading, for assistive technology
-    // only; the words on the water are decoration.
+    // It was written on the lotus's water, with this line hidden; the torus has
+    // no water, so the line itself is what is seen.
     const caption = screen.getByText('transcendental coaching, at your own pace');
-    expect(caption.className).toContain('sr-only');
+    expect(caption.className).not.toContain('sr-only');
     expect(caption.compareDocumentPosition(screen.getByRole('heading', { level: 1 }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
-    const arc = screen.getByTestId('dot-lotus-strap');
-    expect(arc).toHaveAttribute('aria-hidden', 'true');
+  });
 
-    // The same words, letter for letter: change one and this fails.
-    const written = [...arc.querySelectorAll('tspan')]
-      .map((letter) => letter.textContent?.replace('\u00a0', ' '))
-      .join('');
-    expect(written).toBe(caption.textContent);
+  it('opens on the moving torus and closes on the still one', async () => {
+    render(await HomePage());
+
+    const pulses = screen
+      .getAllByTestId('torus-figure')
+      .map((figure) => figure.querySelector('img[src="/torus/torus-pulse.svg"]') !== null);
+    expect(pulses).toEqual([true, false]);
   });
 
   it('fails loudly when the row is missing a field, rather than rendering a hole', async () => {

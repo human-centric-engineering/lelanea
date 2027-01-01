@@ -3,7 +3,7 @@
  * not give: a 2D context that accepts every call, and animation frames that
  * run only when a test says so. Each records what was asked of it.
  *
- * `tests/unit/components/app/ui/dot-lotus.test.tsx` carries its own copy, from
+ * `tests/unit/components/app/deprecated/lotus/dot-lotus.test.tsx` carries its own copy, from
  * before there was a second user.
  */
 import { act } from '@testing-library/react';

@@ -5,7 +5,7 @@ import * as React from 'react';
 import { ChevronDown, FileText, Headphones, Play } from 'lucide-react';
 
 import { useShellLayout } from '@/components/app/shell/use-shell-layout';
-import { LotusMark } from '@/components/app/ui/lotus-mark';
+import { BrandMark } from '@/components/app/ui/brand-mark';
 import { useReducedMotion } from '@/components/app/ui/use-reduced-motion';
 import { useTypedText } from '@/components/app/conversation/use-typed-text';
 import styles from '@/components/app/conversation/turns.module.css';
@@ -61,17 +61,17 @@ export function UserTurn({ text, rise }: { text: string; rise: boolean }) {
   );
 }
 
-/** The agent's mark beside a reply: a 30px disc on the card tone with the lotus in it. */
+/** The agent's mark beside a reply: the brand mark, as a 30px disc. */
 export function HerMark() {
   return (
     <span
       className={cn(
         'mt-0.5 flex h-[30px] w-[30px] flex-none items-center justify-center rounded-full',
-        'bg-[var(--color-card)]'
+        'overflow-hidden'
       )}
       title={CONVERSATION_COPY.herMark}
     >
-      <LotusMark size={18} light={false} />
+      <BrandMark size={30} />
     </span>
   );
 }

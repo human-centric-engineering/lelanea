@@ -113,9 +113,9 @@ describe('WelcomeEmail — the build’s part', () => {
     expect(html).not.toContain('/dashboard');
   });
 
-  it('carries the chrome: the lotus from the app origin, the wordmark, the reason, the legal line', async () => {
+  it('carries the chrome: the mark from the app origin, the wordmark, the reason, the legal line', async () => {
     const html = await render(<WelcomeEmail {...PROPS} />);
-    expect(html).toContain('src="https://example.com/lotus-mark.png"');
+    expect(html).toContain('src="https://example.com/icon-192.png"');
     expect(html).toContain(`Welcome to ${BRAND.name}.`); // preview
     expect(html).toContain('maya@example.com');
     expect(html).toContain(BRAND.legalName);

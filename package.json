@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "node scripts/dev-server.mjs next-dev",
-    "lotus:assets": "tsx scripts/app/render-lotus-assets.ts",
+    "torus:assets": "tsx scripts/app/render-torus-assets.ts",
+    "lotus:assets": "tsx scripts/app/deprecated/render-lotus-assets.ts",
     "water:image": "tsx scripts/app/render-light-through-water.ts",
     "build": "next build",
     "start": "node scripts/dev-server.mjs next-start",

@@ -482,7 +482,7 @@ describe('an email’s or App screen’s preview', () => {
     expect(html).toContain(typed.replace('[First Name].', ''));
     expect(html).not.toContain('{{');
     // The configured address, not the one this request arrived at.
-    expect(html).toContain(`${env.BETTER_AUTH_URL}/lotus-mark.png`);
+    expect(html).toContain(`${env.BETTER_AUTH_URL}/icon-192.png`);
   });
 
   it.each(['welcome_email', 'waitlist_email'])(

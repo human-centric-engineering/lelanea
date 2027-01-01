@@ -170,7 +170,8 @@
    * behind the flower over a pale base, not deep water. */
   --closing-base: rgba(226, 220, 238, 0.5);
   --closing-glow: rgba(255, 238, 220, 0.55);
-  /* The dusk sky at the top of the home page, in LIGHT only, so these are
+  /* DEPRECATED (t-210): only the archived `lotus-sky.module.css` reads these.
+   * The dusk sky at the top of the home page, in LIGHT only, so these are
    * never restated in dark: a twilight lavender deep enough for the flower's
    * light to show, a warm and a cool glow in it, and the page's light streaks
    * drawn into it with their warm and cool fringes. */
@@ -348,10 +349,13 @@
   --color-bar-hover: var(--color-primary);
 
   /* ---- The lotus (§6.9; redrawn in t-134, retinted in t-177) ---------------
+   * The flower itself is retired (t-210, `components/app/deprecated/lotus/`).
+   * These stay: the ripples and washes on the public pages are mixed from them.
+   *
    * The signature mark's own palette: in the prism, iris petals around a
    * rose-gold heart, on dusk where the pads were deep water. The values are the
    * prism's; the roles are named nowhere but the lotus model
-   * (`components/app/ui/lotus-model.ts`).
+   * (`components/app/deprecated/lotus/lotus-model.ts`).
    *
    * Change any of these and run `npm run lotus:assets`: the still marks are
    * baked from them, and a test fails until they are re-baked.
@@ -386,8 +390,10 @@
   --color-lotus-halation: rgba(242, 198, 166, 0.22);
 
   /* ---- The lotus in light (t-182) ---------------------------------------
+   * DEPRECATED (t-210): only the archived flower reads the `--dot-*` tokens.
+   *
    * The dotted flower's palette, read by its painter
-   * (`components/app/ui/dot-lotus-paint.ts`) from the element it is drawn on,
+   * (`components/app/deprecated/lotus/dot-lotus-paint.ts`) from the element it is drawn on,
    * so a band can give it a palette of its own — the home hero's dusk sky
    * does, below. Unlike the `--color-lotus-*` set these MOVE with the theme:
    * the dots are painted live, never baked, and light reads as light only on

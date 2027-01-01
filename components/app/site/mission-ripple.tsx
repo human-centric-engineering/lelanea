@@ -1,7 +1,7 @@
 import Image from 'next/image';
 
 import { InlineText } from '@/components/app/content/authored-document';
-import { LotusMark } from '@/components/app/ui/lotus-mark';
+import { BrandMark } from '@/components/app/ui/brand-mark';
 import { LIGHT_THROUGH_WATER } from '@/lib/site/config';
 import { cn } from '@/lib/utils';
 import styles from '@/components/app/site/mission-ripple.module.css';
@@ -74,7 +74,7 @@ export function MissionRipple({
 
         {/* The bloom the rings come from, resting at the foot of the panel. */}
         <div className={styles.foot} aria-hidden="true">
-          <LotusMark size={58} />
+          <BrandMark size={58} />
           <span className="brand-eyebrow">the mission</span>
         </div>
 

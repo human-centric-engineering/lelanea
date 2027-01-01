@@ -771,7 +771,7 @@ field by name, for the words that are not on the page and for a keyboard.
   `paragraphsOf`: while a field is empty it gives the editor one empty paragraph
   to type in, and a visitor none.
 - **The preview runs no script, so it says so.** Its controls are out of the tab
-  order, and `data-lit="false"` on the dotted lotus shows the flat flower.
+  order, and `data-lit="false"` tells a canvas drawing to show its still copy.
 - Publish, restore and discard are in the audit log. A draft save is not.
 - **An App screen is edited the same way, on a sketch.** The real screen is not in
   this repo, so the preview route draws the fields on a plain phone

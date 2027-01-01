@@ -33,9 +33,9 @@ describe('InvitationEmail', () => {
     ).toBe(2);
   });
 
-  it('takes the lotus from the invitation link’s origin, since the platform passes no baseUrl', async () => {
+  it('takes the mark from the invitation link’s origin, since the platform passes no baseUrl', async () => {
     const html = await render(<InvitationEmail {...PROPS} />);
-    expect(html).toContain('src="https://example.com/lotus-mark.png"');
+    expect(html).toContain('src="https://example.com/icon-192.png"');
   });
 
   it('greets without a name when there is none', async () => {

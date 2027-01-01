@@ -38,7 +38,7 @@ one that breaks something silently.
 | Drawers      | `components/app/shell/drawer.tsx`                     | Rendered **inside `Panes`**: under the topbar, clear of the rail                              |
 | Chrome       | `components/app/shell/chrome.ts`                      | One radius for every icon highlight, so four of them cannot drift                             |
 | Focus traps  | `components/app/shell/focusable.ts` + the two drawers | One shared `FOCUSABLE` selector, so both traps hold the same list                             |
-| Entry bloom  | `components/app/shell/entry-bloom.tsx`                | The lotus, on every full load — refresh and return included (t-132); skip with a click or Esc |
+| Entry bloom  | `components/app/shell/entry-bloom.tsx`                | The torus, on every full load — refresh and return included (t-132); skip with a click or Esc |
 | Tooltip      | `components/app/ui/tipped.tsx`                        | The bubble on any icon-only control; never fires on touch                                     |
 
 Its own route group, because `app/(protected)/layout.tsx` is a header over a

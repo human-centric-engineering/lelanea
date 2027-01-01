@@ -122,12 +122,8 @@ Worst cases in dark, over the site's light and then the shell's:
   and wears the live one, by the same setting. A test pins every value.
 - **The social card stays.** It is drawn in the light theme's ground, heading and
   quiet text, and Lelañea's palette changes none of them. It has no button.
-- **The icons and the lotus marks stay.** The favicon, the apple icon, the small
-  lotus beside the wordmark and the email's lotus are the mark, not the theme.
-  They are baked once for both themes, and Lelañea's logo is to replace them. The
-  apple icon's tile is the light ground, which has not moved.
-- **The flower drawn in light moves**, because it is painted live: mauve petals
-  paling to ivory in dark. In light mode it opens on the dusk sky, unchanged.
+- **The icons, the small mark and the torus stay.** They are artwork, not the
+  theme, and carry their own colours ([below](#the-torus-and-the-mark)).
 
 ## How a page gets branded
 
@@ -305,7 +301,7 @@ Every one measured, and recorded at its site in the stylesheet or the module:
   prototype's band at a quarter strength, because its panes carry the text.
 - **The lotus does not move in dark.** The prototype restates the ripple and the
   vein for dark mode; the still marks are baked once
-  ([below](#the-lotus)), which is safe only because the lotus tokens are
+  (now in `components/app/deprecated/lotus/`), which is safe only because the lotus tokens are
   mode-invariant. The cinema ink is not restated in dark either: a cinema is
   dark in both themes.
 - **Tokens the prism does not carry are derived and measured**, each recorded
@@ -603,112 +599,43 @@ contrast: t-18 moved `--color-ring` onto the teal, and a later pass could move
 the teal itself. The bloom must not follow it. Same colour, different reason to
 exist — and they hold across both modes, because a mark is not a surface.
 
-## The lotus
+## The torus and the mark
 
-The owner's choice from t-131's prototypes (3 Oct 2026, "T5"; decision on
-f-identity): a water lily drawn from a 3D model — four sepals and four whorls
-of slender pointed petals, opening from a pointed bud around a crown of orange
-stamens, on lily pads and sage ripples — in the mark's teals, retinted in the
-prism (t-177) to iris around a rose-gold heart, on dusk. It supersedes
-§6.9's flat three-tier fan.
+Since t-210 (1 January 2027) Lelanea's picture is the torus: a human figure at
+the centre of a field of light. It took the lotus's place everywhere.
 
-| Piece     | File                                | Does                                                                                       |
-| --------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| Model     | `components/app/ui/lotus-model.ts`  | Petal surfaces, whorls, timing, light. `LOTUS_OPENED_MS` is derived.                       |
-| Draw list | `components/app/ui/lotus-draw.ts`   | The flower at a moment as flat shapes in paint order, rounded so server and browser agree. |
-| Colour    | `components/app/ui/lotus-colour.ts` | Colours as token expressions; read as `color-mix()` CSS, or mixed in JS in the same OKLab. |
-| Painters  | `lotus-svg.tsx`, `lotus-canvas.ts`  | SVG for still states, canvas for the animation.                                            |
-| Frames    | `components/app/ui/lotus-frames.ts` | GENERATED: the measured frames, so nothing measures at runtime.                            |
-| Assets    | `scripts/app/lotus-assets.tsx`      | Bakes every still copy with tokens resolved to literals.                                   |
+| Piece            | File                                                               | Shown                                                            |
+| ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| The figure       | `components/app/ui/torus-figure.tsx`                               | Moving: the home hero, the app's entry bloom. Still: the closing |
+| The small mark   | `components/app/ui/brand-mark.tsx`                                 | The site bar, footer, shell nav, page guides, each reply         |
+| The social card  | `app/opengraph-image.tsx`                                          | `public/torus/torus-card.png`                                    |
+| Icons            | `app/icon.svg`, `favicon.ico`, `apple-icon.png`, `app/manifest.ts` | The tab, a phone's home screen                                   |
+| The email header | `public/icon-192.png`                                              | Every email                                                      |
 
-**Animated `Lotus`: a baked image at rest, a canvas while moving.** Rebuilding
-~240 shaded gradient bands through React every frame measured ~28fps in t-131;
-a canvas repaint is a few milliseconds. At rest — the bud, and the open bloom —
-it shows `public/lotus-anim-*.svg`, baked in the animation's own frames so the
-canvas lines up with them exactly, and the open image loads under the canvas
-while it plays. Every path that skips the animation (reduced motion, no 2D
-context, no JavaScript) still shows a correct lotus. No page plays it now:
-the landing hero and the app's entry bloom are the flower drawn in light
-(below).
+**The designer's originals are in `.context/app/planning/design/torus/`**, whole.
+`npm run torus:assets` cuts the served files from them, and a test fails if the
+two disagree. The icons and marks are copies, byte for byte.
 
-**The 3D model's still marks remain for what cannot run a canvas.** The
-half-open GLYPH (the bloom caught 850ms into its opening) is the favicon
-(`app/icon.svg` and `app/favicon.ico`, divergence row 13) and the apple icon,
-and `public/lotus-mark.svg` is the social card's flower and the email header.
-On the page itself `LotusMark` is the flat lotus drawn in light since t-183.
+**The figure is two layers.** The animated original is 2.2 MB, and its picture is
+the still file's, shape for shape. So the picture is served as an image, which
+`next/image` sizes to the screen, and the pulse is a small SVG over it, blended
+with `screen`. Inlined in the page, the whole SVG ran at 25 frames a second in
+WebKit; as an image it holds 60. Reduced motion hides the pulse.
 
-**After changing the model or any `--color-lotus-*` token, run
-`npm run lotus:assets`.** It rewrites `lotus-frames.ts`, the three marks and
-the four animation stills in `public/`, the email PNG, the favicons and the
-apple icon.
-`tests/unit/scripts/app/lotus-assets.test.ts` and `lotus-draw.test.ts` fail
-until you do.
+**It keeps its own shape, 1600 × 1080, at any width**, and is capped by the
+screen's height too, so the headline still shows under it on a laptop. On a phone
+it runs to the screen's edges.
 
-### The lotus drawn in light (t-182)
+**The mark is on a dark tile in both themes.** Its rose and gold are drawn for
+dark, and on the dark theme the tile is the ground itself, so only the rings show.
 
-On the home page's hero and closing blooms the flower is drawn as points of
-light (`DotLotus`, a port of the prism prototype's "DOT LOTUS" script). It
-is the prototype's flower, not the 3D model's: the flat, front-on lotus of
-three petal rings that the prototype reads its petals from. Its paths and
-angles are `PETALS`, and the SVG itself is `public/dot-lotus.svg`. A test
-holds the two together. Each ring unfurls from upright, outer ring first, as
-the prototype's does. Then it beats:
-lub-dub, a ring of dots across the pond on each beat, stars let go from the
-petal tips, and loose light drifting to the page's edges. The pond's rings
-are the flower's own, which is why the hero water and the CSS rings are gone.
+**The entry bloom** shows the moving torus for `ENTRY_OPENED_MS`, counted only
+while the tab is seen, on every full page load (t-132).
 
-| Piece    | File                                      | Does                                                                       |
-| -------- | ----------------------------------------- | -------------------------------------------------------------------------- |
-| Geometry | `components/app/ui/dot-lotus-geometry.ts` | Where each dot sits, the seed head, occlusion, and the timeline. Pure.     |
-| Painter  | `components/app/ui/dot-lotus-paint.ts`    | Sprites from the `--dot-*` tokens, the moving light, and the loop's clock. |
-| Mount    | `components/app/ui/dot-lotus.tsx`         | Canvas over the flat `/dot-lotus.svg`; pauses off-screen and when hidden.  |
-| Mark     | `components/app/ui/lotus-mark.tsx`        | The small mark: solid `/dot-lotus-mark.svg` with the light laid over it.   |
-| Strap    | `components/app/ui/dot-lotus-strap.tsx`   | The strapline the hero's flower writes on its water.                       |
-
-**It is also the app's entry bloom** (t-183), on every full page load
-(t-132). The cover lifts when the flower's own clock reaches `OPENED_AT`
-(`onOpened`), once the last dot has arrived and the first heartbeat is
-landing. That clock stands still in a hidden tab, so a bloom opened in the
-background is still there to see. The glow is the canvas's own, at the heart, so
-the cover carries none. Reduced motion is shown the open flower, still, and
-the cover goes at once.
-
-**The small mark keeps solid petals** (t-183, the prototype's mini lotus). At
-30px a dotted outline reads as speckle. So `LotusMark` shows the flat flower
-cropped close (`MARK_VIEW`), and its canvas draws only the energy: the heart's
-glow and beat, flares at the petal edges, and a few larger dots streaming out
-(`MARK`). There is no pool, no pond and no drift, and it is dotted far more
-sparsely (`MARK_FORM`). Pointing at the link it sits in replays the unfolding.
-The agent's mark beside each reply passes `light={false}`. It repeats down a
-conversation, and a column of hearts beating out of step is noise. The mark
-is decorative, so the link around it carries the name.
-
-**The strapline is written on the water** (t-184): an arc of wide-spaced
-italic along the front of the hero's pond. Each letter condenses out of the
-light as the flower finishes opening, flares (`--strap-flare`) and settles to
-cream (`--strap-ink`). The tokens are set only where the flower is drawn as
-light. A click on the flower writes it again with the unfolding. The letters
-run only while the flower's clock runs (`data-playing`), so a slow
-hydration, a flower off screen or a hidden tab does not write them over a
-closed flower. Where no canvas paints there is no clock to wait for, and
-they are shown settled. Below 760px wide the letters are smaller, so the ends of the
-arc stay on a phone's screen. Reduced motion and no script show
-them settled. The arc is `aria-hidden`; the hero's caption stays in its place
-above the heading, visually hidden, so the words are read once. Both read
-the home page's own `strapline` ([`content.md`](./content.md#words-a-page-owns)),
-and the social card does too.
-
-**`--dot-*` move with the theme; `--color-lotus-*` do not.** The dots are
-painted live and never baked, and light reads as light only on dark. So the
-pale page draws them as ink with a small halo, and the umber adds them
-together as glow. They are read from the flower's own element. That is how the
-hero's dusk sky (`data-dot-ground='sky'`, light mode only) gives its flower
-the dark palette with paler petals.
-
-**Reduced motion shows the open flower, still**: one frame, nothing scheduled.
-The flat SVG stays under the canvas, transparent from the first paint wherever script runs (so the solid flower never flashes before the dots), and is never removed.
-It is the picture wherever no 2D context paints, and a flower given a `label`
-keeps it in the accessibility tree. Both home blooms are decorative.
+**The lotus is archived**, with its light-mode sky, in
+`components/app/deprecated/lotus/`; its README says how to show it again.
+`--color-lotus-*` still colour the ripples and washes on the public pages.
+`--dot-*` and `--sky-*` are read by the archive alone.
 
 ## The destructive token has two roles, and only one rule separates them
 

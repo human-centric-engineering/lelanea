@@ -125,12 +125,7 @@ export const PAGE_DEFINITIONS = [
     path: '/',
     fields: [
       {
-        ...line(
-          'strapline',
-          'Strapline',
-          50,
-          'Drawn on the water beneath the lotus, and on the card shown when a link is shared.'
-        ),
+        ...line('strapline', 'Strapline, and the line on the card for a shared link', 50),
         plain: true,
       },
       line('headline', 'Headline', 80),

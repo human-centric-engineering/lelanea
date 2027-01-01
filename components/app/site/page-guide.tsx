@@ -3,7 +3,7 @@ import {
   applyFirstName,
   headingAnchors,
 } from '@/components/app/content/authored-document';
-import { LotusMark } from '@/components/app/ui/lotus-mark';
+import { BrandMark } from '@/components/app/ui/brand-mark';
 import type { FoundationalDocumentDetail } from '@/lib/app/content/document-view';
 import { cn } from '@/lib/utils';
 import styles from '@/components/app/site/page-guide.module.css';
@@ -51,7 +51,7 @@ export function PageGuide({ items, className }: { items: PageGuideItem[]; classN
   return (
     <nav className={cn(styles.guide, className)} aria-label="On this page">
       {/* Decorative: the brand's mark, not a link and not a heading. */}
-      <LotusMark size={40} />
+      <BrandMark size={40} />
       <p className="brand-eyebrow text-muted-foreground">on this page</p>
       <ol>
         {items.map((item, index) => (

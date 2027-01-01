@@ -151,6 +151,14 @@ export const leafAlwaysRunTests: AppAlwaysRunTest[] = [
       'saw them together as a shell that could not decide. t-43.',
   },
   {
+    path: 'tests/unit/components/app/deprecated/archive.test.ts',
+    reason:
+      'reads every source file under `app/`, `components/`, `lib/` and `emails/` ' +
+      'off disk, and lists `public/`, to keep the retired lotus (t-210) out of ' +
+      'both. The file that would break it is one that starts importing the ' +
+      'archive, or an image, and neither is in this test’s module graph.',
+  },
+  {
     path: 'tests/unit/lib/app/voice/upload-scope.test.ts',
     reason:
       'reads `prisma/schema/orchestration-knowledge.prisma` and every `.ts` ' +
