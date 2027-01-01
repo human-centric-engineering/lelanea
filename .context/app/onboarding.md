@@ -252,12 +252,15 @@ The statement is on the screen until something has been answered, wherever that
 happens, and always in the module's area. **Every claim must be true of the code.**
 Changing one of these means changing the words, in the page editor:
 
-| It says                                           | Because                                                                                                                                                        |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lelanea, the AI, reads your answers               | `answers-context.ts` puts them in every turn. Unfinished words are not answers, and it never reads them                                                        |
-| Kept until you remove them or delete your account | no job deletes a slot value; `deleteNote` (`lib/app/slots/delete-note.ts`) wipes every version, and any unfinished change; the foreign key cascades on erasure |
-| You can change one, and earlier versions are kept | `answerDiscoveryQuestion` appends a version and never overwrites                                                                                               |
-| An administrator can reveal them, on record       | the slot browser masks `sensitive` values, and revealing writes `framework.slot_values.reveal` to the audit log                                                |
+| It says                                           | Because                                                                                                                                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lelanea, the AI, reads your answers               | `answers-context.ts` puts them in every turn. Unfinished words are not answers, and it never reads them                                                                         |
+| Kept until you remove them or delete your account | no job deletes a slot value; `deleteNote` (`lib/app/slots/delete-note.ts`) wipes every version, and any unfinished change; the foreign key cascades on erasure                  |
+| You can change one, and earlier versions are kept | `answerDiscoveryQuestion` appends a version and never overwrites                                                                                                                |
+| An administrator can reveal them, on record       | the slot browser masks `sensitive` values, and revealing writes `framework.slot_values.reveal` to the audit log                                                                 |
+| Unfinished words are saved, and only you see them | `app_discovery_draft`: the draft route serves only its owner, no admin screen reads it, and the organisation's export leaves the words out                                      |
+| Conversations are private unless you share them   | an admin opens a member's conversation only through an active share, on record (`conversation-access.ts`). **Not yet true of Analytics**, which quotes unshared messages: t-209 |
+| Lelanea may quote answers; a provider processes   | answers are in every turn's context, and the turn goes to the model's provider                                                                                                  |
 
 ## The name: Self-Inquiry (t-207)
 
