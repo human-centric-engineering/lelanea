@@ -13,6 +13,15 @@
   user-select: none;
 }
 
+.dark,
+:global(html.dark) .light {
+  display: none;
+}
+
+:global(html.dark) .dark {
+  display: block;
+}
+
 .pulse {
   position: absolute;
   inset: 0;

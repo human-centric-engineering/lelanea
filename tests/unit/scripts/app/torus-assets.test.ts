@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BRAND } from '@/lib/brand';
 import manifest from '@/app/manifest';
-import { TORUS_BOX, cropTorus, pulseLayer } from '@/scripts/app/torus-assets';
+import { TORUS_BOX, cropTorus, lightTorus, pulseLayer } from '@/scripts/app/torus-assets';
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file));
 const SOURCE = '.context/app/planning/design/torus';
@@ -47,8 +47,24 @@ describe('the torus assets', () => {
     expect(pngSize('public/torus/torus-card.png')).toEqual([960, 648]);
   });
 
+  it('has no dark line left in the picture for the pale page, and every shape still there', () => {
+    const fills = (svg: string) =>
+      [...svg.slice(svg.indexOf('<g id="th-art">')).matchAll(/fill="#([0-9a-f]{6})"/g)].map(
+        ([, hex]) => {
+          const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+          return 0.299 * r + 0.587 * g + 0.114 * b;
+        }
+      );
+    const before = fills(still);
+    const after = fills(lightTorus(still));
+    expect(Math.min(...before)).toBeLessThan(60);
+    expect(Math.min(...after)).toBeGreaterThan(130);
+    expect(after).toHaveLength(before.length);
+  });
+
   it('refuses artwork it does not recognise, rather than cutting it wrongly', () => {
     expect(() => cropTorus('<svg viewBox="0 0 10 10"/>')).toThrow(/not 1920 × 1080/);
+    expect(() => lightTorus('<svg/>')).toThrow(/not laid out/);
     expect(() => pulseLayer('<svg viewBox="0 0 1920 1080"/>')).toThrow(/not laid out/);
   });
 });

@@ -20,11 +20,24 @@ const pulse = () => document.querySelector('img[src="/torus/torus-pulse.svg"]');
 describe('TorusFigure', () => {
   it('is the still picture unless asked to move', () => {
     const { rerender } = render(<TorusFigure sizes="100vw" />);
-    expect(screen.getByTestId('torus-figure').querySelectorAll('img')).toHaveLength(1);
+    expect(screen.getByTestId('torus-figure').querySelectorAll('img')).toHaveLength(2);
     expect(pulse()).toBeNull();
 
     rerender(<TorusFigure sizes="100vw" animated />);
     expect(pulse()).not.toBeNull();
+  });
+
+  it('has a picture for each theme, and lets the browser skip the hidden one', () => {
+    render(<TorusFigure sizes="100vw" priority />);
+    const pictures = [...screen.getByTestId('torus-figure').querySelectorAll('img')];
+    for (const [i, theme] of ['light', 'dark'].entries()) {
+      expect(pictures[i].getAttribute('src')).toContain(`torus-still-${theme}.webp`);
+      // An eager image is fetched even when it is not displayed.
+      expect(pictures[i]).toHaveAttribute('loading', 'lazy');
+      expect(existsSync(path.join(process.cwd(), `public/torus/torus-still-${theme}.webp`))).toBe(
+        true
+      );
+    }
   });
 
   it('is hidden from assistive technology', () => {

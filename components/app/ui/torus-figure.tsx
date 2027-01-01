@@ -8,10 +8,13 @@ export interface TorusFigureProps {
   animated?: boolean;
   /** How wide it is shown, for the browser to choose a file by. */
   sizes: string;
-  /** Load it ahead of the rest: for one at the top of a page. */
+  /** Fetch it ahead of the page's other images: for one at the top of a page. */
   priority?: boolean;
   className?: string;
 }
+
+/** One picture for each: the original's dark edges show on a pale page. */
+const THEMES = ['light', 'dark'] as const;
 
 /**
  * The torus: a human figure at the centre of a field of light. It takes the
@@ -32,14 +35,20 @@ export interface TorusFigureProps {
 export function TorusFigure({ animated = false, sizes, priority, className }: TorusFigureProps) {
   return (
     <div className={cn(styles.figure, className)} aria-hidden="true" data-testid="torus-figure">
-      <Image
-        src="/torus/torus-still.webp"
-        alt=""
-        fill
-        sizes={sizes}
-        priority={priority}
-        draggable={false}
-      />
+      {THEMES.map((theme) => (
+        // Lazy, always: the browser then fetches only the one the theme shows.
+        <Image
+          key={theme}
+          src={`/torus/torus-still-${theme}.webp`}
+          alt=""
+          fill
+          sizes={sizes}
+          loading="lazy"
+          fetchPriority={priority ? 'high' : undefined}
+          draggable={false}
+          className={styles[theme]}
+        />
+      ))}
       {animated ? (
         // A plain <img>: the optimiser refuses SVG, and this one is the animation.
         // eslint-disable-next-line @next/next/no-img-element

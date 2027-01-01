@@ -622,6 +622,12 @@ the still file's, shape for shape. So the picture is served as an image, which
 with `screen`. Inlined in the page, the whole SVG ran at 25 frames a second in
 WebKit; as an image it holds 60. Reduced motion hides the pulse.
 
+**There is a picture for each theme.** The original is drawn for a dark ground:
+its lines have near-black edges and brown shadows that show as an outline on the
+pale page. `lightTorus` raises those to rose-gold for light mode and leaves the
+figure and ribbons as they were. Both are in the page; the hidden one is never
+fetched. The social card uses the light one.
+
 **It keeps its own shape, 1600 × 1080, at any width**, and is capped by the
 screen's height too, so the headline still shows under it on a laptop. On a phone
 it runs to the screen's edges.
