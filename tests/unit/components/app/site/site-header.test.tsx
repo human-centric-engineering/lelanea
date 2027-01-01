@@ -201,7 +201,7 @@ describe('SiteHeader', () => {
     const wordmark = screen.getByRole('link', { name: `${BRAND.name}, home` });
     expect(wordmark).toHaveAttribute('href', '/');
     // The mark adds nothing to that name.
-    expect(wordmark.querySelector('img[src="/torus/brand-mark.svg"]')).toHaveAttribute(
+    expect(wordmark.querySelector('[data-testid="brand-mark"]')).toHaveAttribute(
       'aria-hidden',
       'true'
     );

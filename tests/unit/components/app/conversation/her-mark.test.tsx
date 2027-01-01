@@ -13,16 +13,16 @@ import { HerMark } from '@/components/app/conversation/turns';
 import { CONVERSATION_COPY } from '@/lib/app/conversation/copy';
 
 describe('HerMark', () => {
-  it('is the brand mark, filling the disc', () => {
+  it('is the brand mark, with no tile or disc behind it', () => {
     const { container } = render(<HerMark />);
-    const mark = container.querySelector('img');
-    expect(mark).toHaveAttribute('src', '/torus/brand-mark.svg');
-    expect(mark).toHaveAttribute('width', '30');
+    expect(container.querySelector('svg')).toHaveAttribute('width', '30');
+    expect(container.querySelector('rect')).toBeNull();
+    expect(container.firstElementChild?.className).not.toMatch(/\bbg-/);
   });
 
   it('is named by its title, the picture itself decoration', () => {
     const { container } = render(<HerMark />);
     expect(container.firstElementChild).toHaveAttribute('title', CONVERSATION_COPY.herMark);
-    expect(container.querySelector('img')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 });

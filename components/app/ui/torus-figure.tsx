@@ -1,3 +1,6 @@
+'use client';
+
+import { useState } from 'react';
 import Image from 'next/image';
 
 import { cn } from '@/lib/utils';
@@ -21,8 +24,8 @@ const THEMES = ['light', 'dark'] as const;
  * lotus's place as the picture Lelanea opens with.
  *
  * Two layers. The picture is an image `next/image` serves at the size the
- * screen needs; the pulse is an SVG over it that animates itself, so there is
- * no script and it plays as soon as it loads. Inlined in the page instead, the
+ * screen needs; the pulse is an SVG over it that animates itself. The pulse is
+ * the smaller file, so it stays hidden until there is a picture under it. Inlined in the page instead, the
  * whole artwork ran at 25 frames a second in Safari's engine.
  *
  * It fills the width it is given and keeps its own shape. A reader who asked
@@ -33,6 +36,7 @@ const THEMES = ['light', 'dark'] as const;
  * @see scripts/app/render-torus-assets.ts — where the two layers come from
  */
 export function TorusFigure({ animated = false, sizes, priority, className }: TorusFigureProps) {
+  const [drawn, setDrawn] = useState(false);
   return (
     <div className={cn(styles.figure, className)} aria-hidden="true" data-testid="torus-figure">
       {THEMES.map((theme) => (
@@ -46,13 +50,19 @@ export function TorusFigure({ animated = false, sizes, priority, className }: To
           loading="lazy"
           fetchPriority={priority ? 'high' : undefined}
           draggable={false}
+          onLoad={() => setDrawn(true)}
           className={styles[theme]}
         />
       ))}
       {animated ? (
         // A plain <img>: the optimiser refuses SVG, and this one is the animation.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src="/torus/torus-pulse.svg" alt="" draggable={false} className={styles.pulse} />
+        <img
+          src="/torus/torus-pulse.svg"
+          alt=""
+          draggable={false}
+          className={cn(styles.pulse, drawn && styles.lit)}
+        />
       ) : null}
     </div>
   );

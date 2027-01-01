@@ -222,7 +222,7 @@ describe('ShellNav — slim mode', () => {
     expect(screen.getAllByRole('link')).toHaveLength(SHELL_NAV.filter(isNavItem).length + 1);
     const wordmark = screen.getByRole('link', { name: 'Lelanea, back to the site' });
     // The mark adds nothing to that name.
-    expect(wordmark.querySelector('img[src="/torus/brand-mark.svg"]')).toHaveAttribute(
+    expect(wordmark.querySelector('[data-testid="brand-mark"]')).toHaveAttribute(
       'aria-hidden',
       'true'
     );

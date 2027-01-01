@@ -92,8 +92,9 @@
   left: 50%;
   top: 55%;
   /* Bounded by height as well as width, so the sentences above and her mark
-     below always keep their room on a desktop screen. */
-  width: min(84cqw, 58cqh);
+     below always keep their room on a desktop screen. The last term leaves
+     the mark 130px under the rings, and `.foot` starts from the same sum. */
+  width: min(84cqw, 58cqh, 90cqh - 260px);
   aspect-ratio: 1;
   translate: -50% -50%;
 }
@@ -446,16 +447,18 @@
   }
 }
 
-/* The foot of the panel: her mark and a quiet label, so the space below the
-   rings is held rather than left. Hidden on the wide band, as the captions
+/* The foot of the panel: the mark and a quiet label, centred in the space below
+   the outermost ring, so they never touch it. Hidden on the wide band, as the captions
    are. */
 .foot {
   position: absolute;
   left: 50%;
-  bottom: 7%;
+  top: calc(55cqh + min(42cqw, 29cqh, 45cqh - 130px));
+  bottom: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   translate: -50% 0;
   color: var(--color-cinema);
@@ -465,5 +468,9 @@
 @container (aspect-ratio > 0.9) {
   .foot {
     display: none;
+  }
+
+  .ripple {
+    width: min(84cqw, 58cqh);
   }
 }

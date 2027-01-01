@@ -85,6 +85,12 @@
 [data-surface='consumer'] {
   color-scheme: light;
 
+  /* The small mark (`brand-mark.tsx`): the supplied rose and gold, deepened to
+     show on a pale page. */
+  --color-mark-rose: #a5637a;
+  --color-mark-gold: #b8702f;
+  --color-mark-core: #a4562f;
+
   /* ---- Type -------------------------------------------------------------
    * The `--font-brand-*` variables are declared by `next/font` on this same
    * element (`app/fonts.ts`, applied in `app/layout.tsx`). Mapping them onto
@@ -503,6 +509,11 @@
  */
 [data-surface='consumer'].dark {
   color-scheme: dark;
+
+  /* The small mark, in the colours it was supplied in. */
+  --color-mark-rose: #be8d9b;
+  --color-mark-gold: #e0a068;
+  --color-mark-core: #f4eae0;
 
   /* ---- The light ---------------------------------------------------------
    * The same light, in her colours: copper, mauve and champagne glows, and

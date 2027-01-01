@@ -61,14 +61,11 @@ export function UserTurn({ text, rise }: { text: string; rise: boolean }) {
   );
 }
 
-/** The agent's mark beside a reply: the brand mark, as a 30px disc. */
+/** The agent's mark beside a reply: the brand mark, 30px across. */
 export function HerMark() {
   return (
     <span
-      className={cn(
-        'mt-0.5 flex h-[30px] w-[30px] flex-none items-center justify-center rounded-full',
-        'overflow-hidden'
-      )}
+      className="mt-0.5 flex h-[30px] w-[30px] flex-none items-center justify-center"
       title={CONVERSATION_COPY.herMark}
     >
       <BrandMark size={30} />

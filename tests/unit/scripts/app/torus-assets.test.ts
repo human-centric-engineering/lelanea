@@ -77,8 +77,6 @@ describe('the icons', () => {
     ['public/icon-192.png', 'icon-192.png'],
     ['public/icon-512.png', 'icon-512.png'],
     ['public/icon-maskable-512.png', 'icon-maskable-512.png'],
-    ['public/torus/brand-mark.svg', 'favicon.svg'],
-    ['public/torus/brand-mark-large.svg', 'icon-large.svg'],
   ])('%s is the one supplied (divergence row 13)', (served, supplied) => {
     expect(read(served).equals(read(`${SOURCE}/rosette-favicon/${supplied}`))).toBe(true);
   });
